@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunk=self.webpackChunk||[]).push([[2571],{98342:function(l,n,t){t.r(n);var s=t(95936),e=t(83160),u=t(75271);const a=()=>{const E=(0,s.useIntl)();return u.createElement(e.ZP,{status:"404",title:"404",subTitle:E.formatMessage({id:"common.exception.404"})})};n.default=a}}]);
