@@ -601,7 +601,7 @@ EOF
 
 ## Install GPUStack
 
-ARG UI_DOWNLOAD=true
+ARG UI_DOWNLOAD=false
 
 # Helm is a build dependency, not a runtime one: hack/install.sh packages the
 # GPUStack chart into the UI's static tree, which the server then serves to a

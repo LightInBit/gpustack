@@ -1,4 +1,4 @@
-# Set error handling
+﻿# Set error handling
 $ErrorActionPreference = "Stop"
 
 # Get the root directory and third_party directory
@@ -25,6 +25,11 @@ function Install-Dependency {
 }
 
 function Get-UI {
+    if ($env:UI_DOWNLOAD -ne "true") {
+        GPUStack.Log.Info "skipping UI assets download"
+        return
+    }
+
     $defaultTag = "latest"
     $uiPath = Join-Path -Path $ROOT_DIR -ChildPath "gpustack/ui"
     $tmpPath = Join-Path -Path $uiPath -ChildPath "tmp"

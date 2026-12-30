@@ -23,7 +23,7 @@ function download_deps() {
 }
 
 function download_ui() {
-  if [[ "${UI_DOWNLOAD:-true}" != "true" ]]; then
+  if [[ "${UI_DOWNLOAD:-false}" != "true" ]]; then
     gpustack::log::info "skipping UI assets download"
     return
   fi
