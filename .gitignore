@@ -160,7 +160,8 @@ __pycache__/
 
 # GPUStack related
 */third_party/bin
-*/ui/
+gpustack/ui/tmp/
+gpustack/ui/static/charts/
 # Narrower than the pattern above on purpose: `*/help/` would also swallow a
 # docs/help/ section if anyone ever adds one.
 /gpustack/help/
