@@ -4,7 +4,7 @@ translation_status: translated
 
 # 模型目录 { #model-catalog }
 
-模型目录是经过 GPUStack 调优的模型索引。
+模型目录是经过乾元调优的模型索引。
 
 ## 浏览模型 { #browse-models }
 
@@ -18,9 +18,9 @@ translation_status: translated
 
 ## 自定义模型目录 { #customize-model-catalog }
 
-可以在 GPUStack Server 配置中使用 `--model-catalog-file` 参数提供 YAML 文件，以自定义模型目录。它接受本地文件路径或 URL。结构定义可参考[内置模型目录文件](https://github.com/gpustack/gpustack/blob/main/gpustack/assets/model-catalog.yaml)。
+可以在乾元 Server 配置中使用 `--model-catalog-file` 参数提供 YAML 文件，以自定义模型目录。它接受本地文件路径或 URL。结构定义可参考[内置模型目录文件](https://github.com/gpustack/gpustack/blob/main/gpustack/assets/model-catalog.yaml)。
 
-要在不重启 GPUStack Server 的情况下自定义目录，请改为配置目录来源：自定义文档会替换随包提供的目录，抽屉中也会提供该目录，供你作为编辑起点。参见 [OTA 内容更新](ota-content-updates.md)。
+要在不重启乾元 Server 的情况下自定义目录，请改为配置目录来源：自定义文档会替换随包提供的目录，抽屉中也会提供该目录，供你作为编辑起点。参见 [OTA 内容更新](ota-content-updates.md)。
 
 以下是自定义模型目录 YAML 文件的示例：
 
@@ -66,7 +66,7 @@ model_sets:
 
 ### 在隔离环境中使用模型目录 { #using-model-catalog-in-air-gapped-environments }
 
-内置模型目录从 Hugging Face 或 ModelScope 获取模型。如果在无法访问互联网的隔离环境中使用 GPUStack，可以自定义模型目录，改用本地路径模型来源。以下是示例：
+内置模型目录从 Hugging Face 或 ModelScope 获取模型。如果在无法访问互联网的隔离环境中使用乾元，可以自定义模型目录，改用本地路径模型来源。以下是示例：
 
 ```yaml
 model_sets:
@@ -141,7 +141,7 @@ model_sets:
 
 | 字段 | 类型 | 描述 |
 | --- | --- | --- |
-| mode | string | GPUStack 为不同使用场景提供常规和优化模式，包括吞吐量、延迟和标准场景。用户也可以按需定义自定义模式。 |
+| mode | string | 乾元为不同使用场景提供常规和优化模式，包括吞吐量、延迟和标准场景。用户也可以按需定义自定义模式。 |
 | quantization | string | 量化类型（例如 FP16、FP8、INT8）。 |
 | gpu_filters | dict | 用于指定兼容 GPU 的 GPU 筛选条件。 |
 

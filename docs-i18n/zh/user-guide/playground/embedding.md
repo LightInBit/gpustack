@@ -31,7 +31,7 @@ Embedding Playground 用于测试模型将文本转换为向量嵌入的能力�
 
 ## 选择模型 { #select-model }
 
-单击 Playground 界面右上角的模型下拉菜单，选择 GPUStack 中可用的模型。
+单击 Playground 界面右上角的模型下拉菜单，选择乾元中可用的模型。
 
 ## 查看代码 { #view-code }
 

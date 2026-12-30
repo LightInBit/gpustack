@@ -70,14 +70,14 @@ After selecting a backend for a role, use these rules. In a priority list, the f
 | Setting | Rule |
 | --- | --- |
 | Version | Use the role's selected version. **Auto** lets that role's backend choose a version; it does not use the deployment's version. |
-| Image | Image entered for the role → image configured for its backend/version → compatible GPUStack runner image. An image you enter is identified by its own tag or digest. |
-| Prefill / Decode command | A command entered for the role takes priority. Otherwise, GPUStack uses the selected inference backend's normal startup behavior. |
+| Image | Image entered for the role → image configured for its backend/version → compatible TokenOrigin runner image. An image you enter is identified by its own tag or digest. |
+| Prefill / Decode command | A command entered for the role takes priority. Otherwise, TokenOrigin uses the selected inference backend's normal startup behavior. |
 
 Select **Custom** to provide an image directly. Prefill and Decode also need an execution command. Router uses the command priority below.
 
 **Router command priority**
 
-GPUStack checks these sources in order and uses the first available command:
+TokenOrigin checks these sources in order and uses the first available command:
 
 1. The execution command entered for the Router role.
 2. The execution command defined for the version selected on Router.
@@ -103,7 +103,7 @@ The backends and versions used by Prefill and Decode must meet the selected PD r
 
 ### Runtime Router command templates { #runtime-router-command-arguments }
 
-A role or backend command owns every flag; GPUStack fills runtime data after P/D is ready and does not append recipe flags. If neither provides a command, the PD recipe supplies its default command and membership policy. Data templates also work in the `custom` PD mode.
+A role or backend command owns every flag; TokenOrigin fills runtime data after P/D is ready and does not append recipe flags. If neither provides a command, the PD recipe supplies its default command and membership policy. Data templates also work in the `custom` PD mode.
 
 - `{{worker_ip}}` is this Router’s Worker IP; `{{port}}` is its allocated serving port; `{{ports.prometheus}}` is a named port when the recipe allocates it.
 - `prefill` / `decode` contain all ready endpoints in the current group, in stable address order. Each entry has `ip`, `port`, `url`, `ports`. Named ports are per endpoint, for example `{{p.ports.bootstrap}}`.
@@ -143,7 +143,7 @@ Command literals follow POSIX quoting rules. Use single quotes around regular ex
 my-router --regex '\d+\s+' --config 'C:\models\router.json' --port {{port}}
 ```
 
-The original template is saved with the deployment; the rendered command is recorded in the instance configuration snapshot. Commands referencing peer data are rendered again and the Router is recreated when members or their restart generation change. Custom commands without peer references require manual membership updates; GPUStack does not infer a membership API from flags.
+The original template is saved with the deployment; the rendered command is recorded in the instance configuration snapshot. Commands referencing peer data are rendered again and the Router is recreated when members or their restart generation change. Custom commands without peer references require manual membership updates; TokenOrigin does not infer a membership API from flags.
 
 With an explicit Router or deployment image, the complete command overrides the image's application ENTRYPOINT and does not require a shell in the image.
 
@@ -209,8 +209,8 @@ provided no configuration changes are pending. Router behavior depends on
 
 | Policy | Shipped modes | Behavior on scaling or member recovery |
 | --- | --- | --- |
-| `dynamic` | vLLM NIXL, SGLang Mooncake/NIXL, vLLM Ascend Mooncake | GPUStack updates the router through its membership API. |
-| `restart` | vLLM Mooncake | GPUStack replaces the router after added GPU members are ready, refreshing startup peers and bootstrap metadata. Removed or restarted members trigger a refresh as soon as both sides have a usable peer. Surviving GPU instances keep running, but service is briefly unavailable and in-flight requests may fail. |
+| `dynamic` | vLLM NIXL, SGLang Mooncake/NIXL, vLLM Ascend Mooncake | TokenOrigin updates the router through its membership API. |
+| `restart` | vLLM Mooncake | TokenOrigin replaces the router after added GPU members are ready, refreshing startup peers and bootstrap metadata. Removed or restarted members trigger a refresh as soon as both sides have a usable peer. Surviving GPU instances keep running, but service is briefly unavailable and in-flight requests may fail. |
 | `manual` | Custom | The operator updates router peers and bootstrap metadata and restarts the router when necessary. |
 
 A static user-supplied Router command uses manual membership management.
@@ -235,7 +235,7 @@ member cannot produce a mismatched pair.
 ## Using a shared KV cache with it
 
 A disaggregated deployment and a shared KV cache are complementary rather than
-alternatives, and GPUStack combines them for you: attach a cache service as
+alternatives, and TokenOrigin combines them for you: attach a cache service as
 usual and the two connectors are folded into one configuration the engine
 accepts.
 
@@ -264,7 +264,7 @@ GLM-5 and DeepSeek V3.1, and `MooncakeHybridConnector` for hybrid layouts such
 as DeepSeek V4, V4 Flash and V4 Pro. Selection reads the pretrained configuration,
 including compressed attention and recurrent layers, rather than the deployment
 name. Both roles use the same stored selection. If layout metadata is unavailable,
-the hybrid connector handles the standard-layout fallback. GPUStack retains
+the hybrid connector handles the standard-layout fallback. TokenOrigin retains
 that choice for the deployment's model inputs so metadata becoming available
 after a member starts cannot make another member use a different connector.
 
@@ -275,10 +275,10 @@ their service and client compatibility. The runner dependency remains at 0.5.4.
 Both NVIDIA modes use vLLM 0.27.1 or later as the bundled runner baseline:
 those CUDA runners provide `vllm-router` 0.1.15, which runs from the engine's
 image. The Ascend mode uses the CANN 0.23 baseline for the same reason. These
-floors describe GPUStack's bundled images, rather than the first upstream
+floors describe TokenOrigin's bundled images, rather than the first upstream
 release of each connector.
 
-NVIDIA Mooncake with a shared Store has an additional 0.29 baseline. GPUStack's
+NVIDIA Mooncake with a shared Store has an additional 0.29 baseline. TokenOrigin's
 0.29 runners include the rejected-load fix: a Store child must skip a load
 assigned to the PD child. MultiConnector passes zero external tokens to an
 unselected Store, and the fix checks `can_load` before issuing a pending load.
@@ -300,8 +300,8 @@ attaches LMCache or MeshFusion through flags and a config file rather than a
 vLLM MultiConnector.
 
 NVIDIA Mooncake requires its transfer-engine runtime and RDMA support in the
-inference image. GPUStack runner images also expose Mooncake transfer/expiry
-metrics; transfer counters are read on prefill. GPUStack allocates a unique
+inference image. TokenOrigin runner images also expose Mooncake transfer/expiry
+metrics; transfer counters are read on prefill. TokenOrigin allocates a unique
 prefill bootstrap port and passes
 it to the router. With vllm-router 0.1.15, membership changes restart the router
 to refresh bootstrap metadata; they may briefly interrupt traffic.
@@ -312,7 +312,7 @@ to refresh bootstrap metadata; they may briefly interrupt traffic.
 
 A group's members need host networking, hostPort, host IPC and device mounts —
 all four at once, which is more than the `baseline` Pod Security Admission
-level allows. GPUStack labels the namespaces it owns accordingly; see
+level allows. TokenOrigin labels the namespaces it owns accordingly; see
 [Namespaces and Pod Security Admission](cluster-management.md#namespaces-and-pod-security-admission)
 for what that means on a cluster you brought yourself, including what it does
 *not* cover.
@@ -321,7 +321,7 @@ for what that means on a cluster you brought yourself, including what it does
 
 In built-in vLLM NIXL and SGLang NIXL deployments, UCX can pick a container bridge
 such as `docker0`, `br-*`, or `flannel.1`. If it advertises an address the peer
-cannot reach, the handshake fails. GPUStack resolves each worker's KV interface
+cannot reach, the handshake fails. TokenOrigin resolves each worker's KV interface
 in this order.
 
 1. **KV Transfer Interface** in **Edit Worker**.
@@ -331,13 +331,13 @@ in this order.
 4. Automatic detection. If multiple candidate interfaces are found, the
    instance error lists them so you can specify the transfer interface.
 
-GPUStack treats a value containing only whitespace as unset. At instance startup,
+TokenOrigin treats a value containing only whitespace as unset. At instance startup,
 it trims whitespace around each comma-separated entry and passes device names
 and ports in their specified order to UCX via `UCX_NET_DEVICES`. Examples include
 the Linux interface `ens5f0`, the local RDMA HCA port `mlx5_2:1`, and a
 comma-separated device list such as `ens5f0,ens6f0`.
 
-GPUStack reads the Worker override and cluster default each time a Prefill or
+TokenOrigin reads the Worker override and cluster default each time a Prefill or
 Decode instance starts, including during scale-out or recovery. Running
 instances use the device they resolved at startup. Restart the PD deployment to
 apply an edit to all its instances.
@@ -346,13 +346,13 @@ apply an edit to all its instances.
 
 In `vllm-ascend-mooncake`, the host-side handshake uses the Worker's registered
 IP (`worker_ip`) and the host interface that holds it (`Worker.ifname`). KV data
-travels through the NPU-side RoCE ports. GPUStack mounts the local
+travels through the NPU-side RoCE ports. TokenOrigin mounts the local
 `/etc/hccn.conf` into both Prefill and Decode containers.
 
 ### Ports
 
 Every role needs its own HTTP port plus the ports its connector requires, and
-GPUStack allocates them from the worker's service port range as contiguous
+TokenOrigin allocates them from the worker's service port range as contiguous
 bands so that two members on one host cannot collide.
 
 The default range holds **64 ports**, which is enough for most deployments but
@@ -360,17 +360,17 @@ not for all: a tensor-parallel-8 member using a connector with a per-rank port
 consumes nine of them. If you run several such members per host, widen
 `--service-port-range`.
 
-!!! warning "Three kinds of port GPUStack cannot manage"
+!!! warning "Three kinds of port TokenOrigin cannot manage"
 
     Some connectors bind ports that are chosen at run time by the engine and
-    are not declared anywhere GPUStack can read:
+    are not declared anywhere TokenOrigin can read:
 
     - SGLang's rank port, taken from the host's ephemeral range;
     - Mooncake's per-rank transfer-engine handshake ports;
     - Mooncake's segment ports.
 
     For these, the value written in a configuration file is **not** the port
-    actually bound, so GPUStack can neither reserve them nor declare them as
+    actually bound, so TokenOrigin can neither reserve them nor declare them as
     host ports. They have been observed around 15000–17000 and 20000–20800,
     which is why the default service range (40000–40063) does not meet them —
     the separation is what keeps them apart, not any reservation.
@@ -384,7 +384,7 @@ consumes nine of them. If you run several such members per host, widen
     If a member restarts repeatedly and never reaches `Running`, check its
     engine log for `Address already in use`.
 
-    Port deduplication also only covers one worker process. A second GPUStack
+    Port deduplication also only covers one worker process. A second TokenOrigin
     worker on the same host, or a container you started by hand, is outside it.
 
 ## Constraints
@@ -401,11 +401,11 @@ Deployment previews still validate inputs, report which roles must span
 machines, and estimate resources when possible.
 
 For PD, the flag skips the early accelerator type check and the P/D pairing
-checks during preview, save, and scheduler analysis. GPUStack still validates
+checks during preview, save, and scheduler analysis. TokenOrigin still validates
 the deployment structure. Actual scheduling checks worker eligibility and
 allocates resources and ports.
 
-By default, GPUStack checks these settings when saving a deployment.
+By default, TokenOrigin checks these settings when saving a deployment.
 
 - **Prefill and decode must declare the same context length.** No engine checks
   this, and a mismatch is invisible until a long prompt arrives.

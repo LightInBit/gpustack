@@ -4,7 +4,7 @@ translation_status: translated
 
 # Tek Oturum Açma (SSO) Kimlik Doğrulaması { #single-sign-on-sso-authentication }
 
-GPUStack, OIDC, SAML ve CAS gibi Tek Oturum Açma (SSO) kimlik doğrulama yöntemlerini destekler. Bu, kullanıcıların harici bir kimlik sağlayıcısından gelen mevcut kimlik bilgilerini kullanarak oturum açmasına olanak tanır.
+TokenOrigin, OIDC, SAML ve CAS gibi Tek Oturum Açma (SSO) kimlik doğrulama yöntemlerini destekler. Bu, kullanıcıların harici bir kimlik sağlayıcısından gelen mevcut kimlik bilgilerini kullanarak oturum açmasına olanak tanır.
 
 Aynı anda bir SSO yöntemi etkindir ve oturum açma sayfası, SSO düğmesini kullanımdaki protokolle etiketler, ör. `Log in with OIDC`. Bunun yerine kimlik sağlayıcıyı adlandırmak için; `Log in with Okta`, `--external-auth-provider-name`'yi ayarlayın.
 
@@ -12,7 +12,7 @@ Aynı anda bir SSO yöntemi etkindir ve oturum açma sayfası, SSO düğmesini k
 
 OIDC'yi destekleyen herhangi bir kimlik doğrulama sağlayıcısı yapılandırılabilir. Varsa `email`, `name` ve `picture` talepleri kullanılır. İzin verilen yönlendirme URI'si `<server-url>/auth/oidc/callback` içermelidir.
 
-OIDC sağlayıcınız özel veya kurumsal bir CA tarafından verilen bir sertifika kullanıyorsa, CA sertifikalarını GPUStack kapsayıcısına nasıl bağlayacağınızı öğrenmek için [Ek Güvenilir CA'lar](../installation/installation.md#additional-trusted-cas) konusuna bakın.
+OIDC sağlayıcınız özel veya kurumsal bir CA tarafından verilen bir sertifika kullanıyorsa, CA sertifikalarını TokenOrigin kapsayıcısına nasıl bağlayacağınızı öğrenmek için [Ek Güvenilir CA'lar](../installation/installation.md#additional-trusted-cas) konusuna bakın.
 
 OIDC yapılandırması için aşağıdaki CLI bayrakları mevcuttur:
 
@@ -47,7 +47,7 @@ GPUSTACK_EXTERNAL_AUTH_POST_LOGOUT_REDIRECT_KEY="returnTo"  # e.g., for Auth0
 
 ### Örnek: Auth0 OIDC ile entegrasyon { #example-integrate-with-auth0-oidc }
 
-GPUStack'i OIDC sağlayıcısı olarak Auth0 ile yapılandırmak için:
+TokenOrigin'i OIDC sağlayıcısı olarak Auth0 ile yapılandırmak için:
 
 1. [auth0](https://auth0.com)'e gidin ve `Regular Web Applications` türüyle yeni bir uygulama oluşturun.
 
@@ -63,7 +63,7 @@ GPUStack'i OIDC sağlayıcısı olarak Auth0 ile yapılandırmak için:
 
 ![auth0-geri arama](../assets/sso/auth0-callback.png)
 
-Daha sonra GPUStack'i ilgili OIDC yapılandırmasıyla çalıştırın. Aşağıdaki örnekte CUDA ile Docker kullanılmaktadır:
+Daha sonra TokenOrigin'i ilgili OIDC yapılandırmasıyla çalıştırın. Aşağıdaki örnekte CUDA ile Docker kullanılmaktadır:
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -87,7 +87,7 @@ sudo docker run -d --name gpustack \
 
 ## SAML { #saml }
 
-GPUStack, Tek Oturum Açma (SSO) için SAML kimlik doğrulamasını destekler. Bu, kullanıcıların SAML'yi destekleyen harici bir kimlik sağlayıcıdan gelen mevcut kimlik bilgilerini kullanarak oturum açmasına olanak tanır.
+TokenOrigin, Tek Oturum Açma (SSO) için SAML kimlik doğrulamasını destekler. Bu, kullanıcıların SAML'yi destekleyen harici bir kimlik sağlayıcıdan gelen mevcut kimlik bilgilerini kullanarak oturum açmasına olanak tanır.
 
 SAML yapılandırması için aşağıdaki CLI bayrakları mevcuttur:
 
@@ -135,7 +135,7 @@ GPUSTACK_EXTERNAL_AUTH_POST_LOGOUT_REDIRECT_KEY="returnTo"  # optional, adds a p
 
 ### Örnek: Auth0 SAML ile entegrasyon { #example-integrate-with-auth0-saml }
 
-GPUStack'i SAML sağlayıcısı olarak Auth0 ile yapılandırmak için:
+TokenOrigin'i SAML sağlayıcısı olarak Auth0 ile yapılandırmak için:
 
 1. [auth0](https://auth0.com)'e gidin ve `Regular Web Applications` türüyle yeni bir uygulama oluşturun.
 
@@ -163,7 +163,7 @@ openssl req -x509 -newkey rsa:2048 -keyout myservice.key -out myservice.cert -da
 
     SP yapılandırması için myservice.cert ve myservice.key kullanılacaktır.
 
-6. GPUStack'i ilgili SAML yapılandırmasıyla çalıştırın. Aşağıdaki örnekte CUDA ile Docker kullanılmaktadır:
+6. TokenOrigin'i ilgili SAML yapılandırmasıyla çalıştırın. Aşağıdaki örnekte CUDA ile Docker kullanılmaktadır:
 
 ```bash
 SP_CERT="$(cat myservice.cert)"
@@ -193,7 +193,7 @@ sudo docker run -d --name gpustack \
 
 !!! note
 
-    Tüm IdP'ler standart SAML Tek Oturum Kapatma (SLO) sağlamaz. Auth0 SAML bağlantıları genellikle `singleLogoutService`'i açığa çıkarmaz. Mevcut değilse GPUStack, oturum kapatıldığında yerel oturumları temizlemeye devam edecektir; Auth0 ile tarayıcıdan tam çıkış yapmak için, `client_id` ve `returnTo` izinli olarak OIDC `v2/logout`'yi kullanmayı düşünün.
+    Tüm IdP'ler standart SAML Tek Oturum Kapatma (SLO) sağlamaz. Auth0 SAML bağlantıları genellikle `singleLogoutService`'i açığa çıkarmaz. Mevcut değilse TokenOrigin, oturum kapatıldığında yerel oturumları temizlemeye devam edecektir; Auth0 ile tarayıcıdan tam çıkış yapmak için, `client_id` ve `returnTo` izinli olarak OIDC `v2/logout`'yi kullanmayı düşünün.
 
 ## CAS { #cas }
 
@@ -201,7 +201,7 @@ sudo docker run -d --name gpustack \
 
     Modern Apereo CAS sunucuları, yerel CAS protokolünün yanı sıra OIDC ve SAML2 için modüller sunar. CAS sunucunuzdan herhangi biri etkinleştirilmişse, yukarıdaki [OIDC](#oidc) veya [SAML](#saml) bölümü aracılığıyla da bağlantı kurabilirsiniz — yetenek aynıdır; sunucunuzun gerçekte ortaya çıkardığı şeyle eşleşeni seçin. Aşağıdaki yerel CAS protokolü, yalnızca CAS mevcut olduğunda (eski Apereo / eğitim / kamu dağıtımlarında yaygındır) veya en küçük entegrasyon yüzeyini istediğinizde doğru seçimdir.
 
-GPUStack, CAS (Merkezi Kimlik Doğrulama Hizmeti) protokolü sürüm 2.0 ve 3.0'ı destekler. Oturum açma akışı tarayıcıyı `<cas-server-url>/login?service=<gpustack-callback>`'e yönlendirir; Başarı durumunda GPUStack, döndürülen hizmet biletini standart `/serviceValidate` uç noktası aracılığıyla değiştirir ve kullanıcıyı XML yanıtından hazırlar. CAS sunucusuna kayıtlı geri arama URL'si `<server-url>/auth/cas/callback`'i işaret etmelidir.
+TokenOrigin, CAS (Merkezi Kimlik Doğrulama Hizmeti) protokolü sürüm 2.0 ve 3.0'ı destekler. Oturum açma akışı tarayıcıyı `<cas-server-url>/login?service=<gpustack-callback>`'e yönlendirir; Başarı durumunda TokenOrigin, döndürülen hizmet biletini standart `/serviceValidate` uç noktası aracılığıyla değiştirir ve kullanıcıyı XML yanıtından hazırlar. CAS sunucusuna kayıtlı geri arama URL'si `<server-url>/auth/cas/callback`'i işaret etmelidir.
 
 CAS yanıtları, `cas:` XML ad alanıyla veya bu ad alanı olmadan ayrıştırılır, bu nedenle vahşi ortamda çoğu sunucu, ekstra ayar gerektirmeden çalışır. CAS Tek Oturum Kapatma, `/auth/logout`'e bağlanır ve etkin oturum CAS'tan başlatıldığında tarayıcıyı `<cas-server-url>/logout?service=<server-external-url>`'ye gönderir.
 
@@ -212,7 +212,7 @@ CAS yapılandırması için aşağıdaki CLI bayrakları mevcuttur:
 | `--cas-server-url` | CAS sunucusu temel URL'si, örneğin, `https://cas.example.com/cas`. Bunun ayarlanması CAS oturum açmayı etkinleştirir.                                                                                                  |
 | `--cas-callback-url` (İsteğe bağlı) | CAS sunucusuna kayıtlı CAS geri arama URL'si. Ayarlanmadığında istek zamanında varsayılan olarak `<server-url>/auth/cas/callback` olur.                                                                  |
 | `--cas-validate-endpoint` (İsteğe bağlı) | CAS bilet doğrulama uç noktası, `--cas-server-url`'e göre. Varsayılan: `/p3/serviceValidate` (CAS 3.0, kullanıcı özelliklerini döndürür). `/serviceValidate`'i yalnızca CAS-3.0 öncesi bir sunucuyu hedeflerken kullanın. |
-| `--cas-username-attribute` (İsteğe bağlı) | GPUStack kullanıcı adı olarak kullanılacak CAS XML öznitelik adı. Ayarlanmadığında varsayılan olarak CAS `cas:user` öğesine döner.                                                                                 |
+| `--cas-username-attribute` (İsteğe bağlı) | TokenOrigin kullanıcı adı olarak kullanılacak CAS XML öznitelik adı. Ayarlanmadığında varsayılan olarak CAS `cas:user` öğesine döner.                                                                                 |
 | `--cas-full-name-attribute` (İsteğe bağlı) | Kullanıcının tam adı olarak kullanılacak CAS XML öznitelik adı, örneğin, `displayName`. Varsa `displayName` özelliğine, aksi takdirde kullanıcı adına geri döner.                                    |
 | `--cas-avatar-attribute` (İsteğe bağlı) | Kullanıcının avatar URL'si olarak kullanılacak CAS XML öznitelik adı.                                                                                                                                    |
 | `--external-auth-provider-name` (İsteğe bağlı) | Giriş sayfasının SSO düğmesinde gösterilen kimlik sağlayıcının adı, örneğin, `Campus SSO`. Ayarlanmadığında varsayılan olarak `CAS` olur.                                                                       |
@@ -234,9 +234,9 @@ GPUSTACK_EXTERNAL_AUTH_DEFAULT_INACTIVE="true"
 
 ### Örnek: Apereo CAS sunucusuyla entegrasyon { #example-integrate-with-an-apereo-cas-server }
 
-1. GPUStack'i CAS sunucusunda `serviceId` ile `<your-server-url>/auth/cas/callback` ile eşleşen bir hizmet olarak kaydedin. Eşlemeyi düşündüğünüz özelliklere izin verin (ör. `uid`, `displayName`).
+1. TokenOrigin'i CAS sunucusunda `serviceId` ile `<your-server-url>/auth/cas/callback` ile eşleşen bir hizmet olarak kaydedin. Eşlemeyi düşündüğünüz özelliklere izin verin (ör. `uid`, `displayName`).
 
-2. GPUStack'i CAS yapılandırmasıyla çalıştırın. Aşağıdaki örnekte CUDA ile Docker kullanılmaktadır:
+2. TokenOrigin'i CAS yapılandırmasıyla çalıştırın. Aşağıdaki örnekte CUDA ile Docker kullanılmaktadır:
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -255,4 +255,4 @@ sudo docker run -d --name gpustack \
 
 !!! note
 
-    CAS sunucunuz özel veya kurumsal bir CA tarafından verilen bir sertifika kullanıyorsa, CA sertifikalarını GPUStack kapsayıcısına nasıl bağlayacağınızı öğrenmek için [Ek Güvenilir CA'lar](../installation/installation.md#additional-trusted-cas)'e bakın.
+    CAS sunucunuz özel veya kurumsal bir CA tarafından verilen bir sertifika kullanıyorsa, CA sertifikalarını TokenOrigin kapsayıcısına nasıl bağlayacağınızı öğrenmek için [Ek Güvenilir CA'lar](../installation/installation.md#additional-trusted-cas)'e bakın.

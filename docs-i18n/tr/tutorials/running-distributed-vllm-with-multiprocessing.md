@@ -4,13 +4,13 @@ translation_status: translated
 
 # Dağıtılmış vLLM'yi Çoklu İşleme Arka Uçuyla Çalıştırma { #running-distributed-vllm-with-the-multiprocessing-backend }
 
-Tek bir çalışanın bir modeli barındırmak için yeterli GPU belleği veya bilgi işlemi olmadığı durumlarda vLLM, işbirliğine dayalı çıkarım için bir model örneğini birden fazla çalışana bölebilir. GPUStack, bu düğümler arası işlemleri **tek** model örneği olarak düzenler ve yalnızca bir OpenAI uyumlu uç nokta ortaya çıkarır. vLLM, `--distributed-executor-backend` parametresi aracılığıyla iki yürütme yolu sunar: `ray` ve `mp` (MultiProcessing). Bu eğitimde, tensör paralelliği (TP) ve veri paralelliği (DP) kombinasyonuyla birden çok çalışan arasında dağıtılmış çıkarım yürütmek için **MP arka ucunun** nasıl kullanılacağı gösterilir.
+Tek bir çalışanın bir modeli barındırmak için yeterli GPU belleği veya bilgi işlemi olmadığı durumlarda vLLM, işbirliğine dayalı çıkarım için bir model örneğini birden fazla çalışana bölebilir. TokenOrigin, bu düğümler arası işlemleri **tek** model örneği olarak düzenler ve yalnızca bir OpenAI uyumlu uç nokta ortaya çıkarır. vLLM, `--distributed-executor-backend` parametresi aracılığıyla iki yürütme yolu sunar: `ray` ve `mp` (MultiProcessing). Bu eğitimde, tensör paralelliği (TP) ve veri paralelliği (DP) kombinasyonuyla birden çok çalışan arasında dağıtılmış çıkarım yürütmek için **MP arka ucunun** nasıl kullanılacağı gösterilir.
 
-Bu eğitimde, GPUStack'te çalışanlar arası dağıtılmış çıkarımı nasıl etkinleştireceğinizi, MP arka ucunu açıkça seçmeyi ve iki düğüm arasında tek bir model örneğini dağıtmak için tensör paralelliğini veri paralelliğiyle birleştirmeyi öğreneceksiniz.
+Bu eğitimde, TokenOrigin'te çalışanlar arası dağıtılmış çıkarımı nasıl etkinleştireceğinizi, MP arka ucunu açıkça seçmeyi ve iki düğüm arasında tek bir model örneğini dağıtmak için tensör paralelliğini veri paralelliğiyle birleştirmeyi öğreneceksiniz.
 
 !!! note
 
-    - MP arka ucu, `Backend Parameters`'de açıkça `--distributed-executor-backend=mp` ayarladığınızda veya vLLM ≥ `0.18.0` ile özel bir imaj (`-custom` son ekine sahip bir arka uç sürümü) kullandığınızda etkili olur. `0.18.0`'den itibaren vLLM artık varsayılan olarak Ray'e bağlı değildir, bu nedenle GPUStack, başlatma hatalarını önlemek için otomatik olarak `mp`'e geri döner.
+    - MP arka ucu, `Backend Parameters`'de açıkça `--distributed-executor-backend=mp` ayarladığınızda veya vLLM ≥ `0.18.0` ile özel bir imaj (`-custom` son ekine sahip bir arka uç sürümü) kullandığınızda etkili olur. `0.18.0`'den itibaren vLLM artık varsayılan olarak Ray'e bağlı değildir, bu nedenle TokenOrigin, başlatma hatalarını önlemek için otomatik olarak `mp`'e geri döner.
     - Ray ve MP yolları, başsız takipçi ve `dp_only` / `mp_only` / `nested` topolojileri arasındaki kavramsal farklılıklar için, [Yerleşik Çıkarım Arka Uçları](../user-guide/built-in-inference-backends.md)'deki `Distributed Inference Across Workers` bölümüne bakın.
     - Bu özellik şu anda deneme aşamasındadır.
 
@@ -18,7 +18,7 @@ Bu eğitimde, GPUStack'te çalışanlar arası dağıtılmış çıkarımı nas�
 
 Başlamadan önce aşağıdakilere sahip olduğunuzdan emin olun:
 
-- GPUStack kurulu ve çalışıyor.
+- TokenOrigin kurulu ve çalışıyor.
 - Her biri **aynı sayıda ve aynı model** GPU'ya sahip en az **2 Linux düğümü**. Bu eğitimde örnek olarak **2 düğüm × 8 GPU** (toplam 16 GPU) kullanılmaktadır; bu, NVIDIA, AMD ve Ascend gibi çeşitli satıcıların hızlandırıcılarına uygulanabilir.
 - Daha iyi performans için düğümler arasında yüksek hızlı bir ara bağlantı (NVLink veya InfiniBand gibi) önerilir.
 - Model dosyalarına, katılan her düğümde**aynı yoldan** erişilebilir olmalıdır. Paylaşılan bir dosya sistemi kullanın veya model dosyalarını her düğümde aynı yola önceden indirin.
@@ -28,11 +28,11 @@ Başlamadan önce aşağıdakilere sahip olduğunuzdan emin olun:
 
     Bu eğitimde, her veri paralel kopyasının (`tensor-parallel-size=8`) bir 8 GPU düğümünü tamamen kapladığı varsayılmaktadır. Modelinize ve donanımınıza göre `--tensor-parallel-size` ve `--data-parallel-size`'yi ayarlayın.
 
-## Adım 1: GPUStack Çalışanlarını Ekleyin { #step-1-add-gpustack-workers }
+## Adım 1: TokenOrigin Çalışanlarını Ekleyin { #step-1-add-gpustack-workers }
 
-[Installation](../installation/installation.md)'in ardından, her düğümü aynı GPUStack kümesine eklemek için join komutunu çalıştırın.
+[Installation](../installation/installation.md)'in ardından, her düğümü aynı TokenOrigin kümesine eklemek için join komutunu çalıştırın.
 
-Katıldıktan sonra, GPUStack kullanıcı arayüzündeki `Workers` sayfasında her iki düğümün de Hazır durumda olduğunu ve GPU'larının listelendiğini doğrulayın.
+Katıldıktan sonra, TokenOrigin kullanıcı arayüzündeki `Workers` sayfasında her iki düğümün de Hazır durumda olduğunu ve GPU'larının listelendiğini doğrulayın.
 
 ![Ekran görüntüsü: İki düğümün hazır olduğunu gösteren çalışanlar sayfası](../assets/tutorials/running-distributed-vllm-with-multiprocessing/1-workers-ready.png)
 
@@ -56,7 +56,7 @@ Katıldıktan sonra, GPUStack kullanıcı arayüzündeki `Workers` sayfasında h
 
 !!! tip "Dağıtılmış örneğin tamamını tek bir dağıtım olarak dağıtın"
 
-    Düğümler arası dağıtılmış bir örneği **tek** dağıtım olarak dağıtmanızı öneririz. Yukarıda açıklandığı gibi yalnızca bir dağıtım oluşturduğunuzda GPUStack şunları yapacaktır:
+    Düğümler arası dağıtılmış bir örneği **tek** dağıtım olarak dağıtmanızı öneririz. Yukarıda açıklandığı gibi yalnızca bir dağıtım oluşturduğunuzda TokenOrigin şunları yapacaktır:
 
     - her iki çalışandaki GPU'ları seçin (bu örnekte 16) ve düğüm başına `--data-parallel-size-local` değerini otomatik olarak türetin, böylece **manüel olarak** `--data-parallel-size-local` ayarlamanıza gerek kalmaz;
     - çok düğümlü topoloji parametrelerini `--nnodes`, `--node-rank`, `--master-addr` ve `--master-port` enjekte edin;
@@ -69,7 +69,7 @@ Katıldıktan sonra, GPUStack kullanıcı arayüzündeki `Workers` sayfasında h
 
 !!! note "Ayrı dağıtımlarda manuel DP"
 
-    GPUStack 2.3.1 sonrasında eklenen `GPUSTACK_MANUAL_DP`, yeni vLLM MP sürümlerinde birden fazla dağıtımı manuel olarak bir DP grubunda birleştirme yöntemini korur. Her dağıtımın `Environment Variables` bölümünde şunu ayarlayın:
+    TokenOrigin 2.3.1 sonrasında eklenen `GPUSTACK_MANUAL_DP`, yeni vLLM MP sürümlerinde birden fazla dağıtımı manuel olarak bir DP grubunda birleştirme yöntemini korur. Her dağıtımın `Environment Variables` bölümünde şunu ayarlayın:
 
     ```bash
     GPUSTACK_MANUAL_DP=1
@@ -103,7 +103,7 @@ Modelin yüklenmesi birkaç dakika sürebilir.
 
 ## Adım 4: Oyun Alanı aracılığıyla doğrulayın { #step-4-verify-via-the-playground }
 
-Dağıtım çalışmaya başladıktan sonra bunu doğrudan GPUStack Playground'da doğrulayın. Tüm harici istekler, bunları takipçilere gönderen lider aracılığıyla girer; böylece kullanım, tek çalışanlı dağıtımla aynıdır:
+Dağıtım çalışmaya başladıktan sonra bunu doğrudan TokenOrigin Playground'da doğrulayın. Tüm harici istekler, bunları takipçilere gönderen lider aracılığıyla girer; böylece kullanım, tek çalışanlı dağıtımla aynıdır:
 
 1. `Playground` > `Chat` seçeneğine gidin.
 2. Yalnızca bir model konuşlandırılmışsa varsayılan olarak seçilir; aksi takdirde sağ üst köşedeki açılır menüden modelinizi seçin.
@@ -111,6 +111,6 @@ Dağıtım çalışmaya başladıktan sonra bunu doğrudan GPUStack Playground'd
 
 ![Ekran görüntüsü: Oyun Alanında dağıtılmış modelle sohbet etme](../assets/tutorials/running-distributed-vllm-with-multiprocessing/4-playground-chat.png)
 
-Artık vLLM'nin MP arka ucunu kullanarak bir GPUStack kümesindeki birden fazla düğümde dağıtılmış çıkarımı başarıyla dağıttınız ve çalıştırdınız.
+Artık vLLM'nin MP arka ucunu kullanarak bir TokenOrigin kümesindeki birden fazla düğümde dağıtılmış çıkarımı başarıyla dağıttınız ve çalıştırdınız.
 
-Daha fazla yardıma ihtiyacınız olursa GPUStack topluluğu veya destek ekibiyle iletişime geçmekten çekinmeyin.
+Daha fazla yardıma ihtiyacınız olursa TokenOrigin topluluğu veya destek ekibiyle iletişime geçmekten çekinmeyin.

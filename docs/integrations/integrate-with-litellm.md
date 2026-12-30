@@ -1,10 +1,10 @@
 # Integrate with LiteLLM
 
-LiteLLM can integrate with GPUStack to aggregate locally deployed LLMs, embeddings, reranking, Speech-to-Text, and Text-to-Speech capabilities into a unified OpenAI-compatible/Anthropic API gateway for enterprise employees.
+LiteLLM can integrate with TokenOrigin to aggregate locally deployed LLMs, embeddings, reranking, Speech-to-Text, and Text-to-Speech capabilities into a unified OpenAI-compatible/Anthropic API gateway for enterprise employees.
 
-## Deploying Models in GPUStack
+## Deploying Models in TokenOrigin
 
-1. In GPUStack UI, navigate to the `Deployments` page and click on `Deploy Model` to deploy the models you need. Here are some example models:
+1. In TokenOrigin UI, navigate to the `Deployments` page and click on `Deploy Model` to deploy the models you need. Here are some example models:
 
 - qwen3-8b
 - qwen2.5-vl-3b-instruct
@@ -17,15 +17,15 @@ LiteLLM can integrate with GPUStack to aggregate locally deployed LLMs, embeddin
 
 ![gpustack-api-access-info](../assets/integrations/integration-gpustack-api-access-info.png)
 
-## Create an API Key in GPUStack
+## Create an API Key in TokenOrigin
 
-1. Navigate to the `Access Control` > `API Keys` page in GPUStack, then click on `New API Key`.
+1. Navigate to the `Access Control` > `API Keys` page in TokenOrigin, then click on `New API Key`.
 
 2. Fill in the name, then click `Save`.
 
 3. Copy the API key and save it for later use.
 
-## Integrating GPUStack into LiteLLM 
+## Integrating TokenOrigin into LiteLLM 
 
 1. Open LiteLLM manage ui
 

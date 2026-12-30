@@ -6,9 +6,9 @@ translation_status: translated
 
 !!! note
 
-    v2.0.0 以降、GPUStack ワーカーが正式にサポートする OS は Linux のみです。Windows または macOS を使用している場合は、データディレクトリを Linux システムに移して移行を実行してください。
+    v2.0.0 以降、TokenOrigin ワーカーが正式にサポートする OS は Linux のみです。Windows または macOS を使用している場合は、データディレクトリを Linux システムに移して移行を実行してください。
 
-    Windows と macOS では、Docker Desktop を使用して GPUStack サーバー（組み込みワーカーなし）を引き続き実行できます。
+    Windows と macOS では、Docker Desktop を使用して TokenOrigin サーバー（組み込みワーカーなし）を引き続き実行できます。
 
 ## 移行前の準備 { #before-migration }
 
@@ -16,7 +16,7 @@ translation_status: translated
 
 #### 1. Ollama モデルソースの削除（v0.7.x 以降） { #1-removal-of-ollama-model-source-since-v07x }
 
-- **変更：** バージョン 0.7 以降、GPUStack はモデルソースとして `ollama` をサポートしていません。
+- **変更：** バージョン 0.7 以降、TokenOrigin はモデルソースとして `ollama` をサポートしていません。
 - **影響：** ソースが `ollama` のモデル、モデルファイル、モデルインスタンスは、アップグレード時に保持されません。
 - **必要な対応：** v0.7 より前のバージョンから更新し、現在 `ollama` ソースからデプロイしたモデルがある場合は、アップグレード前に手動で移行する必要があります。  
   影響を受けるモデルは、次の対応ソースのいずれかを使用して再デプロイすることを推奨します。
@@ -24,7 +24,7 @@ translation_status: translated
     - ModelScope
     - ローカルパス
 
-    アップグレードを開始する前に、**GPUStack UI** からモデルを再デプロイして移行できます。
+    アップグレードを開始する前に、**TokenOrigin UI** からモデルを再デプロイして移行できます。
 
 ### データのバックアップ { #backup-your-data }
 
@@ -32,7 +32,7 @@ translation_status: translated
 
       **最初にバックアップ：** サーバーの移行を始める前に、データベースのバックアップを強く推奨します。
 
-      v0.7 以前のデフォルトの構成では、GPUStack サーバーを停止し、コンテナー内の次のデータディレクトリをバックアップします。
+      v0.7 以前のデフォルトの構成では、TokenOrigin サーバーを停止し、コンテナー内の次のデータディレクトリをバックアップします。
 
       ```
       /var/lib/gpustack
@@ -40,15 +40,15 @@ translation_status: translated
 
 移行を開始する前に、[インストール要件](./installation/requirements.md)を確認してください。
 
-v0.7.1 より前に **Docker を使用せずに** GPUStack を導入した場合（pip install やインストールスクリプトなど）は、移行前に Docker Engine の[インストールガイド](https://docs.docker.com/engine/install/)に従って Docker をインストールしてください。
+v0.7.1 より前に **Docker を使用せずに** TokenOrigin を導入した場合（pip install やインストールスクリプトなど）は、移行前に Docker Engine の[インストールガイド](https://docs.docker.com/engine/install/)に従って Docker をインストールしてください。
 
-v0.7.1 より前の GPUStack で GPU による推論を使用していた場合、Docker のインストール後に、対応するアクセラレーターランタイムの Container Toolkit または Container Runtime が必要か確認してください。**インストール要件**の手順で確認・インストールできます。
+v0.7.1 より前の TokenOrigin で GPU による推論を使用していた場合、Docker のインストール後に、対応するアクセラレーターランタイムの Container Toolkit または Container Runtime が必要か確認してください。**インストール要件**の手順で確認・インストールできます。
 
 ## 移行手順 { #migration-steps }
 
 ### 既存のデータディレクトリの確認 { #identify-your-legacy-data-directory }
 
-以前の GPUStack インストールで使用していたデータディレクトリを探します。デフォルトのパスは次のとおりです。
+以前の TokenOrigin インストールで使用していたデータディレクトリを探します。デフォルトのパスは次のとおりです。
 
 ```
 /var/lib/gpustack
@@ -74,9 +74,9 @@ v2.0.0 以降は、サーバーやワーカーのイメージに GPU コンピ�
 
 #### 組み込みデータベースの移行（SQLite → PostgreSQL） { #embedded-database-migration-sqlite-postgresql }
 
-v0.7 以前では、GPUStack は管理データの保存に組み込み SQLite データベースをデフォルトで使用していました。v2.0.0 以降は SQLite のサポートを終了し、性能と拡張性を高めるため、デフォルトで組み込み PostgreSQL を使用します。
+v0.7 以前では、TokenOrigin は管理データの保存に組み込み SQLite データベースをデフォルトで使用していました。v2.0.0 以降は SQLite のサポートを終了し、性能と拡張性を高めるため、デフォルトで組み込み PostgreSQL を使用します。
 
-`GPUSTACK_DATA_MIGRATION=true` を指定して GPUStack を起動すると、組み込みデータベースの移行が有効になります。`${your-data-dir}` を、元の SQLite データベースと関連ファイルを含む既存のデータディレクトリに置き換えてください。
+`GPUSTACK_DATA_MIGRATION=true` を指定して TokenOrigin を起動すると、組み込みデータベースの移行が有効になります。`${your-data-dir}` を、元の SQLite データベースと関連ファイルを含む既存のデータディレクトリに置き換えてください。
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -105,7 +105,7 @@ Docker から `docker: Error response from daemon: unknown or invalid runtime na
 
 #### 外部データベースの移行 { #external-database-migration }
 
-GPUStack は管理データの保存に外部データベースを使用できます。以前に外部データベースを使用していた場合は、次のコマンドでサーバーを起動します。
+TokenOrigin は管理データの保存に外部データベースを使用できます。以前に外部データベースを使用していた場合は、次のコマンドでサーバーを起動します。
 
 ```bash
 sudo docker run -d --name gpustack-server \
@@ -138,7 +138,7 @@ sudo docker run -d --name gpustack-worker \
 
 Docker コマンドには `--volume /var/run/docker.sock:/var/run/docker.sock` と `--runtime nvidia` の両方を必ず追加してください。以前のバージョンではこれらは不要でした。別のアクセラレーターランタイムでは、[ほかの GPU アーキテクチャ](#other-gpu-architectures)を参照し、`--runtime nvidia` の代わりに適切なオプションを使用します。
 
-これにより、既存のデータを使用して GPUStack ワーカーが起動し、指定したサーバーに接続します。
+これにより、既存のデータを使用して TokenOrigin ワーカーが起動し、指定したサーバーに接続します。
 
 ### ほかの GPU アーキテクチャ { #other-gpu-architectures }
 
@@ -172,13 +172,13 @@ NVIDIA 以外のアーキテクチャ（AMD、Ascend など）でも移行手順
 
 ### カスタムバックエンドバージョンからの移行 { #migration-from-custom-backend-versions }
 
-GPUStack v2.0.0 より前にカスタムバックエンドバージョンを使用していた場合、それらは Python 仮想環境に依存しており、v2.0.0 以降では**サポートされない**ことに注意してください。現在、すべての推論バックエンドはコンテナー環境で動作します。
+TokenOrigin v2.0.0 より前にカスタムバックエンドバージョンを使用していた場合、それらは Python 仮想環境に依存しており、v2.0.0 以降では**サポートされない**ことに注意してください。現在、すべての推論バックエンドはコンテナー環境で動作します。
 
 モデルを引き続き使用するには、次のいずれかの方法で**再作成する**必要があります。
 
 **方法 1 - 組み込みバックエンドバージョンを使用：**
 
-GPUStack v2.0.0 以降は、組み込み推論バックエンドに事前設定された複数のバージョンを提供します。モデルのデプロイメントを再作成し、モデルの要件に最も合う組み込みバージョンを選択してください。
+TokenOrigin v2.0.0 以降は、組み込み推論バックエンドに事前設定された複数のバージョンを提供します。モデルのデプロイメントを再作成し、モデルの要件に最も合う組み込みバージョンを選択してください。
 
 **方法 2 - 組み込みバックエンドにカスタムバージョンを追加：**
 

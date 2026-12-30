@@ -4,11 +4,11 @@ translation_status: translated
 
 # LB Politikalarıyla Yönlendirme { #routing-with-lb-policies }
 
-Bu eğitimde GPUStack'in rota düzeyinde yük dengeleme politikaları pratikte anlatılmaktadır: yükü dağıtırken oturumları sabit tutmak ve karar hizmetinin istek başına küçük ve büyük bir model arasında seçim yapmasına izin vermek. Yapılandırma referansı için bkz. [Model Rota Yönetimi](../user-guide/model-route-management.md#load-balancing).
+Bu eğitimde TokenOrigin'in rota düzeyinde yük dengeleme politikaları pratikte anlatılmaktadır: yükü dağıtırken oturumları sabit tutmak ve karar hizmetinin istek başına küçük ve büyük bir model arasında seçim yapmasına izin vermek. Yapılandırma referansı için bkz. [Model Rota Yönetimi](../user-guide/model-route-management.md#load-balancing).
 
 ## Önkoşullar { #prerequisites }
 
-- Çalışan bir GPUStack kurulumu. Bu politikaları uygulayan AI ağ geçidi, varsayılan olarak GPUStack ile dağıtılır, dolayısıyla standart kurulumun ekstra kuruluma ihtiyacı yoktur.
+- Çalışan bir TokenOrigin kurulumu. Bu politikaları uygulayan AI ağ geçidi, varsayılan olarak TokenOrigin ile dağıtılır, dolayısıyla standart kurulumun ekstra kuruluma ihtiyacı yoktur.
 - Rota hedefi olarak hizmet veren iki konuşlandırılmış model, ör. `qwen3-0.6b` ve `qwen3-32b` (aşağıdaki örneklerde bunlar kullanılmaktadır).
 - Karar hizmeti kısmı için: bir karar hizmeti — `Model` - `Provider` sayfasında `TypeSafe Decision Service (Jev)` sağlayıcısı olarak kayıtlı bir Jev karar hizmeti (bkz. [Model Sağlayıcı Yönetimi](../user-guide/model-provider-management.md)) veya yerel olarak dağıtılmış bir karar modeli (bkz. [Karar Modellerini Kullanma](../using-models/using-decision-models.md)).
 
@@ -94,7 +94,7 @@ Ağırlıklar iki farklı yerde farklı anlamlarla görünür:
 
 ### Hedef Ağırlık (trafik payı) { #target-weight-traffic-share }
 
-`Target Weight` modunda, bir hedefin ağırlığı, kaç örnek çalıştırdığına bakılmaksızın hedefin trafikteki **toplam** payıdır. GPUStack, bölünmenin her zaman yapılandırılmış hedef ağırlıklarla eşleşmesi için örnek başına ağırlıkları ölçeklendirir:
+`Target Weight` modunda, bir hedefin ağırlığı, kaç örnek çalıştırdığına bakılmaksızın hedefin trafikteki **toplam** payıdır. TokenOrigin, bölünmenin her zaman yapılandırılmış hedef ağırlıklarla eşleşmesi için örnek başına ağırlıkları ölçeklendirir:
 
 - Hedef A (ağırlık 100, 1 örnek) ve Hedef B (ağırlık 100, 2 örnek) trafiği iki hedef arasında 50/50 böler — örnek başına 1/3 değil.
 - Bir hedefin ölçeğini 1'den 2'ye çıkarmak payını değiştirmez; her örnek bunun yarısını alır.

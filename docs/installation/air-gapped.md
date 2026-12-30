@@ -1,6 +1,6 @@
 # Air-Gapped Installation
 
-GPUStack can be installed in an air-gapped (offline) environment with no internet access.
+TokenOrigin can be installed in an air-gapped (offline) environment with no internet access.
 
 Once it is running, it serves this documentation itself — see [Documentation](#documentation) below.
 
@@ -20,7 +20,7 @@ If your system supports a container toolkit, install and configure it as needed 
 
 ### Container Images
 
-GPUStack offers an [Image Selector](../image-selector/index.html) to help users easily pick the images they want to download. It runs entirely in the browser against data shipped with these docs, so it works without internet access; its version list only covers releases up to the one it shipped with. For more advanced or automated syncing, GPUStack also provides image management commands:
+TokenOrigin offers an [Image Selector](../image-selector/index.html) to help users easily pick the images they want to download. It runs entirely in the browser against data shipped with these docs, so it works without internet access; its version list only covers releases up to the one it shipped with. For more advanced or automated syncing, TokenOrigin also provides image management commands:
 
 - `gpustack copy-images`: Sync images from one registry to another
 - `gpustack save-images`: Download images and save them locally
@@ -31,9 +31,9 @@ Below are the details on how to use these CLI commands.
 
 - **Copy Images**
 
-GPUStack provides various container images for different components and inference backends, available on [Docker Hub](https://hub.docker.com/u/gpustack) and [Quay.io](https://quay.io/user/gpustack/).
+TokenOrigin provides various container images for different components and inference backends, available on [Docker Hub](https://hub.docker.com/u/gpustack) and [Quay.io](https://quay.io/user/gpustack/).
 
-To transfer the required container images to your internal registry from a machine with internet access, use the GPUStack `copy-images` command:
+To transfer the required container images to your internal registry from a machine with internet access, use the TokenOrigin `copy-images` command:
 
 ```bash
 sudo docker run --rm -it --entrypoint "" gpustack/gpustack \
@@ -80,7 +80,7 @@ The displayed image list includes all supported accelerators, inference backends
 
 If your target environment is air-gapped or does not have internet access, you can first download the required images on a machine with internet connectivity, then transfer and load them into the offline environment.
 
-GPUStack provides the `save-images` and `load-images` commands for this workflow.
+TokenOrigin provides the `save-images` and `load-images` commands for this workflow.
 
 **Copy Images**
 
@@ -128,7 +128,7 @@ sudo docker run --rm -it --entrypoint "" \
     /gpustack-air-gapped
 ```
 
-This command imports all image packages from the specified directory into the local Docker daemon, making them available for GPUStack.
+This command imports all image packages from the specified directory into the local Docker daemon, making them available for TokenOrigin.
 
 !!! note
 
@@ -138,7 +138,7 @@ For more details on `load-images`, see the [CLI Reference](../cli-reference/load
 
 ## Installation
 
-After preparing the internal container registry with the required images, you can install GPUStack in the air-gapped environment.
+After preparing the internal container registry with the required images, you can install TokenOrigin in the air-gapped environment.
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -154,7 +154,7 @@ After preparing the internal container registry with the required images, you ca
 ### Pulling Inference Backend Images from a Secure Registry
 
 If your internal container registry requires authentication,  
-set the following environment variables when starting the GPUStack worker to allow it to pull the runner image.
+set the following environment variables when starting the TokenOrigin worker to allow it to pull the runner image.
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -169,7 +169,7 @@ set the following environment variables when starting the GPUStack worker to all
 ### Pulling Inference Backend Images from non-default Namespace
 
 If your internal container registry uses a different namespace than the default `gpustack`,  
-set the following environment variable when starting the GPUStack worker to allow it to pull the runner image.
+set the following environment variable when starting the TokenOrigin worker to allow it to pull the runner image.
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -179,7 +179,7 @@ set the following environment variable when starting the GPUStack worker to allo
      --system-default-container-registry <your_internal_registry>
 ```
 
-For workers managed through a GPUStack cluster, you can instead set `container_namespace` in the cluster's [Worker Configuration YAML](../user-guide/cluster-management.md#worker-configuration-yaml). This applies the namespace to the default worker, runner, and runtime images, so a separate `image_repo` is unnecessary unless the worker image needs its own repository override.
+For workers managed through a TokenOrigin cluster, you can instead set `container_namespace` in the cluster's [Worker Configuration YAML](../user-guide/cluster-management.md#worker-configuration-yaml). This applies the namespace to the default worker, runner, and runtime images, so a separate `image_repo` is unnecessary unless the worker image needs its own repository override.
 
 When `container_namespace` is set, it also applies to other default `gpustack/*` images resolved by the worker, including `benchmark-runner` and cache service images. Mirror every image required by the workloads you use.
 

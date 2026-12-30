@@ -4,7 +4,7 @@ translation_status: translated
 
 # 单点登录（SSO）认证 { #single-sign-on-sso-authentication }
 
-GPUStack 支持 OIDC、SAML 和 CAS 等单点登录（SSO）认证方式，让用户可以使用外部身份提供商的现有凭据登录。
+乾元支持 OIDC、SAML 和 CAS 等单点登录（SSO）认证方式，让用户可以使用外部身份提供商的现有凭据登录。
 
 同一时间只有一种 SSO 方式处于启用状态，登录页的 SSO 按钮会显示所用协议，例如 `Log in with OIDC`。如果希望显示身份提供商名称，例如 `Log in with Okta`，请设置 `--external-auth-provider-name`。
 
@@ -12,7 +12,7 @@ GPUStack 支持 OIDC、SAML 和 CAS 等单点登录（SSO）认证方式，让�
 
 可以配置任何支持 OIDC 的认证提供商。如果可用，会使用 `email`、`name` 和 `picture` 声明。允许的重定向 URI 应包含 `<server-url>/auth/oidc/callback`。
 
-如果 OIDC 提供商使用由私有或企业 CA 签发的证书，参见[额外受信任的 CA](../installation/installation.md#additional-trusted-cas)，了解如何将 CA 证书挂载到 GPUStack 容器。
+如果 OIDC 提供商使用由私有或企业 CA 签发的证书，参见[额外受信任的 CA](../installation/installation.md#additional-trusted-cas)，了解如何将 CA 证书挂载到乾元容器。
 
 以下 CLI 参数可用于 OIDC 配置：
 
@@ -47,7 +47,7 @@ GPUSTACK_EXTERNAL_AUTH_POST_LOGOUT_REDIRECT_KEY="returnTo"  # e.g., for Auth0
 
 ### 示例：集成 Auth0 OIDC { #example-integrate-with-auth0-oidc }
 
-要将 Auth0 配置为 GPUStack 的 OIDC 提供商：
+要将 Auth0 配置为乾元的 OIDC 提供商：
 
 1. 进入 [Auth0](https://auth0.com)，创建类型为 `Regular Web Applications` 的新应用。
 
@@ -57,13 +57,13 @@ GPUSTACK_EXTERNAL_AUTH_POST_LOGOUT_REDIRECT_KEY="returnTo"  # e.g., for Auth0
 
 ![Auth0 应用](../assets/sso/auth0-app.png)
 
-3. 在 Allowed Callback URLs 中添加 `<your-server-url>/auth/oidc/callback`。请按 GPUStack Server 的实际 URL 调整。
+3. 在 Allowed Callback URLs 中添加 `<your-server-url>/auth/oidc/callback`。请按乾元 Server 的实际 URL 调整。
 
 4. 在 Allowed Logout URLs 中添加 `<your-server-url>/`（或期望的注销后 URL）。
 
 ![Auth0 回调](../assets/sso/auth0-callback.png)
 
-然后使用相应 OIDC 配置运行 GPUStack。以下示例使用带 CUDA 的 Docker：
+然后使用相应 OIDC 配置运行乾元。以下示例使用带 CUDA 的 Docker：
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -87,7 +87,7 @@ sudo docker run -d --name gpustack \
 
 ## SAML { #saml }
 
-GPUStack 支持用于单点登录（SSO）的 SAML 认证，让用户可以使用支持 SAML 的外部身份提供商的现有凭据登录。
+乾元支持用于单点登录（SSO）的 SAML 认证，让用户可以使用支持 SAML 的外部身份提供商的现有凭据登录。
 
 以下 CLI 参数可用于 SAML 配置：
 
@@ -135,13 +135,13 @@ GPUSTACK_EXTERNAL_AUTH_POST_LOGOUT_REDIRECT_KEY="returnTo"  # optional, adds a p
 
 ### 示例：集成 Auth0 SAML { #example-integrate-with-auth0-saml }
 
-要将 Auth0 配置为 GPUStack 的 SAML 提供商：
+要将 Auth0 配置为乾元的 SAML 提供商：
 
 1. 进入 [Auth0](https://auth0.com)，创建类型为 `Regular Web Applications` 的新应用。
 
 ![创建 SAML 应用](../assets/sso/create-saml-app.png)
 
-2. 从应用设置中获取 `Domain`，并在 Allowed Callback URLs 中添加 `<your-server-url>/auth/saml/callback`。请按 GPUStack Server 的实际 URL 调整。
+2. 从应用设置中获取 `Domain`，并在 Allowed Callback URLs 中添加 `<your-server-url>/auth/saml/callback`。请按乾元 Server 的实际 URL 调整。
 
 ![Auth0 SAML 回调](../assets/sso/auth0-saml-callback.png)
 
@@ -163,7 +163,7 @@ openssl req -x509 -newkey rsa:2048 -keyout myservice.key -out myservice.cert -da
 
     myservice.cert 和 myservice.key 将用于 SP 配置。
 
-6. 使用相应 SAML 配置运行 GPUStack。以下示例使用带 CUDA 的 Docker：
+6. 使用相应 SAML 配置运行乾元。以下示例使用带 CUDA 的 Docker：
 
 ```bash
 SP_CERT="$(cat myservice.cert)"
@@ -193,7 +193,7 @@ sudo docker run -d --name gpustack \
 
 !!! note
 
-    并非所有 IdP 都提供标准 SAML 单点注销（SLO）。Auth0 SAML 连接通常不暴露 `singleLogoutService`。如果不可用，GPUStack 在注销时仍会清除本地会话；要通过 Auth0 完整退出浏览器登录，可以考虑使用其 OIDC `v2/logout`，并允许 `client_id` 和 `returnTo`。
+    并非所有 IdP 都提供标准 SAML 单点注销（SLO）。Auth0 SAML 连接通常不暴露 `singleLogoutService`。如果不可用，乾元在注销时仍会清除本地会话；要通过 Auth0 完整退出浏览器登录，可以考虑使用其 OIDC `v2/logout`，并允许 `client_id` 和 `returnTo`。
 
 ## CAS { #cas }
 
@@ -201,7 +201,7 @@ sudo docker run -d --name gpustack \
 
     现代 Apereo CAS 服务器在原生 CAS 协议之外还提供 OIDC 和 SAML2 模块。如果 CAS 服务器已启用其中任一模块，也可通过上方 [OIDC](#oidc) 或 [SAML](#saml) 部分进行接入，能力相同，选择与服务器实际暴露协议匹配的方式即可。如果仅有 CAS 可用（常见于较旧的 Apereo / 教育 / 政府部署），或希望集成范围最小，请使用下述原生 CAS 协议。
 
-GPUStack 支持 CAS（Central Authentication Service）协议 2.0 和 3.0。登录流程将浏览器重定向到 `<cas-server-url>/login?service=<gpustack-callback>`；成功后，GPUStack 通过标准 `/serviceValidate` 端点交换返回的服务票据，并根据 XML 响应创建用户。向 CAS 服务器注册的回调 URL 应指向 `<server-url>/auth/cas/callback`。
+乾元支持 CAS（Central Authentication Service）协议 2.0 和 3.0。登录流程将浏览器重定向到 `<cas-server-url>/login?service=<gpustack-callback>`；成功后，乾元通过标准 `/serviceValidate` 端点交换返回的服务票据，并根据 XML 响应创建用户。向 CAS 服务器注册的回调 URL 应指向 `<server-url>/auth/cas/callback`。
 
 无论 CAS 响应是否包含 `cas:` XML 命名空间，都能解析，因此大多数现有服务器无需额外调整。CAS 单点注销接入 `/auth/logout`；当当前会话来源于 CAS 时，会将浏览器发送到 `<cas-server-url>/logout?service=<server-external-url>`。
 
@@ -212,7 +212,7 @@ GPUStack 支持 CAS（Central Authentication Service）协议 2.0 和 3.0。登�
 | `--cas-server-url` | CAS 服务器基础 URL，例如 `https://cas.example.com/cas`。设置后启用 CAS 登录。 |
 | `--cas-callback-url`（可选） | 向 CAS 服务器注册的回调 URL。未设置时，在请求时默认为 `<server-url>/auth/cas/callback`。 |
 | `--cas-validate-endpoint`（可选） | CAS 票据验证端点，相对于 `--cas-server-url`。默认值：`/p3/serviceValidate`（CAS 3.0，返回用户属性）。仅连接 CAS 3.0 之前的服务器时使用 `/serviceValidate`。 |
-| `--cas-username-attribute`（可选） | 用作 GPUStack 用户名的 CAS XML 属性名。未设置时默认使用 CAS 的 `cas:user` 元素。 |
+| `--cas-username-attribute`（可选） | 用作乾元用户名的 CAS XML 属性名。未设置时默认使用 CAS 的 `cas:user` 元素。 |
 | `--cas-full-name-attribute`（可选） | 用作用户全名的 CAS XML 属性名，例如 `displayName`。回退时，如果存在 `displayName` 属性则使用它，否则使用用户名。 |
 | `--cas-avatar-attribute`（可选） | 用作用户头像 URL 的 CAS XML 属性名。 |
 | `--external-auth-provider-name`（可选） | 登录页 SSO 按钮上显示的身份提供商名称，例如 `Campus SSO`。未设置时默认为 `CAS`。 |
@@ -234,9 +234,9 @@ GPUSTACK_EXTERNAL_AUTH_DEFAULT_INACTIVE="true"
 
 ### 示例：集成 Apereo CAS 服务器 { #example-integrate-with-an-apereo-cas-server }
 
-1. 在 CAS 服务器上将 GPUStack 注册为服务，令 `serviceId` 匹配 `<your-server-url>/auth/cas/callback`。允许要映射的属性（例如 `uid`、`displayName`）。
+1. 在 CAS 服务器上将乾元注册为服务，令 `serviceId` 匹配 `<your-server-url>/auth/cas/callback`。允许要映射的属性（例如 `uid`、`displayName`）。
 
-2. 使用 CAS 配置运行 GPUStack。以下示例使用带 CUDA 的 Docker：
+2. 使用 CAS 配置运行乾元。以下示例使用带 CUDA 的 Docker：
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -255,4 +255,4 @@ sudo docker run -d --name gpustack \
 
 !!! note
 
-    如果 CAS 服务器使用由私有或企业 CA 签发的证书，参见[额外受信任的 CA](../installation/installation.md#additional-trusted-cas)，了解如何将 CA 证书挂载到 GPUStack 容器。
+    如果 CAS 服务器使用由私有或企业 CA 签发的证书，参见[额外受信任的 CA](../installation/installation.md#additional-trusted-cas)，了解如何将 CA 证书挂载到乾元容器。

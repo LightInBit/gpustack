@@ -22,7 +22,7 @@
 
 ## モデルの選択 { #select-model }
 
-Playground UI の右上にあるモデルのドロップダウンをクリックして、GPUStack で利用可能なリランカーモデルを選択します。
+Playground UI の右上にあるモデルのドロップダウンをクリックして、TokenOrigin で利用可能なリランカーモデルを選択します。
 
 ## パラメーターの調整 { #customize-parameters }
 

@@ -4,7 +4,7 @@ translation_status: translated
 
 # 環境変数 { #environment-variables }
 
-GPUStack は、設定用のさまざまな環境変数をサポートします。
+TokenOrigin は、設定用のさまざまな環境変数をサポートします。
 
 ほとんどのコマンドラインパラメーターは、`GPUSTACK_` 接頭辞を付けた大文字の環境変数でも設定できます（例：`--data-dir` は `GPUSTACK_DATA_DIR` で設定可能）。
 
@@ -21,14 +21,14 @@ GPUStack は、設定用のさまざまな環境変数をサポートします�
 
 コマンドライン引数は常に環境変数を上書きし、環境変数は設定ファイルの値を上書きします。
 
-## GPUStack コアの環境変数 { #gpustack-core-environment-variables }
+## TokenOrigin コアの環境変数 { #gpustack-core-environment-variables }
 
 これらの環境変数は、主に外部サービスとの連携に使用します。
 
 **適用先**列は、環境変数を設定する場所を示します。
 
-- **サーバー**：GPUStack サーバーに適用。
-- **ワーカー**：GPUStack ワーカーに適用。
+- **サーバー**：TokenOrigin サーバーに適用。
+- **ワーカー**：TokenOrigin ワーカーに適用。
 - **モデル**：モデルのデプロイ設定に適用。
 
 ### プロキシ設定 { #proxy-configuration }
@@ -50,7 +50,7 @@ GPUStack は、設定用のさまざまな環境変数をサポートします�
 
 | 変数 | 説明 | 既定値 | 適用対象 |
 | --- | --- | --- | --- |
-| `GPUSTACK_DEBUG_ENABLE_TRACEMALLOC` | 起動時に Python のメモリ割り当て追跡を有効にします。`--debug` とは独立しています。追跡には CPU とメモリの追加負荷がかかります。変更後は GPUStack の再起動が必要です。 | `false` | Server と Worker |
+| `GPUSTACK_DEBUG_ENABLE_TRACEMALLOC` | 起動時に Python のメモリ割り当て追跡を有効にします。`--debug` とは独立しています。追跡には CPU とメモリの追加負荷がかかります。変更後は TokenOrigin の再起動が必要です。 | `false` | Server と Worker |
 
 ### データベース設定 { #database-configuration }
 
@@ -89,8 +89,8 @@ GPUStack は、設定用のさまざまな環境変数をサポートします�
 
 | 変数 | 説明 | デフォルト | 適用先 |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---------- |
-| `GPUSTACK_GATEWAY_PORT_CHECK_INTERVAL`             | GPUStack サーバーが組み込みゲートウェイの待受ポートを確認する間隔（秒）。 | `2`       | サーバー |
-| `GPUSTACK_GATEWAY_PORT_CHECK_RETRY_COUNT`          | GPUStack サーバーが組み込みゲートウェイの待受ポートを確認する再試行回数。 | `300`     | サーバー |
+| `GPUSTACK_GATEWAY_PORT_CHECK_INTERVAL`             | TokenOrigin サーバーが組み込みゲートウェイの待受ポートを確認する間隔（秒）。 | `2`       | サーバー |
+| `GPUSTACK_GATEWAY_PORT_CHECK_RETRY_COUNT`          | TokenOrigin サーバーが組み込みゲートウェイの待受ポートを確認する再試行回数。 | `300`     | サーバー |
 | `GPUSTACK_GATEWAY_AUTH_RECONCILE_INTERVAL_SECONDS` | ゲートウェイがローカル認証する API キーを、サーバーがデータベースから再計算する間隔。ORM を介さない削除はイベントを発行しないため、公開ルートでは削除後もキーが有効であり続ける最悪時の時間を示します。 | `30`      | サーバー |
 | `GPUSTACK_GATEWAY_AUTH_ALLOW_CUSTOM_KEYS`          | カスタム API キー（ユーザーがシークレットを指定したキー）をゲートウェイで認証できるか。無効でもキーは使用できますが、リクエストごとにサーバーへ問い合わせます。有効にすると、シークレット自体のソルトなし高速ハッシュを索引としてゲートウェイ設定に公開します。ハッシュはデプロイ間で同一なので、弱いシークレットは事前計算テーブルで破られます。`custom` にエントロピー要件はないため、ユーザーが独自のキーを選ぶ環境では無効にしてください。調整のたびに再読込され、新しいキーだけでなく、有効時に公開したカスタムキーも撤回されます。 | `true`    | サーバー |
 | `GPUSTACK_GATEWAY_AUTH_MAX_CR_BYTES`               | サーバーがゲートウェイ認証プラグインに書き込むキーテーブルと公開ルートルールのバイト上限。etcd のオブジェクト上限約 1.5 MiB より小さく設定します。上限を超えたキーは、リクエストごとにサーバー経由で認証します。 | `1100000` | サーバー |
@@ -98,7 +98,7 @@ GPUStack は、設定用のさまざまな環境変数をサポートします�
 | `GPUSTACK_GATEWAY_TLS_MAX_PROTOCOL_VERSION`        | リスナーが受け付ける最大 TLS バージョン。値と適用範囲は同じで、通常は不要です。 | （空） | サーバー |
 
 TLS バージョンの設定は `GPUSTACK_GATEWAY_MIRROR_INGRESS_NAME` で
-指定した Ingress に書き込まれ、GPUStack が生成する
+指定した Ingress に書き込まれ、TokenOrigin が生成する
 各 LLM ルートの Ingress は、その上下限をコピーします。
 `incluster` モードではその Ingress は Helm チャートに属するため、
 代わりに `server.ingress.tls.minProtocolVersion` / `maxProtocolVersion` を設定します。
@@ -232,7 +232,7 @@ TLS バージョンの設定は `GPUSTACK_GATEWAY_MIRROR_INGRESS_NAME` で
 
 !!! note
 
-    これらの環境変数は GPUStack の起動時には**設定しません**。モデルのデプロイ時に **Advanced Options > Environment Variables** で設定し、モデルの提供動作をカスタマイズします。
+    これらの環境変数は TokenOrigin の起動時には**設定しません**。モデルのデプロイ時に **Advanced Options > Environment Variables** で設定し、モデルの提供動作をカスタマイズします。
 
 | <div style="width:180px">変数</div>                   | 説明 | デフォルト | 適用先 |
 |-----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------|----------------|
@@ -242,14 +242,14 @@ TLS バージョンの設定は `GPUSTACK_GATEWAY_MIRROR_INGRESS_NAME` で
 | `GPUSTACK_MODEL_VRAM_CLAIM`                               | ユーザーが申告するモデルの VRAM 要件（バイト）。スケジューラーの容量計画に使用します。 | （空） | モデル |
 | `GPUSTACK_APPLY_QWEN3_RERANKER_TEMPLATES`                 | リクエスト本文に Qwen3 リランカーのテンプレートを適用します。https://huggingface.co/Qwen/Qwen3-Reranker-0.6B の手順を参照。 | （空） | モデル |
 | `GPUSTACK_SKIP_MODEL_EVALUATION`                          | デプロイのトップレベルの `env` に `1` などの空でない値を設定すると、モデルのメタデータ評価でエラーが発生してもプレビューを続行します。カタログのモデル仕様でこの値を既定値として指定できます。プレビューでは引き続き入力を検証し、可能な場合はリソースを見積もります。PD では P/D ペアのチェックとアクセラレータ種別の事前確認も省略します。実際のスケジューリングと起動時のチェックは引き続き行います。 | （空） | モデル |
-| `GPUSTACK_MANUAL_DP` | GPUStack 2.3.1 より後に追加。`1` に設定すると、新しい vLLM MP バージョンでも複数の独立したデプロイメントで DP を手動構成できます。 | `0` | モデル |
+| `GPUSTACK_MANUAL_DP` | TokenOrigin 2.3.1 より後に追加。`1` に設定すると、新しい vLLM MP バージョンでも複数の独立したデプロイメントで DP を手動構成できます。 | `0` | モデル |
 | `GPUSTACK_SKIP_GPU_COUNT_CHECK`                           | 手動選択した GPU 数と並列処理の world size（tp×pp×dp）の一致チェックを省略します。GPU を手動選択した場合のみ有効で、自動スケジューリングには影響しません。並列パラメーターと選択 GPU 数を意図的に変える単一ノードの手動デプロイに使用します。 | （空） | モデル |
 | `GPUSTACK_DISABLE_METRICS`                                | モデルのメトリクス公開と収集を無効化。 | （空） | モデル |
 | `GPUSTACK_MODEL_HEALTH_CHECK_PATH`                        | モデルが公開する HTTP ヘルスチェックパスを指定。 | （空） | モデル |
 | `GPUSTACK_MODEL_RUNTIME_UID`                              | コンテナー内で動くプロセスのユーザー権限を制御。 | （空） | モデル |
 | `GPUSTACK_MODEL_RUNTIME_GID`                              | コンテナー内で動くプロセスのグループ権限を制御。 | （空） | モデル |
 | `GPUSTACK_MODEL_RUNTIME_SHM_SIZE_GIB`                     | コンテナーの共有メモリーサイズ（GiB）。 | `10.0`  | モデル |
-| `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_ENABLED`           | このモデルの推論ヘルスチェックを有効化。有効時は、GPUStack が最小限の推論要求を定期的に送り、正常な応答を確認します。 | `false` | モデル |
+| `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_ENABLED`           | このモデルの推論ヘルスチェックを有効化。有効時は、TokenOrigin が最小限の推論要求を定期的に送り、正常な応答を確認します。 | `false` | モデル |
 | `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_INTERVAL`          | 推論ヘルスチェック間隔（秒、最小 `60`）。この期間内に成功した推論トラフィックがあれば、能動的なチェックを省略します。 | `300`   | モデル |
 | `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_TIMEOUT`           | 各定期推論ヘルスチェック要求のタイムアウト（秒）。デフォルトは SGLang PD エンジンロールで 25、それ以外で 15 です。明示した値を優先します。 | `15/25` | モデル |
 | `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_FAILURE_THRESHOLD` | インスタンスを異常と判定するまでの推論ヘルスチェックの連続失敗回数。 | `3`     | モデル |
@@ -273,9 +273,9 @@ GPUSTACK_MODEL_SERVING_COMMAND_SCRIPT_DISABLED=1
 - パッケージインストールでの `uv pip` と `pip` の両方のサポート。
 - `PIP_INDEX_URL` と `PIP_EXTRA_INDEX_URL` によるカスタム PyPI インデックスの処理。
 
-## GPUStack Runtime の環境変数 { #gpustack-runtime-environment-variables }
+## TokenOrigin Runtime の環境変数 { #gpustack-runtime-environment-variables }
 
-これらの環境変数は GPUStack Runtime が使用し、主に Docker/Kubernetes 内の推論バックエンドの動作を調整します。
+これらの環境変数は TokenOrigin Runtime が使用し、主に Docker/Kubernetes 内の推論バックエンドの動作を調整します。
 
 ワーカー内でのみ利用できます。適切に反映されるよう、ワーカーのコンテナーに環境変数を設定してください。
 
@@ -316,14 +316,14 @@ GPUSTACK_MODEL_SERVING_COMMAND_SCRIPT_DISABLED=1
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `GPUSTACK_RUNTIME_DEPLOY`                                          | 使用するデプロイヤー。選択肢：Auto、Docker、Kubernetes、Podman（実験的）。 | `Auto`                                          |
 | `GPUSTACK_RUNTIME_DEPLOY_API_CALL_ERROR_DETAIL`                    | デプロイ時の API 呼び出しエラーの詳細表示を有効化。 | `1`                                             |
-| `GPUSTACK_RUNTIME_DEPLOY_PRINT_CONVERSION`                         | デプロイ時の変換結果の出力を有効化。GPUStack Runtime の統一 Workload 定義 API は、個別のコンテナーランタイム API 呼び出し（Docker SDK、Kubernetes API、Podman SDK など）へ変換されます。有効にすると最終的な呼び出しを INFO ログに出力し、デバッグに使用できます。 | `0`                                             |
+| `GPUSTACK_RUNTIME_DEPLOY_PRINT_CONVERSION`                         | デプロイ時の変換結果の出力を有効化。TokenOrigin Runtime の統一 Workload 定義 API は、個別のコンテナーランタイム API 呼び出し（Docker SDK、Kubernetes API、Podman SDK など）へ変換されます。有効にすると最終的な呼び出しを INFO ログに出力し、デバッグに使用できます。 | `0`                                             |
 | `GPUSTACK_RUNTIME_DEPLOY_ASYNC`                                    | 非同期デプロイを有効化。 | `1`                                             |
 | `GPUSTACK_RUNTIME_DEPLOY_ASYNC_THREADS`                            | スレッドプールのスレッド数。 | （空） |
 | `GPUSTACK_RUNTIME_DEPLOY_MIRRORED_NAME`                            | デプロイヤーの名前。 | （空） |
 | `GPUSTACK_RUNTIME_DEPLOY_MIRRORED_DEPLOYMENT_IGNORE_ENVIRONMENTS`  | ミラーデプロイ時に無視する環境変数名。 | （空） |
 | `GPUSTACK_RUNTIME_DEPLOY_MIRRORED_DEPLOYMENT_IGNORE_VOLUMES`       | ミラーデプロイ時に無視するボリュームマウント先。 | （空） |
-| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_REGISTRY_USERNAME`      | デフォルトのコンテナーレジストリのユーザー名。GPUStack ランナーイメージが認証の必要なレジストリにある場合、すべての GPUStack ワーカー（またはオールインワンの GPUStack サーバー）の起動時に設定します。実際には、コンテナーランタイム自体に認証ユーザー名を設定することを推奨します。 | （空） |
-| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_REGISTRY_PASSWORD`      | デフォルトのコンテナーレジストリのパスワード。GPUStack ランナーイメージが認証の必要なレジストリにある場合、すべての GPUStack ワーカー（またはオールインワンの GPUStack サーバー）の起動時に設定します。実際には、コンテナーランタイム自体に認証パスワードを設定することを推奨します。 | （空） |
+| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_REGISTRY_USERNAME`      | デフォルトのコンテナーレジストリのユーザー名。TokenOrigin ランナーイメージが認証の必要なレジストリにある場合、すべての TokenOrigin ワーカー（またはオールインワンの TokenOrigin サーバー）の起動時に設定します。実際には、コンテナーランタイム自体に認証ユーザー名を設定することを推奨します。 | （空） |
+| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_REGISTRY_PASSWORD`      | デフォルトのコンテナーレジストリのパスワード。TokenOrigin ランナーイメージが認証の必要なレジストリにある場合、すべての TokenOrigin ワーカー（またはオールインワンの TokenOrigin サーバー）の起動時に設定します。実際には、コンテナーランタイム自体に認証パスワードを設定することを推奨します。 | （空） |
 | `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_NAMESPACE`              | デフォルトのランナーイメージの名前空間。`gpustack` 以外（例：`gpustack-ai`）にイメージがある場合、この変数を `gpustack-ai` に設定します。`awesome.com/amazing-group/amazing-subgroup/gpustack-ai` のような多階層の場合は、`--system-default-container-registry`（ワーカー設定の `system_default_container_registry` キー、または `GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY` 環境変数でも可）に親名前空間を含めて指定します。例：`--system-default-container-registry=awesome.com/amazing-group/amazing-subgroup`。 | `gpustack` |
 | `GPUSTACK_RUNTIME_DEPLOY_IMAGE_PULL_POLICY`                        | デプロイヤーのイメージ取得ポリシー（Always、IfNotPresent、Never など）。 | `IfNotPresent`                                  |
 | `GPUSTACK_RUNTIME_DEPLOY_CDI_SPECS_DIRECTORY`                      | デプロイ時に Container Device Interface（CDI）仕様を読み込むディレクトリ、または CDI 仕様を生成する先のディレクトリのパス。 | `/var/run/cdi`                                  |

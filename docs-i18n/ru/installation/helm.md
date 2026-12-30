@@ -4,11 +4,11 @@ translation_status: translated
 
 # Установка через Helm { #installation-via-helm }
 
-Начиная с версии 2.2.0, GPUStack можно развертывать в Kubernetes с помощью внутрикластерного API-шлюза [Higress](https://higress.io/) с использованием официального чарта Helm.
+Начиная с версии 2.2.0, TokenOrigin можно развертывать в Kubernetes с помощью внутрикластерного API-шлюза [Higress](https://higress.io/) с использованием официального чарта Helm.
 
 !!! note
 
-    Развертывание GPUStack в Kubernetes с помощью Higress в настоящее время считается **экспериментальным**. Прежде чем продолжить, ознакомьтесь с [ограничениями](#limitations).
+    Развертывание TokenOrigin в Kubernetes с помощью Higress в настоящее время считается **экспериментальным**. Прежде чем продолжить, ознакомьтесь с [ограничениями](#limitations).
 
 ## Предварительные условия { #prerequisites }
 
@@ -16,7 +16,7 @@ translation_status: translated
 | ---------- | ---------- |
 | Helm       | >= v3.18.4 |
 | Kubernetes | >= v1.30.0 |
-| GPUStack   | >= v2.2.0  |
+| TokenOrigin   | >= v2.2.0  |
 
 Кроме того:
 
@@ -25,9 +25,9 @@ translation_status: translated
 
 ## Ограничения { #limitations }
 
-- Сервер GPUStack развернут как `StatefulSet` и в настоящее время **не** поддерживает более одной реплики.
+- Сервер TokenOrigin развернут как `StatefulSet` и в настоящее время **не** поддерживает более одной реплики.
 - По умолчанию используется встроенная база данных `PostgreSQL`. Для производства рекомендуется указать внешнюю базу данных через `server.externalDatabaseURL`.
-- Плагины Higress обслуживаются специальным развертыванием (Deployment), установленным вместе с GPUStack; по умолчанию оно работает на образе сервера GPUStack, поэтому версии модулей плагинов синхронизированы с сервером. Шлюз Higress загружает плагины из этого сервиса при перезапуске; если сервис недоступен, запуск шлюза блокируется до тех пор, пока плагины не станут доступны.
+- Плагины Higress обслуживаются специальным развертыванием (Deployment), установленным вместе с TokenOrigin; по умолчанию оно работает на образе сервера TokenOrigin, поэтому версии модулей плагинов синхронизированы с сервером. Шлюз Higress загружает плагины из этого сервиса при перезапуске; если сервис недоступен, запуск шлюза блокируется до тех пор, пока плагины не станут доступны.
 - Входящий в комплект субчарт `higress-core` развертывает Higress в качестве входного контроллера кластера. Если другой входящий контроллер уже запущен, установите `higress-core.enabled=false` и укажите `gateway.ingressClassname` на существующий экземпляр Higress.
 
 ## Установите k3s (необязательно) { #install-k3s-optional }
@@ -46,9 +46,9 @@ curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.30.11+k3s1 INSTALL_K3S_EXE
 kubectl version
 ```
 
-## Установите GPUStack с помощью Helm. { #install-gpustack-with-helm }
+## Установите TokenOrigin с помощью Helm. { #install-gpustack-with-helm }
 
-Чарт публикуется как артефакт OCI в Docker Hub по адресу `oci://registry-1.docker.io/gpustack/gpustack-chart`. Версия чарта отслеживает выпуск GPUStack (например, чарт `2.2.0` поставляется с GPUStack `v2.2.0`).
+Чарт публикуется как артефакт OCI в Docker Hub по адресу `oci://registry-1.docker.io/gpustack/gpustack-chart`. Версия чарта отслеживает выпуск TokenOrigin (например, чарт `2.2.0` поставляется с TokenOrigin `v2.2.0`).
 
 Установите последнюю стабильную версию. Если `--version` опущено, Helm автоматически обрабатывает новейшую стабильную версию чарта и пропускает сборки для разработчиков и предварительные версии:
 
@@ -63,7 +63,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
     Это справедливо для значения по умолчанию `worker.enabled=false`. Если вы включите управляемые чартом воркеры в выпуске сервера (`worker.enabled=true`), выпуск сервера также отрендерит объекты с фиксированными именами — ConfigMap `worker-config`, Service `worker` и Secret `registration-token` — и регистрация того же пространства имен будет отклонена предварительной проверкой bootstrap (после того как манифест регистрации уже заменит Secret `registration-token`, который читает pod сервера). В этом случае зарегистрируйте кластер в другом пространстве имен.
 
-Чтобы закрепить конкретную версию, добавьте `--version <chart-version>` (версия чарта соответствует выпуску GPUStack, например `2.2.0`):
+Чтобы закрепить конкретную версию, добавьте `--version <chart-version>` (версия чарта соответствует выпуску TokenOrigin, например `2.2.0`):
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -71,7 +71,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
   --version <chart-version>
 ```
 
-По умолчанию субчарт `higress-core` включён и развертывается вместе с GPUStack. Если в вашем кластере уже установлен Higress, отключите встроенный Higress и укажите GPUStack на существующий экземпляр:
+По умолчанию субчарт `higress-core` включён и развертывается вместе с TokenOrigin. Если в вашем кластере уже установлен Higress, отключите встроенный Higress и укажите TokenOrigin на существующий экземпляр:
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -96,13 +96,13 @@ helm install gpustack-server ./gpustack-chart \
 
 ### Установка Higress отдельно { #installing-higress-separately }
 
-Если вы установили `higress-core.enabled=false`, установите совместимый экземпляр Higress перед развертыванием GPUStack:
+Если вы установили `higress-core.enabled=false`, установите совместимый экземпляр Higress перед развертыванием TokenOrigin:
 
 ```bash
 # Add the Higress Helm repository
 helm repo add higress.io https://higress.io/helm-charts
 
-# Install higress-core (match the version pinned by the GPUStack chart)
+# Install higress-core (match the version pinned by the TokenOrigin chart)
 helm install higress higress.io/higress-core \
   --namespace higress-system --create-namespace \
   --version 2.1.9
@@ -118,7 +118,7 @@ kubectl get ingressclass higress
 
 Для настройки Higress обратитесь к [документации Higress](https://higress.cn/en/docs/latest/ops/deploy-by-helm).
 
-## Доступ к GPUStack { #accessing-gpustack }
+## Доступ к TokenOrigin { #accessing-gpustack }
 
 Подождите, пока серверный модуль будет готов:
 
@@ -133,7 +133,7 @@ kubectl exec -it -n gpustack-system gpustack-server-server-0 -- \
   cat /var/lib/gpustack/initial_admin_password
 ```
 
-Если вы не установили `server.ingress.hostname`, получите адрес пользовательского интерфейса GPUStack из входа, имя которого совпадает с именем выпуска (`gpustack-server` по умолчанию):
+Если вы не установили `server.ingress.hostname`, получите адрес пользовательского интерфейса TokenOrigin из входа, имя которого совпадает с именем выпуска (`gpustack-server` по умолчанию):
 
 ```bash
 kubectl get ingress -n gpustack-system gpustack-server \
@@ -179,7 +179,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
 ### Использование внешней базы данных { #using-an-external-database }
 
-По умолчанию GPUStack использует встроенную базу данных PostgreSQL. Чтобы использовать внешнюю базу данных PostgreSQL или MySQL, установите `server.externalDatabaseURL`:
+По умолчанию TokenOrigin использует встроенную базу данных PostgreSQL. Чтобы использовать внешнюю базу данных PostgreSQL или MySQL, установите `server.externalDatabaseURL`:
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -215,7 +215,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
 ### Настройка ресурсов шлюза Higress { #sizing-the-higress-gateway }
 
-Шлюз Higress (Envoy) обрабатывает весь клиентский трафик инференса. Его потребление памяти растет с частотой изменения маршрутов/конфигурации и числом одновременных соединений, а LLM-нагрузки долго удерживают соединения из-за потоковых ответов — поэтому при постоянной нагрузке память продолжает расти. Входящий в комплект субчарт `higress-core` по умолчанию задает и requests, и limits `2` CPU / `2Gi`, чего недостаточно для длительной эксплуатации; поэтому чарт GPUStack повышает **limits** шлюза до `4` CPU / `4096Mi` (requests остаются значениями субчарта по умолчанию — `2` CPU / `2048Mi`).
+Шлюз Higress (Envoy) обрабатывает весь клиентский трафик инференса. Его потребление памяти растет с частотой изменения маршрутов/конфигурации и числом одновременных соединений, а LLM-нагрузки долго удерживают соединения из-за потоковых ответов — поэтому при постоянной нагрузке память продолжает расти. Входящий в комплект субчарт `higress-core` по умолчанию задает и requests, и limits `2` CPU / `2Gi`, чего недостаточно для длительной эксплуатации; поэтому чарт TokenOrigin повышает **limits** шлюза до `4` CPU / `4096Mi` (requests остаются значениями субчарта по умолчанию — `2` CPU / `2048Mi`).
 
 !!! warning
 
@@ -251,7 +251,7 @@ higress-core:
 
 Нагрузка от маршрутов и соединений — постоянная часть потребления; резкий рост даёт размер запроса. Плагины шлюза, которые просматривают или переписывают запрос, буферизуют тело запроса целиком, поэтому память растёт вместе с байтами запросов в обработке — число одновременных запросов, умноженное на размер тела. Чаще всего до этого доходят запросы с картинками в base64: в JSON каждая картинка занимает в 1,33 раза больше своего размера.
 
-Цифры ниже получены на одном Pod шлюза (2 CPU / 4Gi) со стандартной цепочкой плагинов GPUStack и mock-апстриром: по 60 секунд стриминговой нагрузки на случай, каждый случай — с только что запущенного Pod. Это ориентир по порядку величины, а не формула для расчёта:
+Цифры ниже получены на одном Pod шлюза (2 CPU / 4Gi) со стандартной цепочкой плагинов TokenOrigin и mock-апстриром: по 60 секунд стриминговой нагрузки на случай, каждый случай — с только что запущенного Pod. Это ориентир по порядку величины, а не формула для расчёта:
 
 | Картинки | Тело запроса | Одновременно | В обработке | Память сверх холостого хода |
 |---|---|---|---|---|
@@ -302,7 +302,7 @@ worker:
 
 ### Получение образов из частного реестра { #pulling-images-from-a-private-registry }
 
-Чтобы загружать все образы (сервера/воркера GPUStack, higress-plugins и входящих в комплект компонентов higress-core: gateway/controller/pilot) из зеркального частного реестра, переопределите `global.hub`. Благодаря распространению глобальных значений Helm одна настройка применяется ко всем образам:
+Чтобы загружать все образы (сервера/воркера TokenOrigin, higress-plugins и входящих в комплект компонентов higress-core: gateway/controller/pilot) из зеркального частного реестра, переопределите `global.hub`. Благодаря распространению глобальных значений Helm одна настройка применяется ко всем образам:
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -356,7 +356,7 @@ global:
 | `server.dataVolume.size`               | `100Gi`                  | Размер тома данных сервера (PVC). |
 | `server.apiPort`                       | `30080`                  | Порт службы API. |
 | `server.metricsPort`                   | `10161`                  | Порт метрик сервера. |
-| `server.environmentConfig`             | `{}`                     | Дополнительные переменные среды для сервера GPUStack. |
+| `server.environmentConfig`             | `{}`                     | Дополнительные переменные среды для сервера TokenOrigin. |
 | `server.nodeSelector`                  | `{}`                     | Серверный модуль nodeSelector; заменяет `global.nodeSelector`, если не пусто. |
 | `gateway.ingressClassname`             | `higress`                | Higress Имя IngressClass; при обнаружении включает режим шлюза внутри кластера. |
 | `higress-core.enabled`                 | `true`                   | Разверните входящий в комплект шлюз Higress; отключить, если он уже установлен. |
@@ -372,7 +372,7 @@ global:
 | `worker.port`                          | `10150`                  | Рабочий порт обслуживания. |
 | `worker.metricsPort`                   | `10151`                  | Порт рабочих метрик. |
 | `worker.dataDir`                       | `/var/lib/gpustack`      | Путь к хосту установлен в точке `/var/lib/gpustack` внутри каждого рабочего модуля. |
-| `worker.environmentConfig`             | `{}`                     | Дополнительные переменные среды для работника GPUStack. |
+| `worker.environmentConfig`             | `{}`                     | Дополнительные переменные среды для работника TokenOrigin. |
 
 ## Удаление { #uninstallation }
 
@@ -385,7 +385,7 @@ global:
     kubectl get instances.worker.gpustack.ai -A; kubectl get workloads.kueue.x-k8s.io -A   # both empty before moving on
     ```
 
-    Если Kueue используется совместно с другими приложениями, не используйте `--all` здесь или на шаге 3 — удалите только объекты GPUStack. Все, что оператор создает в Kueue, имеет префикс `gpustack` (`clusterqueue/gpustack--…`, `admissioncheck/gpustack-node-devices`). Виды в области кластера выбираются только по имени; для пространств имен необходимо, чтобы пространство имен сохранялось, потому что `-o name` его опускает:
+    Если Kueue используется совместно с другими приложениями, не используйте `--all` здесь или на шаге 3 — удалите только объекты TokenOrigin. Все, что оператор создает в Kueue, имеет префикс `gpustack` (`clusterqueue/gpustack--…`, `admissioncheck/gpustack-node-devices`). Виды в области кластера выбираются только по имени; для пространств имен необходимо, чтобы пространство имен сохранялось, потому что `-o name` его опускает:
 
     ```bash
     kubectl get clusterqueues.kueue.x-k8s.io -o name | grep '/gpustack' \
@@ -412,7 +412,7 @@ global:
     kubectl delete resourceflavors.kueue.x-k8s.io --all
     ```
 
-4. Удалите **все** выпуски GPUStack в пространстве имен. В конфигурации, которую рекомендует эта страница — сервер установлен как `gpustack-server` со значением по умолчанию `worker.enabled=false`, а тот же кластер зарегистрирован через **Register Cluster**, что устанавливает рабочий выпуск с именем `gpustack` в `gpustack-system` — оператор, Kueue и Node Feature Discovery принадлежат рабочему выпуску, а не выпуску сервера, поэтому удаление только выпуска сервера оставляет рабочий выпуск и его контроллеры запущенными. Проверьте `helm list -n gpustack-system` и удалите каждый показанный выпуск GPUStack. Если вы зарегистрировали кластер в другом пространстве имен (например, при включенном `worker.enabled=true` в выпуске сервера — см. примечание выше), повторите удаление и в том пространстве имен: его рабочий выпуск несет собственные оператор, Kueue и Node Feature Discovery. Не передавайте `--wait`: хук очистки Node Feature Discovery после удаления блокирует ожидание завершения дольше, чем задано в `--timeout`. Если принудительно завершить Helm, созданные для очистки ресурсы RBAC останутся без владельца (на шаге 5 они удаляются вручную — выполните шаг 5 и в случае, когда `--wait` не использовался):
+4. Удалите **все** выпуски TokenOrigin в пространстве имен. В конфигурации, которую рекомендует эта страница — сервер установлен как `gpustack-server` со значением по умолчанию `worker.enabled=false`, а тот же кластер зарегистрирован через **Register Cluster**, что устанавливает рабочий выпуск с именем `gpustack` в `gpustack-system` — оператор, Kueue и Node Feature Discovery принадлежат рабочему выпуску, а не выпуску сервера, поэтому удаление только выпуска сервера оставляет рабочий выпуск и его контроллеры запущенными. Проверьте `helm list -n gpustack-system` и удалите каждый показанный выпуск TokenOrigin. Если вы зарегистрировали кластер в другом пространстве имен (например, при включенном `worker.enabled=true` в выпуске сервера — см. примечание выше), повторите удаление и в том пространстве имен: его рабочий выпуск несет собственные оператор, Kueue и Node Feature Discovery. Не передавайте `--wait`: хук очистки Node Feature Discovery после удаления блокирует ожидание завершения дольше, чем задано в `--timeout`. Если принудительно завершить Helm, созданные для очистки ресурсы RBAC останутся без владельца (на шаге 5 они удаляются вручную — выполните шаг 5 и в случае, когда `--wait` не использовался):
 
     ```bash
     helm list -n gpustack-system -q | grep -E '^gpustack(-server)?$' \
@@ -436,9 +436,9 @@ global:
     kubectl delete clusterrolebinding node-feature-discovery-prune --ignore-not-found
     ```
 
-    Группа `worker.gpustack.ai` всегда принадлежит GPUStack — ни один другой компонент ее не использует — поэтому ее CRD можно безопасно удалить без каких-либо условий.
+    Группа `worker.gpustack.ai` всегда принадлежит TokenOrigin — ни один другой компонент ее не использует — поэтому ее CRD можно безопасно удалить без каких-либо условий.
 
-6. Удалите CRD, оставшиеся после выпуска — **только те, которые установлены в этом выпуске**. При удалении CRD удаляются все объекты такого типа во всем кластере, поэтому, если в кластере уже выполнялись Kueue, Node Feature Discovery или Higress до GPUStack (см. `higress-core.enabled` выше) и что-то еще все еще использует их, оставьте их CRD на месте и пропустите этот шаг для этих групп. Узнайте, что есть в этом выпуске, а не гадайте:
+6. Удалите CRD, оставшиеся после выпуска — **только те, которые установлены в этом выпуске**. При удалении CRD удаляются все объекты такого типа во всем кластере, поэтому, если в кластере уже выполнялись Kueue, Node Feature Discovery или Higress до TokenOrigin (см. `higress-core.enabled` выше) и что-то еще все еще использует их, оставьте их CRD на месте и пропустите этот шаг для этих групп. Узнайте, что есть в этом выпуске, а не гадайте:
 
     ```bash
     kubectl get crd -o json | jq -r '.items[]
@@ -456,7 +456,7 @@ global:
       mcpbridges.networking.higress.io wasmplugins.extensions.higress.io --ignore-not-found
     ```
 
-    Собственные CRD провайдера кластера никогда не являются объектами GPUStack для удаления — например, `*.k3s.cattle.io` и `helm.cattle.io` в кластере k3s принадлежат кластеру.
+    Собственные CRD провайдера кластера никогда не являются объектами TokenOrigin для удаления — например, `*.k3s.cattle.io` и `helm.cattle.io` в кластере k3s принадлежат кластеру.
 
 7. *(Необязательно)* Удалите пространство имен, которое включает в себя объекты Higress, загрузочную карту ConfigMap, ServiceAccount и регистрационный токен Secret. Знайте, что с этим связано: пространство имен содержит PVC сервера (с именем `gpustack-data-dir-<release-name>-server-0`, например `gpustack-data-dir-gpustack-server-server-0` для выпуска по умолчанию `gpustack-server`), в котором хранятся постоянные данные сервера — встроенная база данных PostgreSQL с ее пользователями, моделями и кластерами. В политике возврата `Delete` (по умолчанию `local-path`) базовый том также удаляется. Сохраните пространство имен, если вам нужны данные для переустановки; в противном случае удалите пространство имен (и сначала PVC, если политика восстановления еще не удалила его):
 

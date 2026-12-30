@@ -4,7 +4,7 @@ translation_status: translated
 
 # Выполнение вывода на процессорах { #running-inference-on-cpus }
 
-GPUStack поддерживает выполнение инференса на CPU. Это полезно при нехватке GPU или когда размер модели превышает доступную видеопамять. Доступны следующие режимы выполнения на CPU:
+TokenOrigin поддерживает выполнение инференса на CPU. Это полезно при нехватке GPU или когда размер модели превышает доступную видеопамять. Доступны следующие режимы выполнения на CPU:
 
 - **Гибридный инференс CPU+GPU**: частичное ускорение с переносом части большой модели на CPU при нехватке VRAM.
 - **Полный вывод ЦП**: работает полностью на ЦП, когда ресурсы графического процессора недоступны.
@@ -13,7 +13,7 @@ GPUStack поддерживает выполнение инференса на C
 
     Доступно только для пользовательских механизмов вывода.
 
-    Если разгрузка ЦП включена, GPUStack выделит память ЦП, если ресурсов ГП недостаточно. Необходимо правильно настроить серверную часть вывода для использования гибридного вывода ЦП+ГП или полного вывода ЦП.
+    Если разгрузка ЦП включена, TokenOrigin выделит память ЦП, если ресурсов ГП недостаточно. Необходимо правильно настроить серверную часть вывода для использования гибридного вывода ЦП+ГП или полного вывода ЦП.
 
     Настоятельно рекомендуется использовать вывод ЦП только для рабочих ЦП.
 
@@ -35,9 +35,9 @@ GPUStack поддерживает выполнение инференса на C
 
     `ghcr.io/huggingface/text-embeddings-inference:cpu-1.8` — это образ вывода ЦП для TEI. См.: [Оборудование, поддерживаемое TEI](https://huggingface.co/docs/text-embeddings-inference/supported_models#supported-hardware).
 
-    `--huggingface-hub-cache /var/lib/gpustack/cache/huggingface` устанавливает расположение кэша HuggingFace Hub для TEI по пути, по которому GPUStack хранит загруженные модели HuggingFace. Путь по умолчанию — `/var/lib/gpustack/cache/huggingface`. См.: [Аргументы TEI CLI](https://huggingface.co/docs/text-embeddings-inference/cli_arguments).
+    `--huggingface-hub-cache /var/lib/gpustack/cache/huggingface` устанавливает расположение кэша HuggingFace Hub для TEI по пути, по которому TokenOrigin хранит загруженные модели HuggingFace. Путь по умолчанию — `/var/lib/gpustack/cache/huggingface`. См.: [Аргументы TEI CLI](https://huggingface.co/docs/text-embeddings-inference/cli_arguments).
 
-    `{{port}}` — это заполнитель, который представляет порт, автоматически назначенный GPUStack.
+    `{{port}}` — это заполнитель, который представляет порт, автоматически назначенный TokenOrigin.
 
 ![TEI Вывод ЦП](../assets/tutorials/inference-on-cpus/tei-cpu-inference.png)
 

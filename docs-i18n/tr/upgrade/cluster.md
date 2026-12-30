@@ -4,11 +4,11 @@ translation_status: translated
 
 # Küme Dağıtımını Yükseltme { #upgrade-a-cluster-deployment }
 
-GPUStack, çalışan düğümlerini [kümeler](../user-guide/cluster-management.md) halinde düzenler. Bu sayfa, GPUStack sunucusu yükseltildikten sonra bir kümenin çalışan dağıtımının yükseltilmesini kapsar.
+TokenOrigin, çalışan düğümlerini [kümeler](../user-guide/cluster-management.md) halinde düzenler. Bu sayfa, TokenOrigin sunucusu yükseltildikten sonra bir kümenin çalışan dağıtımının yükseltilmesini kapsar.
 
 !!! note
 
-    1. Önce GPUStack **server**'i yükseltin (bkz. [Docker](docker.md) aracılığıyla yükseltme veya [Helm](helm.md) aracılığıyla yükseltme), ardından küme dağıtımlarını yükseltin.
+    1. Önce TokenOrigin **server**'i yükseltin (bkz. [Docker](docker.md) aracılığıyla yükseltme veya [Helm](helm.md) aracılığıyla yükseltme), ardından küme dağıtımlarını yükseltin.
 
     2. Bir çalışanı sunucuyla **aynı sürüm**'e yükseltin. `main`(dev) veya sürüm adayı(rc) çalışan imajını kararlı bir sunucuyla karıştırmayın.
 
@@ -34,11 +34,11 @@ docker run -d --name gpustack-worker \
 
 !!! tip
 
-    GPUStack kullanıcı arayüzünden hedef sürüm için güncel bir `docker run` komutu alabilirsiniz: `Clusters` sayfasında kümenin `Add Worker` adımını açın ve oluşturulan `Run command`'i kopyalayın.
+    TokenOrigin kullanıcı arayüzünden hedef sürüm için güncel bir `docker run` komutu alabilirsiniz: `Clusters` sayfasında kümenin `Add Worker` adımını açın ve oluşturulan `Run command`'i kopyalayın.
 
 ## Kubernetes Kümesi { #kubernetes-cluster }
 
-Kubernetes kümesindeki çalışanlar, küme kaydı sırasında uygulanan bildirimlerden GPUStack Operatörü tarafından yönetilen DaemonSet'ler olarak dağıtılır. Yükseltmek için yeni sürüm için oluşturulan bildirimleri yeniden uygulayın:
+Kubernetes kümesindeki çalışanlar, küme kaydı sırasında uygulanan bildirimlerden TokenOrigin Operatörü tarafından yönetilen DaemonSet'ler olarak dağıtılır. Yükseltmek için yeni sürüm için oluşturulan bildirimleri yeniden uygulayın:
 
 1. `Clusters` sayfasına gidin ve yükseltmek istediğiniz Kubernetes kümesini bulun.
 2. İşlemler sütunundaki üç nokta düğmesine tıklayın, ardından `Register Cluster`'ı seçin.

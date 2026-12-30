@@ -1,10 +1,10 @@
 # Integrate with Dify
 
-Dify can integrate with GPUStack to leverage locally deployed LLMs, embeddings, reranking, image generation, Speech-to-Text and Text-to-Speech capabilities.
+Dify can integrate with TokenOrigin to leverage locally deployed LLMs, embeddings, reranking, image generation, Speech-to-Text and Text-to-Speech capabilities.
 
 ## Deploying Models
 
-1. In GPUStack UI, navigate to the `Deployments` page and click on `Deploy Model` to deploy the models you need. Here are some example models:
+1. In TokenOrigin UI, navigate to the `Deployments` page and click on `Deploy Model` to deploy the models you need. Here are some example models:
 
 - qwen3-8b
 - qwen2.5-vl-3b-instruct
@@ -25,17 +25,17 @@ Dify can integrate with GPUStack to leverage locally deployed LLMs, embeddings, 
 
 3. Copy the API key and save it for later use.
 
-## Integrating GPUStack into Dify
+## Integrating TokenOrigin into Dify
 
-1. Access the Dify UI, go to the top right corner and click on `PLUGINS`, select `Install from Marketplace`, search for the GPUStack plugin, and choose to install it.
+1. Access the Dify UI, go to the top right corner and click on `PLUGINS`, select `Install from Marketplace`, search for the TokenOrigin plugin, and choose to install it.
 
 ![dify-install-gpustack-plugin](../assets/integrations/integration-dify-install-gpustack-plugin.png)
 
-2. After installed, go to `Settings > Model Provider > GPUStack`, then select `Add Model` and fill in:
+2. After installed, go to `Settings > Model Provider > TokenOrigin`, then select `Add Model` and fill in:
 
 - Model Type: Select the model type based on the model.
 
-- Model Name: The name must match the model name deployed on GPUStack.
+- Model Name: The name must match the model name deployed on TokenOrigin.
 
 - Server URL: `http://your-gpustack-url`, do not use `localhost`, as it refers to the container’s internal network. If you’re using a custom port, make sure to include it. Also, ensure the URL is accessible from inside the Dify container (you can test this with `curl`).
 

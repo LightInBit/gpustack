@@ -4,11 +4,11 @@ translation_status: translated
 
 # Helm Üzerinden Kurulum { #installation-via-helm }
 
-V2.2.0'dan bu yana GPUStack, resmi Helm chart'ı kullanılarak küme içi [Higress](https://higress.io/) API ağ geçidiyle Kubernetes'e dağıtılabilir.
+V2.2.0'dan bu yana TokenOrigin, resmi Helm chart'ı kullanılarak küme içi [Higress](https://higress.io/) API ağ geçidiyle Kubernetes'e dağıtılabilir.
 
 !!! note
 
-    Higress ile GPUStack'i Kubernetes'e dağıtmak şu anda **deneysel** olarak kabul ediliyor. Devam etmeden önce [sınırlamaları](#limitations) inceleyin.
+    Higress ile TokenOrigin'i Kubernetes'e dağıtmak şu anda **deneysel** olarak kabul ediliyor. Devam etmeden önce [sınırlamaları](#limitations) inceleyin.
 
 ## Önkoşullar { #prerequisites }
 
@@ -16,7 +16,7 @@ V2.2.0'dan bu yana GPUStack, resmi Helm chart'ı kullanılarak küme içi [Higre
 | ---------- | ---------- |
 | Helm       | >= v3.18.4 |
 | Kubernetes | >= v1.30.0 |
-| GPUStack   | >= v2.2.0  |
+| TokenOrigin   | >= v2.2.0  |
 
 Ayrıca:
 
@@ -25,9 +25,9 @@ Ayrıca:
 
 ## Sınırlamalar { #limitations }
 
-- GPUStack sunucusu `StatefulSet` olarak dağıtılır ve şu anda birden fazla replikayı **desteklemez**.
+- TokenOrigin sunucusu `StatefulSet` olarak dağıtılır ve şu anda birden fazla replikayı **desteklemez**.
 - Varsayılan olarak, paket halindeki gömülü `PostgreSQL` veritabanı kullanılır. Üretim için `server.externalDatabaseURL` üzerinden harici bir veritabanının belirtilmesi tavsiye edilir.
-- Higress eklentileri, GPUStack ile birlikte kurulan özel bir Dağıtım (Deployment) tarafından sunulur; varsayılan olarak GPUStack sunucu imajı üzerinde çalıştığından eklenti modülleri sunucu ile sürüm uyumlu kalır. Higress ağ geçidi yeniden başlatıldığında bu hizmetten eklentileri indirir; hizmet kullanılamıyorsa, eklentiler erişilebilir hale gelene kadar ağ geçidinin başlatılması engellenir.
+- Higress eklentileri, TokenOrigin ile birlikte kurulan özel bir Dağıtım (Deployment) tarafından sunulur; varsayılan olarak TokenOrigin sunucu imajı üzerinde çalıştığından eklenti modülleri sunucu ile sürüm uyumlu kalır. Higress ağ geçidi yeniden başlatıldığında bu hizmetten eklentileri indirir; hizmet kullanılamıyorsa, eklentiler erişilebilir hale gelene kadar ağ geçidinin başlatılması engellenir.
 - Paketlenmiş `higress-core` alt chart'ı, Higress'i kümenin giriş denetleyicisi olarak dağıtır. Başka bir giriş denetleyicisi zaten çalışıyorsa, `higress-core.enabled=false`'i ayarlayın ve `gateway.ingressClassname`'yi mevcut bir Higress örneğine yönlendirin.
 
 ## k3s'yi yükleyin (isteğe bağlı) { #install-k3s-optional }
@@ -46,9 +46,9 @@ Kurulumu doğrulayın:
 kubectl version
 ```
 
-## Helm ile GPUStack'ı yükleyin { #install-gpustack-with-helm }
+## Helm ile TokenOrigin'ı yükleyin { #install-gpustack-with-helm }
 
-Chart, Docker Hub'da `oci://registry-1.docker.io/gpustack/gpustack-chart`'da OCI yapısı olarak yayınlanır. Chart sürümü GPUStack sürümünü izler (örn. chart `2.2.0`, GPUStack `v2.2.0`'yi gönderir).
+Chart, Docker Hub'da `oci://registry-1.docker.io/gpustack/gpustack-chart`'da OCI yapısı olarak yayınlanır. Chart sürümü TokenOrigin sürümünü izler (örn. chart `2.2.0`, TokenOrigin `v2.2.0`'yi gönderir).
 
 En son kararlı sürümü yükleyin. `--version` atlandığında, Helm en yeni kararlı chart sürümünü otomatik olarak çözer ve geliştirme/yayın öncesi derlemeleri atlar:
 
@@ -63,7 +63,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
     Bu, varsayılan `worker.enabled=false` değeri için geçerlidir. Sunucu sürümünde chart yönetimli çalışanları etkinleştirirseniz (`worker.enabled=true`), sunucu sürümü de sabit adlı nesneleri (`worker-config` ConfigMap'i, `worker` Service'i ve `registration-token` Secret'ı) işler ve aynı ad alanına kayıt, bootstrap ön kontrolü tarafından reddedilir (bu reddedilmeden önce kayıt manifesti, sunucu bölmesinin okuduğu `registration-token` Secret'ını zaten değiştirmiş olur). Bu durumda kümeyi farklı bir ad alanına kaydedin.
 
-Belirli bir sürümü sabitlemek için `--version <chart-version>` ekleyin (chart sürümü GPUStack sürümüyle eşleşir, örneğin `2.2.0`):
+Belirli bir sürümü sabitlemek için `--version <chart-version>` ekleyin (chart sürümü TokenOrigin sürümüyle eşleşir, örneğin `2.2.0`):
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -71,7 +71,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
   --version <chart-version>
 ```
 
-Varsayılan olarak `higress-core` alt chart'ı etkinleştirilir ve GPUStack ile birlikte dağıtılır. Kümenizde zaten Higress yüklüyse, birlikte verilen Higress'i devre dışı bırakın ve GPUStack'i mevcut örneğinize yönlendirin:
+Varsayılan olarak `higress-core` alt chart'ı etkinleştirilir ve TokenOrigin ile birlikte dağıtılır. Kümenizde zaten Higress yüklüyse, birlikte verilen Higress'i devre dışı bırakın ve TokenOrigin'i mevcut örneğinize yönlendirin:
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -96,13 +96,13 @@ helm install gpustack-server ./gpustack-chart \
 
 ### Higress'i Ayrı Olarak Kurmak { #installing-higress-separately }
 
-`higress-core.enabled=false`'ı ayarlarsanız GPUStack'i dağıtmadan önce uyumlu bir Higress örneği yükleyin:
+`higress-core.enabled=false`'ı ayarlarsanız TokenOrigin'i dağıtmadan önce uyumlu bir Higress örneği yükleyin:
 
 ```bash
 # Add the Higress Helm repository
 helm repo add higress.io https://higress.io/helm-charts
 
-# Install higress-core (match the version pinned by the GPUStack chart)
+# Install higress-core (match the version pinned by the TokenOrigin chart)
 helm install higress higress.io/higress-core \
   --namespace higress-system --create-namespace \
   --version 2.1.9
@@ -118,7 +118,7 @@ kubectl get ingressclass higress
 
 Higress özelleştirmesi için [Higress belgelerine](https://higress.cn/en/docs/latest/ops/deploy-by-helm) bakın.
 
-## GPUStack'e erişim { #accessing-gpustack }
+## TokenOrigin'e erişim { #accessing-gpustack }
 
 Sunucu bölmesinin hazır olmasını bekleyin:
 
@@ -133,7 +133,7 @@ kubectl exec -it -n gpustack-system gpustack-server-server-0 -- \
   cat /var/lib/gpustack/initial_admin_password
 ```
 
-`server.ingress.hostname` ayarlamadıysanız, girişten GPUStack UI adresini alın. Giriş adı sürüm adıyla aynıdır (varsayılan olarak `gpustack-server`):
+`server.ingress.hostname` ayarlamadıysanız, girişten TokenOrigin UI adresini alın. Giriş adı sürüm adıyla aynıdır (varsayılan olarak `gpustack-server`):
 
 ```bash
 kubectl get ingress -n gpustack-system gpustack-server \
@@ -179,7 +179,7 @@ Alternatif olarak, kurulumdan sonra **Clusters** ve **Workers** sayfalarındaki 
 
 ### Harici Veritabanı Kullanma { #using-an-external-database }
 
-GPUStack varsayılan olarak yerleşik PostgreSQL veritabanını kullanır. Harici bir PostgreSQL veya MySQL veritabanı kullanmak için `server.externalDatabaseURL` değerini ayarlayın:
+TokenOrigin varsayılan olarak yerleşik PostgreSQL veritabanını kullanır. Harici bir PostgreSQL veya MySQL veritabanı kullanmak için `server.externalDatabaseURL` değerini ayarlayın:
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -215,7 +215,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
 ### Higress Ağ Geçidi Kaynak Boyutlandırma { #sizing-the-higress-gateway }
 
-Higress ağ geçidi (Envoy), tüm istemci çıkarım trafiğini taşır. Bellek kullanımı, rota/yapılandırma değişim sıklığı ve eşzamanlı bağlantı sayısıyla büyür; LLM iş yükleri akış yanıtları nedeniyle bağlantıları uzun süre açık tutar, bu yüzden sürekli yük altında bellek tırmanmaya devam eder. Paketlenen `higress-core` alt chart'ı hem requests hem limits için varsayılan olarak `2` CPU / `2Gi` verir; bu, sürekli işletim için yeterli değildir. Bu nedenle GPUStack chart'ı ağ geçidinin **limits** değerlerini `4` CPU / `4096Mi`'ye yükseltir (requests, alt chart'ın varsayılanları olan `2` CPU / `2048Mi`'de kalır).
+Higress ağ geçidi (Envoy), tüm istemci çıkarım trafiğini taşır. Bellek kullanımı, rota/yapılandırma değişim sıklığı ve eşzamanlı bağlantı sayısıyla büyür; LLM iş yükleri akış yanıtları nedeniyle bağlantıları uzun süre açık tutar, bu yüzden sürekli yük altında bellek tırmanmaya devam eder. Paketlenen `higress-core` alt chart'ı hem requests hem limits için varsayılan olarak `2` CPU / `2Gi` verir; bu, sürekli işletim için yeterli değildir. Bu nedenle TokenOrigin chart'ı ağ geçidinin **limits** değerlerini `4` CPU / `4096Mi`'ye yükseltir (requests, alt chart'ın varsayılanları olan `2` CPU / `2048Mi`'de kalır).
 
 !!! warning
 
@@ -251,7 +251,7 @@ higress-core:
 
 Rota ve bağlantı yükü, bellek ayak izinin sabit kısmıdır; ani artışın nedeni istek boyutudur. İsteği inceleyen veya yeniden yazan ağ geçidi eklentileri isteğin gövdesinin tamamını arabelleğe alır; bu yüzden bellek işlemdeki istek baytlarıyla (eşzamanlılık × gövde boyutu) ölçeklenir. Buna en sık ulaşılan yol base64 kodlu resimler taşıyan isteklerdir: JSON içinde her resim dosya boyutunun 1,33 katı yer kaplar.
 
-Aşağıdaki rakamlar, GPUStack'in varsayılan eklenti zinciri ve bir mock upstream ile tek bir ağ geçidi pod'unda (2 CPU / 4Gi) her durum için 60 saniyelik akış yükü ölçülerek, her durum yeni başlatılan bir pod'dan başlatılarak elde edilmiştir. Bunlar bir boyutlandırma formülü değil, büyüklük düzenine dair bir referanstır:
+Aşağıdaki rakamlar, TokenOrigin'in varsayılan eklenti zinciri ve bir mock upstream ile tek bir ağ geçidi pod'unda (2 CPU / 4Gi) her durum için 60 saniyelik akış yükü ölçülerek, her durum yeni başlatılan bir pod'dan başlatılarak elde edilmiştir. Bunlar bir boyutlandırma formülü değil, büyüklük düzenine dair bir referanstır:
 
 | Resim | İstek gövdesi | Eşzamanlı | İşlemde | Boşta çalışmaya göre bellek |
 |---|---|---|---|---|
@@ -302,7 +302,7 @@ Böylece ağ geçidi yalnızca istemci çıkarım trafiğini taşır ve ağ geç
 
 ### Özel Kayıttan İmaj Çekme { #pulling-images-from-a-private-registry }
 
-Tüm imajları (GPUStack sunucusu/çalışanı, higress eklentileri ve paket halindeki higress-core ağ geçidi/denetleyici/pilot) yansıtılmış özel bir kayıt defterinden çekmek için `global.hub`'i geçersiz kılın. Bu, Helm'in global değerleri yayılımına dayanır, dolayısıyla her imajı kapsayan tek bir ayar vardır:
+Tüm imajları (TokenOrigin sunucusu/çalışanı, higress eklentileri ve paket halindeki higress-core ağ geçidi/denetleyici/pilot) yansıtılmış özel bir kayıt defterinden çekmek için `global.hub`'i geçersiz kılın. Bu, Helm'in global değerleri yayılımına dayanır, dolayısıyla her imajı kapsayan tek bir ayar vardır:
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -356,7 +356,7 @@ En sık kullanılan parametreler aşağıda listelenmiştir. Tam ve yetkili list
 | `server.dataVolume.size`               | `100Gi`                  | Sunucu veri birimi boyutu (PVC). |
 | `server.apiPort`                       | `30080`                  | API hizmet bağlantı noktası. |
 | `server.metricsPort`                   | `10161`                  | Sunucu ölçümleri bağlantı noktası. |
-| `server.environmentConfig`             | `{}`                     | GPUStack sunucusu için ekstra ortam değişkenleri. |
+| `server.environmentConfig`             | `{}`                     | TokenOrigin sunucusu için ekstra ortam değişkenleri. |
 | `server.nodeSelector`                  | `{}`                     | Sunucu bölmesi nodeSelector; boş olmadığında `global.nodeSelector`'in yerine geçer. |
 | `gateway.ingressClassname`             | `higress`                | Higress Giriş Sınıfı adı; bulunduğunda küme içi ağ geçidi modunu etkinleştirir. |
 | `higress-core.enabled`                 | `true`                   | Birlikte verilen Higress ağ geçidini dağıtın; Zaten yüklüyse devre dışı bırakın. |
@@ -372,7 +372,7 @@ En sık kullanılan parametreler aşağıda listelenmiştir. Tam ve yetkili list
 | `worker.port`                          | `10150`                  | Worker hizmetinin bağlantı noktası. |
 | `worker.metricsPort`                   | `10151`                  | Çalışan ölçümleri bağlantı noktası. |
 | `worker.dataDir`                       | `/var/lib/gpustack`      | Ana makine yolu, her çalışan bölmesinin içinde `/var/lib/gpustack`'ye monte edilmiştir. |
-| `worker.environmentConfig`             | `{}`                     | GPUStack çalışanı için ekstra ortam değişkenleri. |
+| `worker.environmentConfig`             | `{}`                     | TokenOrigin çalışanı için ekstra ortam değişkenleri. |
 
 ## Kaldırma { #uninstallation }
 
@@ -385,7 +385,7 @@ Bu Helm sürümü sunucudan fazlasını kurar: `gpustack-operator` alt chart'ı 
     kubectl get instances.worker.gpustack.ai -A; kubectl get workloads.kueue.x-k8s.io -A   # both empty before moving on
     ```
 
-    Kueue diğer uygulamalarla paylaşılıyorsa burada veya 3. adımda `--all` kullanmayın; yalnızca GPUStack nesnelerini silin. Operatörün Kueue'de oluşturduğu her şey `gpustack` önekiyle (`clusterqueue/gpustack--…`, `admissioncheck/gpustack-node-devices`) adlandırılır. Küme kapsamlı türler yalnızca ada göre seçilir; ad alanı olanların ad alanının taşınmasına ihtiyacı vardır, çünkü `-o name` bunu atlar:
+    Kueue diğer uygulamalarla paylaşılıyorsa burada veya 3. adımda `--all` kullanmayın; yalnızca TokenOrigin nesnelerini silin. Operatörün Kueue'de oluşturduğu her şey `gpustack` önekiyle (`clusterqueue/gpustack--…`, `admissioncheck/gpustack-node-devices`) adlandırılır. Küme kapsamlı türler yalnızca ada göre seçilir; ad alanı olanların ad alanının taşınmasına ihtiyacı vardır, çünkü `-o name` bunu atlar:
 
     ```bash
     kubectl get clusterqueues.kueue.x-k8s.io -o name | grep '/gpustack' \
@@ -412,7 +412,7 @@ Bu Helm sürümü sunucudan fazlasını kurar: `gpustack-operator` alt chart'ı 
     kubectl delete resourceflavors.kueue.x-k8s.io --all
     ```
 
-4. Ad alanındaki **tüm** GPUStack sürümlerini kaldırın. Bu sayfanın önerdiği yapıda — sunucu `gpustack-server` adıyla varsayılan `worker.enabled=false` ile kurulur ve aynı küme **Register Cluster** aracılığıyla kaydedilerek `gpustack-system` içine `gpustack` adlı yalnızca çalışan bir sürüm yüklenir — operatör, Kueue ve Node Feature Discovery çalışan sürümüne aittir, sunucu sürümüne değil; bu nedenle yalnızca sunucu sürümünü kaldırmak, çalışan sürümünü ve denetleyicilerini çalışır durumda bırakır. `helm list -n gpustack-system` ile kontrol edin ve listelenen her GPUStack sürümünü kaldırın. Kümeyi farklı bir ad alanına kaydettiyseniz (örneğin sunucu sürümünde `worker.enabled=true` etkinken — yukarıdaki nota bakın), aynı kaldırma işlemini o ad alanında da yineleyin: oradaki yalnızca çalışan sürüm kendi operatörünü, Kueue'sunu ve Node Feature Discovery'sini taşır. `--wait` parametresini kullanmayın: Node Feature Discovery'nin silme sonrası temizleme hook'u, silme işleminin tamamlanmasını `--timeout` süresinden daha uzun süre bekletir. Bundan çıkmak için Helm'i zorla sonlandırmak, temizlemeye ait RBAC kaynaklarını sahipsiz bırakır (5. adımda bunlar elle kaldırılır; `--wait` kullanmasanız da 5. adımı uygulayın):
+4. Ad alanındaki **tüm** TokenOrigin sürümlerini kaldırın. Bu sayfanın önerdiği yapıda — sunucu `gpustack-server` adıyla varsayılan `worker.enabled=false` ile kurulur ve aynı küme **Register Cluster** aracılığıyla kaydedilerek `gpustack-system` içine `gpustack` adlı yalnızca çalışan bir sürüm yüklenir — operatör, Kueue ve Node Feature Discovery çalışan sürümüne aittir, sunucu sürümüne değil; bu nedenle yalnızca sunucu sürümünü kaldırmak, çalışan sürümünü ve denetleyicilerini çalışır durumda bırakır. `helm list -n gpustack-system` ile kontrol edin ve listelenen her TokenOrigin sürümünü kaldırın. Kümeyi farklı bir ad alanına kaydettiyseniz (örneğin sunucu sürümünde `worker.enabled=true` etkinken — yukarıdaki nota bakın), aynı kaldırma işlemini o ad alanında da yineleyin: oradaki yalnızca çalışan sürüm kendi operatörünü, Kueue'sunu ve Node Feature Discovery'sini taşır. `--wait` parametresini kullanmayın: Node Feature Discovery'nin silme sonrası temizleme hook'u, silme işleminin tamamlanmasını `--timeout` süresinden daha uzun süre bekletir. Bundan çıkmak için Helm'i zorla sonlandırmak, temizlemeye ait RBAC kaynaklarını sahipsiz bırakır (5. adımda bunlar elle kaldırılır; `--wait` kullanmasanız da 5. adımı uygulayın):
 
     ```bash
     helm list -n gpustack-system -q | grep -E '^gpustack(-server)?$' \
@@ -436,9 +436,9 @@ Bu Helm sürümü sunucudan fazlasını kurar: `gpustack-operator` alt chart'ı 
     kubectl delete clusterrolebinding node-feature-discovery-prune --ignore-not-found
     ```
 
-    `worker.gpustack.ai` grubu her zaman GPUStack'e aittir — başka hiçbir bileşen onu kullanmaz — dolayısıyla CRD'lerinin koşulsuz olarak silinmesi güvenlidir.
+    `worker.gpustack.ai` grubu her zaman TokenOrigin'e aittir — başka hiçbir bileşen onu kullanmaz — dolayısıyla CRD'lerinin koşulsuz olarak silinmesi güvenlidir.
 
-6. Sürümün geride bıraktığı CRD'leri silin — **yalnızca bu sürümün yüklediği CRD'leri**. Bir CRD'nin silinmesi tüm kümedeki bu türden her nesneyi siler; dolayısıyla küme GPUStack'ten önce zaten Kueue, Node Özellik Keşfi veya Higress çalıştırıyorsa (yukarıdaki `higress-core.enabled`'e bakın) ve başka herhangi bir şey hala bunları kullanıyorsa, CRD'lerini yerinde bırakın ve bu gruplar için bu adımı atlayın. Tahmin etmek yerine bu sürümün neler içerdiğini keşfedin:
+6. Sürümün geride bıraktığı CRD'leri silin — **yalnızca bu sürümün yüklediği CRD'leri**. Bir CRD'nin silinmesi tüm kümedeki bu türden her nesneyi siler; dolayısıyla küme TokenOrigin'ten önce zaten Kueue, Node Özellik Keşfi veya Higress çalıştırıyorsa (yukarıdaki `higress-core.enabled`'e bakın) ve başka herhangi bir şey hala bunları kullanıyorsa, CRD'lerini yerinde bırakın ve bu gruplar için bu adımı atlayın. Tahmin etmek yerine bu sürümün neler içerdiğini keşfedin:
 
     ```bash
     kubectl get crd -o json | jq -r '.items[]
@@ -456,7 +456,7 @@ Bu Helm sürümü sunucudan fazlasını kurar: `gpustack-operator` alt chart'ı 
       mcpbridges.networking.higress.io wasmplugins.extensions.higress.io --ignore-not-found
     ```
 
-    Küme sağlayıcısının kendi CRD'leri hiçbir zaman GPUStack'in silinecekleri değildir — örneğin bir k3s kümesindeki `*.k3s.cattle.io` ve `helm.cattle.io` kümeye aittir.
+    Küme sağlayıcısının kendi CRD'leri hiçbir zaman TokenOrigin'in silinecekleri değildir — örneğin bir k3s kümesindeki `*.k3s.cattle.io` ve `helm.cattle.io` kümeye aittir.
 
 7. *(İsteğe bağlı)* Higress nesnelerini, bootstrap ConfigMap'i, ServiceAccount'u ve Secret kayıt belirtecini kendisiyle birlikte alan ad alanını silin. Bununla birlikte ne olacağını bilin: Ad alanı, sunucunun kalıcı verilerini (kullanıcıları, modelleri ve kümeleriyle birlikte yerleşik PostgreSQL veritabanı) taşıyan sunucunun PVC'sini (`gpustack-data-dir-<release-name>-server-0` olarak adlandırılır, örneğin varsayılan `gpustack-server` sürümü için `gpustack-data-dir-gpustack-server-server-0`) tutar. `Delete` geri alma politikasında (`local-path` varsayılan) temeldeki birim de silinir. Verilerin yeniden yüklenmesini istiyorsanız ad alanını koruyun; aksi halde ad alanını silin (ve geri alma politikası zaten kaldırmıyorsa önce PVC'yi):
 

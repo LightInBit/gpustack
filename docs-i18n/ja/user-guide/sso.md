@@ -1,6 +1,6 @@
 # シングルサインオン（SSO）認証 { #single-sign-on-sso-authentication }
 
-GPUStack は OIDC、SAML、CAS などのシングルサインオン（SSO）認証に対応しています。ユーザーは、外部の ID プロバイダーの既存の認証情報でログインできます。
+TokenOrigin は OIDC、SAML、CAS などのシングルサインオン（SSO）認証に対応しています。ユーザーは、外部の ID プロバイダーの既存の認証情報でログインできます。
 
 同時に有効になる SSO 方式は 1 つです。ログインページの SSO ボタンには、`Log in with OIDC` など、使用中のプロトコル名を表示します。代わりに `Log in with Okta` のように ID プロバイダー名を表示するには、`--external-auth-provider-name` を設定します。
 
@@ -8,7 +8,7 @@ GPUStack は OIDC、SAML、CAS などのシングルサインオン（SSO）認�
 
 OIDC に対応する認証プロバイダーであれば構成できます。存在する場合は `email`、`name`、`picture` クレームを使用します。許可するリダイレクト URI に `<server-url>/auth/oidc/callback` を含めてください。
 
-OIDC プロバイダーがプライベート CA または企業の CA が発行した証明書を使用する場合は、GPUStack コンテナに CA 証明書をマウントする方法について、[追加の信頼する CA](../installation/installation.md#additional-trusted-cas)を参照してください。
+OIDC プロバイダーがプライベート CA または企業の CA が発行した証明書を使用する場合は、TokenOrigin コンテナに CA 証明書をマウントする方法について、[追加の信頼する CA](../installation/installation.md#additional-trusted-cas)を参照してください。
 
 OIDC の構成には、次の CLI フラグを使用できます。
 
@@ -43,7 +43,7 @@ GPUSTACK_EXTERNAL_AUTH_POST_LOGOUT_REDIRECT_KEY="returnTo"  # e.g., for Auth0
 
 ### 例：Auth0 OIDC との連携 { #example-integrate-with-auth0-oidc }
 
-Auth0 を OIDC プロバイダーとして GPUStack に構成する手順：
+Auth0 を OIDC プロバイダーとして TokenOrigin に構成する手順：
 
 1. [auth0](https://auth0.com) で、種類が `Regular Web Applications` の新しいアプリケーションを作成します。
 
@@ -59,7 +59,7 @@ Auth0 を OIDC プロバイダーとして GPUStack に構成する手順：
 
 ![Auth0 のコールバック設定](../assets/sso/auth0-callback.png)
 
-次に、OIDC の構成を指定して GPUStack を実行します。以下は CUDA 対応の Docker を使用する例です。
+次に、OIDC の構成を指定して TokenOrigin を実行します。以下は CUDA 対応の Docker を使用する例です。
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -83,7 +83,7 @@ sudo docker run -d --name gpustack \
 
 ## SAML { #saml }
 
-GPUStack は、SSO 用の SAML 認証に対応しています。ユーザーは、SAML に対応する外部 ID プロバイダーの既存の認証情報でログインできます。
+TokenOrigin は、SSO 用の SAML 認証に対応しています。ユーザーは、SAML に対応する外部 ID プロバイダーの既存の認証情報でログインできます。
 
 SAML の構成には、次の CLI フラグを使用できます。
 
@@ -131,7 +131,7 @@ GPUSTACK_EXTERNAL_AUTH_POST_LOGOUT_REDIRECT_KEY="returnTo"  # optional, adds a p
 
 ### 例：Auth0 SAML との連携 { #example-integrate-with-auth0-saml }
 
-Auth0 を SAML プロバイダーとして GPUStack に構成する手順：
+Auth0 を SAML プロバイダーとして TokenOrigin に構成する手順：
 
 1. [auth0](https://auth0.com) で、種類が `Regular Web Applications` の新しいアプリケーションを作成します。
 
@@ -159,7 +159,7 @@ openssl req -x509 -newkey rsa:2048 -keyout myservice.key -out myservice.cert -da
 
     myservice.cert と myservice.key を SP の構成に使用します。
 
-6. SAML の構成を指定して GPUStack を実行します。以下は CUDA 対応の Docker を使用する例です。
+6. SAML の構成を指定して TokenOrigin を実行します。以下は CUDA 対応の Docker を使用する例です。
 
 ```bash
 SP_CERT="$(cat myservice.cert)"
@@ -189,7 +189,7 @@ sudo docker run -d --name gpustack \
 
 !!! note
 
-    すべての IdP が標準の SAML シングルログアウト（SLO）を提供するわけではありません。Auth0 の SAML 接続では、通常 `singleLogoutService` は公開されません。利用できなくても、GPUStack はログアウト時にローカルセッションを消去します。Auth0 でブラウザーから完全にサインアウトするには、`client_id` と `returnTo` を許可した OIDC の `v2/logout` の使用を検討してください。
+    すべての IdP が標準の SAML シングルログアウト（SLO）を提供するわけではありません。Auth0 の SAML 接続では、通常 `singleLogoutService` は公開されません。利用できなくても、TokenOrigin はログアウト時にローカルセッションを消去します。Auth0 でブラウザーから完全にサインアウトするには、`client_id` と `returnTo` を許可した OIDC の `v2/logout` の使用を検討してください。
 
 ## CAS { #cas }
 
@@ -197,7 +197,7 @@ sudo docker run -d --name gpustack \
 
     最近の Apereo CAS Server は、ネイティブな CAS プロトコルに加え、OIDC と SAML2 のモジュールを提供しています。どちらかを有効にしている場合は、上の [OIDC](#oidc) または [SAML](#saml) の手順で連携することもできます。機能は同じなので、Server が実際に公開しているものに合わせて選択してください。以下のネイティブ CAS プロトコルは、CAS だけが利用可能な場合（古い Apereo、教育機関、行政機関の環境で一般的）や、連携範囲を最小限にしたい場合に適しています。
 
-GPUStack は CAS（Central Authentication Service）プロトコルの 2.0 と 3.0 に対応しています。ログイン時はブラウザーを `<cas-server-url>/login?service=<gpustack-callback>` にリダイレクトします。成功すると、返されたサービステケットを標準の `/serviceValidate` エンドポイントで交換し、XML 応答からユーザーを作成します。CAS Server に登録するコールバック URL は、`<server-url>/auth/cas/callback` を指す必要があります。
+TokenOrigin は CAS（Central Authentication Service）プロトコルの 2.0 と 3.0 に対応しています。ログイン時はブラウザーを `<cas-server-url>/login?service=<gpustack-callback>` にリダイレクトします。成功すると、返されたサービステケットを標準の `/serviceValidate` エンドポイントで交換し、XML 応答からユーザーを作成します。CAS Server に登録するコールバック URL は、`<server-url>/auth/cas/callback` を指す必要があります。
 
 CAS 応答は、`cas:` XML 名前空間の有無にかかわらず解析するため、多くの Server では追加の調整なしで動作します。CAS のシングルサインアウトは `/auth/logout` に接続され、現在のセッションが CAS から開始された場合は、ブラウザーを `<cas-server-url>/logout?service=<server-external-url>` に送ります。
 
@@ -208,7 +208,7 @@ CAS の構成には、次の CLI フラグを使用できます。
 | `--cas-server-url` | CAS Server のベース URL（`https://cas.example.com/cas` など）。設定すると CAS ログインが有効になります。 |
 | `--cas-callback-url`（任意） | CAS Server に登録する CAS コールバック URL。未設定時は、リクエスト時に `<server-url>/auth/cas/callback` を使用します。 |
 | `--cas-validate-endpoint`（任意） | `--cas-server-url` を基準とする、CAS チケット検証エンドポイント。既定は `/p3/serviceValidate`（CAS 3.0、ユーザー属性を返す）です。CAS 3.0 より前の Server を対象とする場合だけ、`/serviceValidate` を使用してください。 |
-| `--cas-username-attribute`（任意） | GPUStack のユーザー名に使用する CAS XML 属性名。未設定時は CAS の `cas:user` 要素を使用します。 |
+| `--cas-username-attribute`（任意） | TokenOrigin のユーザー名に使用する CAS XML 属性名。未設定時は CAS の `cas:user` 要素を使用します。 |
 | `--cas-full-name-attribute`（任意） | ユーザーの氏名に使用する CAS XML 属性名（`displayName` など）。その属性がない場合は、`displayName` 属性があれば使用し、なければユーザー名を使用します。 |
 | `--cas-avatar-attribute`（任意） | ユーザーのアバター URL に使用する CAS XML 属性名。 |
 | `--external-auth-provider-name`（任意） | ログインページの SSO ボタンに表示する ID プロバイダー名（`Campus SSO` など）。未設定時は `CAS` です。 |
@@ -230,9 +230,9 @@ GPUSTACK_EXTERNAL_AUTH_DEFAULT_INACTIVE="true"
 
 ### 例：Apereo CAS Server との連携 { #example-integrate-with-an-apereo-cas-server }
 
-1. CAS Server に GPUStack をサービスとして登録し、`serviceId` が `<your-server-url>/auth/cas/callback` に一致するようにします。マッピングする属性（`uid`、`displayName` など）を許可してください。
+1. CAS Server に TokenOrigin をサービスとして登録し、`serviceId` が `<your-server-url>/auth/cas/callback` に一致するようにします。マッピングする属性（`uid`、`displayName` など）を許可してください。
 
-2. CAS の構成を指定して GPUStack を実行します。以下は CUDA 対応の Docker を使用する例です。
+2. CAS の構成を指定して TokenOrigin を実行します。以下は CUDA 対応の Docker を使用する例です。
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -251,4 +251,4 @@ sudo docker run -d --name gpustack \
 
 !!! note
 
-    CAS Server がプライベート CA または企業の CA が発行した証明書を使用する場合は、GPUStack コンテナに CA 証明書をマウントする方法について、[追加の信頼する CA](../installation/installation.md#additional-trusted-cas)を参照してください。
+    CAS Server がプライベート CA または企業の CA が発行した証明書を使用する場合は、TokenOrigin コンテナに CA 証明書をマウントする方法について、[追加の信頼する CA](../installation/installation.md#additional-trusted-cas)を参照してください。

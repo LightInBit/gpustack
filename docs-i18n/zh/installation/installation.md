@@ -2,19 +2,19 @@
 
 ## 前提条件 { #prerequisites }
 
-**GPUStack Server：**
+**乾元 Server：**
 
 - 必须安装 [Docker](https://docs.docker.com/engine/install/)，也支持 Docker Desktop（Windows 和 macOS）。
 
-**GPUStack Worker：**
+**乾元 Worker：**
 
 - 必须安装 [Docker](https://docs.docker.com/engine/install/)，**不支持** Docker Desktop。
-- GPUStack Worker 仅支持 Linux。如果使用 Windows，请考虑使用 WSL2，并避免使用 Docker Desktop。GPUStack Worker 不支持 macOS。
+- 乾元 Worker 仅支持 Linux。如果使用 Windows，请考虑使用 WSL2，并避免使用 Docker Desktop。乾元 Worker 不支持 macOS。
 - 确保已安装适合硬件的 GPU 驱动和容器工具包。详细信息见[安装要求](./requirements.md)。
 
-## 安装 GPUStack Server { #install-gpustack-server }
+## 安装乾元 Server { #install-gpustack-server }
 
-运行以下命令，使用 Docker 安装并启动 GPUStack Server：
+运行以下命令，使用 Docker 安装并启动乾元 Server：
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -26,17 +26,17 @@ sudo docker run -d --name gpustack \
 
 !!! note
 
-    GPUStack v2 对所有 GPU 设备类型使用同一个统一容器镜像。
+    乾元 v2 对所有 GPU 设备类型使用同一个统一容器镜像。
 
 ## 启动 { #startup }
 
-查看 GPUStack 容器日志：
+查看乾元容器日志：
 
 ```bash
 sudo docker logs -f gpustack
 ```
 
-GPUStack Server 启动后，在浏览器中打开 `http://your_host_ip` 访问 GPUStack UI。
+乾元 Server 启动后，在浏览器中打开 `http://your_host_ip` 访问乾元 UI。
 
 使用用户名 `admin` 和默认密码登录。通过以下命令获取初始密码：
 
@@ -51,7 +51,7 @@ sudo docker exec -it gpustack \
 
 ## 自定义配置 { #custom-configuration }
 
-以下内容介绍启动 GPUStack Server 容器时的自定义配置示例。完整可用选项见 [CLI 参考](../cli-reference/start.md)。
+以下内容介绍启动乾元 Server 容器时的自定义配置示例。完整可用选项见 [CLI 参考](../cli-reference/start.md)。
 
 ### 使用自定义证书启用 HTTPS { #enable-https-with-custom-certificate }
 
@@ -89,7 +89,7 @@ Worker 首先尝试将验证过的 CA 安装到系统信任库。如果无法更
 
 ### 使用外部数据库 { #using-an-external-database }
 
-默认情况下，GPUStack 使用内嵌 PostgreSQL 数据库。如需使用 PostgreSQL 或 MySQL 等外部数据库，请在启动 GPUStack 容器时设置 `GPUSTACK_DATABASE_URL` 环境变量，或使用 `--database-url` 参数。兼容数据库和已验证版本列表见[数据库要求](requirements.md#database-requirements)。
+默认情况下，乾元使用内嵌 PostgreSQL 数据库。如需使用 PostgreSQL 或 MySQL 等外部数据库，请在启动乾元容器时设置 `GPUSTACK_DATABASE_URL` 环境变量，或使用 `--database-url` 参数。兼容数据库和已验证版本列表见[数据库要求](requirements.md#database-requirements)。
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -100,9 +100,9 @@ Worker 首先尝试将验证过的 CA 安装到系统信任库。如果无法更
      ...
 ```
 
-### 配置外部 GPUStack Server URL { #configure-external-server-url }
+### 配置外部乾元 Server URL { #configure-external-server-url }
 
-如果通过云提供方创建 Worker，请设置用于 Worker 注册的外部 GPUStack Server URL，确保 Worker 能够正确连接 GPUStack Server。
+如果通过云提供方创建 Worker，请设置用于 Worker 注册的外部乾元 Server URL，确保 Worker 能够正确连接乾元 Server。
 
 ```diff
 sudo docker run -d --name gpustack \
@@ -114,7 +114,7 @@ sudo docker run -d --name gpustack \
 
 ### 添加受信任的 CA { #additional-trusted-cas }
 
-如果 GPUStack 需要访问使用私有或企业 CA 签发证书的服务，例如自托管身份提供方、Hugging Face 镜像或内部 API 端点，请将 CA 证书挂载到容器的 `/usr/local/share/ca-certificates/` 目录。GPUStack 会在启动时自动导入挂载的 CA 证书，并将其添加到系统信任库。
+如果乾元需要访问使用私有或企业 CA 签发证书的服务，例如自托管身份提供方、Hugging Face 镜像或内部 API 端点，请将 CA 证书挂载到容器的 `/usr/local/share/ca-certificates/` 目录。乾元会在启动时自动导入挂载的 CA 证书，并将其添加到系统信任库。
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -138,7 +138,7 @@ sudo docker run -d --name gpustack \
 
 ### 部署 { #deployment }
 
-Docker Compose 文件和配置文件维护在 [GPUStack 仓库](https://github.com/gpustack/gpustack/tree/main/docker-compose)中。
+Docker Compose 文件和配置文件维护在 [乾元仓库](https://github.com/gpustack/gpustack/tree/main/docker-compose)中。
 
 运行以下命令，克隆最新稳定版本：
 
@@ -155,13 +155,13 @@ git clone -b "$LATEST_TAG" https://github.com/gpustack/gpustack.git
 cd gpustack/docker-compose
 ```
 
-启动 GPUStack Server：
+启动乾元 Server：
 
 ```bash
 sudo docker compose -f docker-compose.server.yaml up -d
 ```
 
-GPUStack Server 启动后，在浏览器中打开 `http://your_host_ip` 访问 GPUStack UI。
+乾元 Server 启动后，在浏览器中打开 `http://your_host_ip` 访问乾元 UI。
 
 使用用户名 `admin` 和默认密码登录。通过以下命令获取初始密码：
 

@@ -1,8 +1,8 @@
 # 离线安装 { #air-gapped-installation }
 
-GPUStack 支持在无法访问互联网的隔离（离线）环境中安装。
+乾元支持在无法访问互联网的隔离（离线）环境中安装。
 
-运行后，GPUStack 会自行提供本套文档，见下文[文档](#documentation)。
+运行后，乾元会自行提供本套文档，见下文[文档](#documentation)。
 
 ## 前提条件 { #prerequisites }
 
@@ -20,7 +20,7 @@ GPUStack 支持在无法访问互联网的隔离（离线）环境中安装。
 
 ### 容器镜像 { #container-images }
 
-GPUStack 提供[镜像选择器](../image-selector/index.html)，方便用户选择要下载的镜像。它完全在浏览器中运行，使用随文档提供的数据，因此无需联网即可使用；其版本列表仅涵盖随文档发布时已有的版本。如需更高级或自动化的同步方式，GPUStack 还提供以下镜像管理命令：
+乾元提供[镜像选择器](../image-selector/index.html)，方便用户选择要下载的镜像。它完全在浏览器中运行，使用随文档提供的数据，因此无需联网即可使用；其版本列表仅涵盖随文档发布时已有的版本。如需更高级或自动化的同步方式，乾元还提供以下镜像管理命令：
 
 - `gpustack copy-images`：将镜像从一个镜像仓库同步到另一个仓库
 - `gpustack save-images`：下载镜像并保存到本地
@@ -31,9 +31,9 @@ GPUStack 提供[镜像选择器](../image-selector/index.html)，方便用户选
 
 - **复制镜像**
 
-GPUStack 为不同组件和推理后端提供多种容器镜像，可从 [Docker Hub](https://hub.docker.com/u/gpustack) 和 [Quay.io](https://quay.io/user/gpustack/) 获取。
+乾元为不同组件和推理后端提供多种容器镜像，可从 [Docker Hub](https://hub.docker.com/u/gpustack) 和 [Quay.io](https://quay.io/user/gpustack/) 获取。
 
-在可访问互联网的机器上，使用 GPUStack 的 `copy-images` 命令将所需容器镜像转移到内部镜像仓库：
+在可访问互联网的机器上，使用乾元的 `copy-images` 命令将所需容器镜像转移到内部镜像仓库：
 
 ```bash
 sudo docker run --rm -it --entrypoint "" gpustack/gpustack \
@@ -80,7 +80,7 @@ sudo docker run --rm -it --entrypoint "" \
 
 如果目标环境为隔离环境或无法访问互联网，可以先在联网机器上下载所需镜像，再将其转移到离线环境并加载。
 
-GPUStack 提供 `save-images` 和 `load-images` 命令来完成此流程。
+乾元提供 `save-images` 和 `load-images` 命令来完成此流程。
 
 **保存镜像**
 
@@ -128,7 +128,7 @@ sudo docker run --rm -it --entrypoint "" \
     /gpustack-air-gapped
 ```
 
-此命令将指定目录中的所有镜像包导入本地 Docker daemon，供 GPUStack 使用。
+此命令将指定目录中的所有镜像包导入本地 Docker daemon，供乾元使用。
 
 !!! note
 
@@ -138,7 +138,7 @@ sudo docker run --rm -it --entrypoint "" \
 
 ## 安装 { #installation }
 
-将所需镜像准备到内部容器镜像仓库后，即可在离线环境中安装 GPUStack。
+将所需镜像准备到内部容器镜像仓库后，即可在离线环境中安装乾元。
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -153,7 +153,7 @@ sudo docker run --rm -it --entrypoint "" \
 
 ### 从需要认证的镜像仓库拉取推理后端镜像 { #pulling-inference-backend-images-from-a-secure-registry }
 
-如果内部容器镜像仓库需要身份认证，请在启动 GPUStack Worker 时设置以下环境变量，使其能够拉取运行镜像。
+如果内部容器镜像仓库需要身份认证，请在启动乾元 Worker 时设置以下环境变量，使其能够拉取运行镜像。
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -167,7 +167,7 @@ sudo docker run --rm -it --entrypoint "" \
 
 ### 从非默认命名空间拉取推理后端镜像 { #pulling-inference-backend-images-from-non-default-namespace }
 
-如果内部容器镜像仓库使用的命名空间不是默认的 `gpustack`，请在启动 GPUStack Worker 时设置以下环境变量，使其能够拉取运行镜像。
+如果内部容器镜像仓库使用的命名空间不是默认的 `gpustack`，请在启动乾元 Worker 时设置以下环境变量，使其能够拉取运行镜像。
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -177,13 +177,13 @@ sudo docker run --rm -it --entrypoint "" \
      --system-default-container-registry <your_internal_registry>
 ```
 
-对于通过 GPUStack 集群管理的 Worker，也可以在集群的 [Worker Configuration YAML](../user-guide/cluster-management.md#worker-configuration-yaml) 中设置 `container_namespace`。该配置会同时作用于默认的 Worker、Runner 和 Runtime 镜像；除非 Worker 镜像需要单独的仓库覆盖，否则无需再配置 `image_repo`。
+对于通过乾元集群管理的 Worker，也可以在集群的 [Worker Configuration YAML](../user-guide/cluster-management.md#worker-configuration-yaml) 中设置 `container_namespace`。该配置会同时作用于默认的 Worker、Runner 和 Runtime 镜像；除非 Worker 镜像需要单独的仓库覆盖，否则无需再配置 `image_repo`。
 
 设置 `container_namespace` 后，它也会作用于 Worker 解析的其他默认 `gpustack/*` 镜像，包括 `benchmark-runner` 和 Cache Service 镜像。请 mirror 实际工作负载所需的全部镜像。
 
 ## 文档 { #documentation }
 
-GPUStack Server 内置本套文档，并通过 `/help/` 提供访问，因此离线环境无需访问在线文档站点：
+乾元 Server 内置本套文档，并通过 `/help/` 提供访问，因此离线环境无需访问在线文档站点：
 
 ```
 http://<your_gpustack_server>/help/

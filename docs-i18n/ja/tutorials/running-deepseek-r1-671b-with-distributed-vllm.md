@@ -4,9 +4,9 @@ translation_status: translated
 
 # 分散 vLLM による DeepSeek R1 671B の実行 { #running-deepseek-r1-671b-with-distributed-vllm }
 
-このチュートリアルでは、GPUStack クラスターで**分散 vLLM** を使用し、オリジナルの **DeepSeek R1 671B** を構成・実行します。非常に大規模なモデルのため、通常は複数ワーカーにまたがる分散推論が必要です。
+このチュートリアルでは、TokenOrigin クラスターで**分散 vLLM** を使用し、オリジナルの **DeepSeek R1 671B** を構成・実行します。非常に大規模なモデルのため、通常は複数ワーカーにまたがる分散推論が必要です。
 
-GPUStack は vLLM の分散推論を簡単に設定・オーケストレーションでき、最小限の手動設定で DeepSeek R1 のような巨大モデルを実行できます。
+TokenOrigin は vLLM の分散推論を簡単に設定・オーケストレーションでき、最小限の手動設定で DeepSeek R1 のような巨大モデルを実行できます。
 
 ## 前提条件 { #prerequisites }
 
@@ -24,16 +24,16 @@ GPUStack は vLLM の分散推論を簡単に設定・オーケストレーシ�
 
 </div>
 - 性能を最大限に引き出すため、NVLink や InfiniBand などの高速相互接続を推奨します。
-- モデルファイルを各ノードの同じパスにダウンロードします。GPUStack は実行時にも取得できますが、ネットワーク速度によって時間がかかるため、事前取得を推奨します。
+- モデルファイルを各ノードの同じパスにダウンロードします。TokenOrigin は実行時にも取得できますが、ネットワーク速度によって時間がかかるため、事前取得を推奨します。
 
 !!! note
 
     - この例では、各ノードに A800-80GB GPU を 8 基搭載し、200G InfiniBand で接続した 4 ノードを使用します。
     - A100/A800 GPU は、DeepSeek R1 が元々使用する FP8 精度に対応しないため、[Unsloth](https://huggingface.co/unsloth/DeepSeek-R1-BF16) の BF16 バージョンを使います。
 
-## 手順 1：GPUStack サーバーのインストール { #step-1-install-gpustack-server }
+## 手順 1：TokenOrigin サーバーのインストール { #step-1-install-gpustack-server }
 
-[インストール](../installation/installation.md)に従い、次のコマンドで GPUStack サーバーを起動します。
+[インストール](../installation/installation.md)に従い、次のコマンドで TokenOrigin サーバーを起動します。
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -49,7 +49,7 @@ sudo docker run -d --name gpustack \
 
     - `/path/to/your/model` を実際のパスに置き換えます。
 
-GPUStack サーバーが起動したら、次のコマンドで初期管理者パスワードを取得します。
+TokenOrigin サーバーが起動したら、次のコマンドで初期管理者パスワードを取得します。
 
 ```bash
 sudo docker exec gpustack \
@@ -57,19 +57,19 @@ sudo docker exec gpustack \
 
 ```
 
-## 手順 2：GPUStack UI へのアクセス { #step-2-access-gpustack-ui }
+## 手順 2：TokenOrigin UI へのアクセス { #step-2-access-gpustack-ui }
 
-`admin` ユーザーと取得したパスワードで GPUStack UI にログインします。
+`admin` ユーザーと取得したパスワードで TokenOrigin UI にログインします。
 
 ```
 http://your_gpustack_server_ip_or_hostname
 ```
 
-## 手順 3：GPUStack ワーカーのインストール { #step-3-install-gpustack-workers }
+## 手順 3：TokenOrigin ワーカーのインストール { #step-3-install-gpustack-workers }
 
-GPUStack UI の `Workers` ページで `Add Worker` をクリックし、追加用のコマンドを取得します。
+TokenOrigin UI の `Workers` ページで `Add Worker` をクリックし、追加用のコマンドを取得します。
 
-**各ワーカーノード**で追加コマンドを実行し、GPUStack ワーカーを起動します。
+**各ワーカーノード**で追加コマンドを実行し、TokenOrigin ワーカーを起動します。
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -91,7 +91,7 @@ sudo docker run -d --name gpustack \
     - パス、IP アドレス・ホスト名、クラスタートークンのプレースホルダーを環境に合わせて置き換えます。
     - `/path/to/your/model` を、DeepSeek R1 のモデルファイルがある実際のパスに置き換えます。
 
-すべてのワーカーを追加したら、GPUStack UI に戻ります。
+すべてのワーカーを追加したら、TokenOrigin UI に戻ります。
 
 `Workers` ページで、すべてのワーカーが Ready で、GPU が一覧に表示されていることを確認します。
 
@@ -121,7 +121,7 @@ sudo docker run -d --name gpustack \
 
 ## 手順 6：プレイグラウンドでの推論 { #step-6-run-inference-via-playground }
 
-モデルがデプロイされ実行中になったら、GPUStack Playground でテストできます。
+モデルがデプロイされ実行中になったら、TokenOrigin Playground でテストできます。
 
 1. `Playground` -> `Chat` に移動します。
 2. モデルが 1 つだけならデフォルトで選択されます。複数ある場合はドロップダウンから `DeepSeek-R1` を選択します。
@@ -133,6 +133,6 @@ sudo docker run -d --name gpustack \
 
 ![プレイグラウンドの比較](../assets/tutorials/running-deepseek-r1-671b-with-distributed-vllm/playground-compare.png)
 
-以上で、GPUStack クラスター上の分散 vLLM による DeepSeek R1 671B のデプロイと実行が完了しました。実際のアプリケーションでモデルの性能や機能を試してください。
+以上で、TokenOrigin クラスター上の分散 vLLM による DeepSeek R1 671B のデプロイと実行が完了しました。実際のアプリケーションでモデルの性能や機能を試してください。
 
-さらに支援が必要な場合は、GPUStack コミュニティまたはサポートチームにお問い合わせください。
+さらに支援が必要な場合は、TokenOrigin コミュニティまたはサポートチームにお問い合わせください。

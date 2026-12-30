@@ -4,7 +4,7 @@ translation_status: translated
 
 # Küme Yönetimi { #cluster-management }
 
-GPUStack, küme tabanlı çalışan yönetimini destekler ve birden fazla küme türü sağlar. `DigitalOcean` gibi bir `Cloud Provider` aracılığıyla bir kümenin temel hazırlığını yapabilir veya şirket içinde barındırılan bir küme oluşturabilir ve `Docker` çalıştırma komutlarını kullanarak çalışanlar ekleyebilirsiniz. Alternatif olarak, şirket içinde barındırılan bir `Kubernetes` kümesindeki tüm düğümleri GPUStack çalışanları olarak kaydedebilirsiniz.
+TokenOrigin, küme tabanlı çalışan yönetimini destekler ve birden fazla küme türü sağlar. `DigitalOcean` gibi bir `Cloud Provider` aracılığıyla bir kümenin temel hazırlığını yapabilir veya şirket içinde barındırılan bir küme oluşturabilir ve `Docker` çalıştırma komutlarını kullanarak çalışanlar ekleyebilirsiniz. Alternatif olarak, şirket içinde barındırılan bir `Kubernetes` kümesindeki tüm düğümleri TokenOrigin çalışanları olarak kaydedebilirsiniz.
 
 ## Küme Oluştur { #create-cluster }
 
@@ -64,16 +64,16 @@ Bir `Kubernetes` kümesi oluştururken veya düzenlerken, `Basic Configuration` 
     - `Host Path` — düğümde `Path Type` olan bir yol (örneğin `Directory`, `Directory (create if not exists)`, `File`, `Socket`, `Character Device`, `Block Device`).
     - `Persistent Volume Claim (PVC)` — mevcut bir `PVC Name`, isteğe bağlı olarak salt okunur.
     - `ConfigMap` — a `ConfigMap Name`, isteğe bağlı olarak isteğe bağlı olarak işaretlenir.
-- `Image Credentials` — GPUStack görüntülerini özel bir kayıt defterinden çekmek için kullanılan görüntü çekme sırları. Her giriş için bir `Registry`, `Username` ve `Password` belirtin.
-- `Node Selector` — bu kümenin GPUStack iş yüklerini, etiketleri eşleşen düğümlerle sınırlar. Grafiğin `global.nodeSelector`'si olarak iletilir ve her bir bileşen buna geri döner, böylece çalışan DaemonSets'e ve operatöre ve onu onurlandıran operatör sürümünden operatörün dağıttığı bileşenlere (Kueue, Node Feature Discovery'nin kontrol düzlemi, CSI denetleyicileri) ulaşır. İki tür iş yükü bilerek dışarıda bırakıldı: Hizmet verdikleri düğümleri kapsaması gerekenler (Node Feature Discovery'nin etiketleyicisi, CSI düğüm eklentileri), çünkü bunları sınırlamak diğer tüm düğümleri etiketsiz bırakacaktır - çalışanların kendilerinin seçtiği etiketler dahil - ve sürüm ortaya çıkmadan önce çalışan ve bu nedenle sürümün kendisinin uygulayacağı bir etiketi bekleyemeyen grafiğin yükleme kancaları. Çalışan bir DaemonSet, bunların yanı sıra GPU satıcı etiketini de korur; bir düğümün her ikisiyle de eşleşmesi gerekir.
-- `Default Container Registry` — bu küme için GPUStack görüntülerini çözümlemek için kullanılan varsayılan kayıt defteri. Ayarlanmadığında sunucu varsayılanına geri döner (yer tutucu `docker.io`).
-- `Operator Image` — GPUStack Operatörü kapsayıcı görüntüsü için geçersiz kılma. Sunucu varsayılanını kullanmak için boş bırakın.
+- `Image Credentials` — TokenOrigin görüntülerini özel bir kayıt defterinden çekmek için kullanılan görüntü çekme sırları. Her giriş için bir `Registry`, `Username` ve `Password` belirtin.
+- `Node Selector` — bu kümenin TokenOrigin iş yüklerini, etiketleri eşleşen düğümlerle sınırlar. Grafiğin `global.nodeSelector`'si olarak iletilir ve her bir bileşen buna geri döner, böylece çalışan DaemonSets'e ve operatöre ve onu onurlandıran operatör sürümünden operatörün dağıttığı bileşenlere (Kueue, Node Feature Discovery'nin kontrol düzlemi, CSI denetleyicileri) ulaşır. İki tür iş yükü bilerek dışarıda bırakıldı: Hizmet verdikleri düğümleri kapsaması gerekenler (Node Feature Discovery'nin etiketleyicisi, CSI düğüm eklentileri), çünkü bunları sınırlamak diğer tüm düğümleri etiketsiz bırakacaktır - çalışanların kendilerinin seçtiği etiketler dahil - ve sürüm ortaya çıkmadan önce çalışan ve bu nedenle sürümün kendisinin uygulayacağı bir etiketi bekleyemeyen grafiğin yükleme kancaları. Çalışan bir DaemonSet, bunların yanı sıra GPU satıcı etiketini de korur; bir düğümün her ikisiyle de eşleşmesi gerekir.
+- `Default Container Registry` — bu küme için TokenOrigin görüntülerini çözümlemek için kullanılan varsayılan kayıt defteri. Ayarlanmadığında sunucu varsayılanına geri döner (yer tutucu `docker.io`).
+- `Operator Image` — TokenOrigin Operatörü kapsayıcı görüntüsü için geçersiz kılma. Sunucu varsayılanını kullanmak için boş bırakın.
 - `GPU Service Static Access Address` — yalnızca `Cluster Type` `GPU Service` olduğunda gösterilir. Operatörün bu kümedeki GPU örneklerine erişmek için kullandığı statik adres (ör. LoadBalancer VIP). İsteğe bağlı.
 - `Worker Configuration YAML` — aşağıdaki [Çalışan Yapılandırması YAML](#worker-configuration-yaml)'ye bakın.
 
 #### Ad Alanları ve Pod Güvenlik Girişi { #namespaces-and-pod-security-admission }
 
-GPUStack, sahip olduğu ad alanlarını oluşturur - `gpustack-system` (veya `Namespace` ne şekilde ayarlanmışsa) ve kümeyi kullanan kuruluş başına bir `gpustack-<org>` - ve bunların her birini `privileged` düzeyinde [Pod Güvenlik Girişi](https://kubernetes.io/docs/concepts/security/pod-security-admission/) için etiketler:
+TokenOrigin, sahip olduğu ad alanlarını oluşturur - `gpustack-system` (veya `Namespace` ne şekilde ayarlanmışsa) ve kümeyi kullanan kuruluş başına bir `gpustack-<org>` - ve bunların her birini `privileged` düzeyinde [Pod Güvenlik Girişi](https://kubernetes.io/docs/concepts/security/pod-security-admission/) için etiketler:
 
 ```yaml
 pod-security.kubernetes.io/enforce: privileged
@@ -94,7 +94,7 @@ Bir ön doldurma/kod çözme dağıtımı aynı anda dördüne de ihtiyaç duyar
 
 **Neden üç anahtar da.** Küme varsayılanında `warn` ve `audit` bırakıldığında, her Pod oluşturma işlemi hala bir uyarı döndürür ve bir denetim ek açıklaması yazar. Bu, muafiyetin beklendiği bir ad alanındaki gürültüdür ve başka yerlerde önemli olan uyarıları gizler.
 
-**Patlama yarıçapı.** `privileged`, bu ad alanlarındaki her Pod'un Pod Güvenlik Girişinden muaf olduğu anlamına gelir. Bu, bunların kendi iş yüklerinizle paylaşılanlar yerine GPUStack'in oluşturduğu ve sahip olduğu ad alanları olmasının bir nedenidir: bunlara başka hiçbir şey planlanmamalıdır. Etiketler aynı zamanda Kyverno, Gatekeeper veya OPA hakkında da hiçbir şey yapmaz; bunlar ayrı giriş web kancalarıdır ve ana bilgisayar ağını veya cihaz montajını yasaklayan politikaları bu Pod'ları yine de reddedecektir. Kümenizde bir tane çalıştırılıyorsa GPUStack ad alanlarına da orada izin verin.
+**Patlama yarıçapı.** `privileged`, bu ad alanlarındaki her Pod'un Pod Güvenlik Girişinden muaf olduğu anlamına gelir. Bu, bunların kendi iş yüklerinizle paylaşılanlar yerine TokenOrigin'in oluşturduğu ve sahip olduğu ad alanları olmasının bir nedenidir: bunlara başka hiçbir şey planlanmamalıdır. Etiketler aynı zamanda Kyverno, Gatekeeper veya OPA hakkında da hiçbir şey yapmaz; bunlar ayrı giriş web kancalarıdır ve ana bilgisayar ağını veya cihaz montajını yasaklayan politikaları bu Pod'ları yine de reddedecektir. Kümenizde bir tane çalıştırılıyorsa TokenOrigin ad alanlarına da orada izin verin.
 
 **Daha katı bir düzeyin neyi reddedeceğini kontrol etmek.** Kendi çalışan iş yüklerinize karşı, hiçbir şeyi değiştirmeden:
 
@@ -107,7 +107,7 @@ API sunucusu, ad alanının mevcut Pod'larını seviyeye göre değerlendirir ve
 
 #### Grafik Değerleri { #chart-values }
 
-Bir `Kubernetes` kümesinin kaydedilmesi, buna GPUStack Helm grafiğini yükler ve yukarıdaki seçenekler o grafik için değerlere dönüştürülür. `helmValues` bu seçeneklerin kapsamadığı şeyler için aynı grafiğe doğrudan ulaşır: anahtarlar grafiğin kendisine aittir, kelimesi kelimesine alınır, dolayısıyla grafiğin veya alt grafiklerinin sunduğu her şey burada kendi seçeneğini beklemeden yapılandırılabilir.
+Bir `Kubernetes` kümesinin kaydedilmesi, buna TokenOrigin Helm grafiğini yükler ve yukarıdaki seçenekler o grafik için değerlere dönüştürülür. `helmValues` bu seçeneklerin kapsamadığı şeyler için aynı grafiğe doğrudan ulaşır: anahtarlar grafiğin kendisine aittir, kelimesi kelimesine alınır, dolayısıyla grafiğin veya alt grafiklerinin sunduğu her şey burada kendi seçeneğini beklemeden yapılandırılabilir.
 
 Henüz kullanıcı arayüzünde bir alan yok, bu yüzden API aracılığıyla ayarlayın. `PUT` tüm kümenin yerini alır, bu nedenle önce kümeyi okuyun ve `k8sOptions` altına eklenen `helmValues` ile geri gönderin:
 
@@ -128,7 +128,7 @@ curl -sS -X PUT -H "Authorization: Bearer <api-key>" \
   http://<server>/v2/clusters/<id>
 ```
 
-Değerler, kümeden türetilen değerlerin üzerine anahtar bazında ve derinlemesine birleştirilir. Helm'deki gibi listeler genişletilmek yerine tümüyle değiştirilir. Anahtarlar chart'larda belgelenmiştir: GPUStack chart'ının `values.yaml` dosyasında ve `gpustack-operator` altındakiler için [GPUStack Operator chart'ında](https://github.com/gpustack/gpustack-operator).
+Değerler, kümeden türetilen değerlerin üzerine anahtar bazında ve derinlemesine birleştirilir. Helm'deki gibi listeler genişletilmek yerine tümüyle değiştirilir. Anahtarlar chart'larda belgelenmiştir: TokenOrigin chart'ının `values.yaml` dosyasında ve `gpustack-operator` altındakiler için [TokenOrigin Operator chart'ında](https://github.com/gpustack/gpustack-operator).
 
 Bazı yollar birleştirilmek yerine reddedilir: sunucunun bu kümenin kaydından türettiği, sürümün verildiği kümeyle eşleştiğine karar veren yollar — çalışanlarının rapor ettiği yer, hangi görüntüyü çalıştırdıkları, bu görüntünün hangi kayıt defterinden geldiği, hangi Sır'ın belirteci taşıdığı. API reddettiği yolu adlandırır ve `helmValues` alan açıklaması geçerli listeyi taşır; bu sayfa bunu tekrarlamıyor, bu yüzden ikisi sürüklenemez.
 
@@ -240,7 +240,7 @@ Aynı şerit, küme kapsamındaki artıklar için de geçerlidir — `gpustack.a
 
 ### DigitalOcean Kümesi Oluşturma { #creating-digitalocean-cluster }
 
-1. `Basic Configuration` adımında `Name` alanı zorunlu, `Description` ise isteğe bağlıdır. DigitalOcean API ile iletişim kurmak için bir Bulut Kimlik Bilgisi oluşturun veya seçin. GPU Damlacıklarını destekleyen bir Bölge seçin. Ayrıca yeni oluşturulan DigitalOcean Damlacıklarından erişilebilecek `GPUStack Server URL`'i de yapılandırmanız gerekir.
+1. `Basic Configuration` adımında `Name` alanı zorunlu, `Description` ise isteğe bağlıdır. DigitalOcean API ile iletişim kurmak için bir Bulut Kimlik Bilgisi oluşturun veya seçin. GPU Damlacıklarını destekleyen bir Bölge seçin. Ayrıca yeni oluşturulan DigitalOcean Damlacıklarından erişilebilecek `TokenOrigin Server URL`'i de yapılandırmanız gerekir.
 2. `Next`'a tıklayın.
 3. Bir veya daha fazla ekleme `Worker Pools`. Her havuz için `Name`, `Instance Type`, `OS Image`, `Replicas`, `Batch Size`, `Labels` ve `Volumes` belirtilebilir.
 4. Çalışan havuzları yapılandırıldıktan sonra `Save` seçeneğine tıklayın.
@@ -254,7 +254,7 @@ Küme oluşturulduktan sonra ilave çalışan havuzları eklenebilir.
 
 ### SHUIHUA GELECEK Kümesini Oluşturmak { #creating-shuihua-future-cluster }
 
-1. `Basic Configuration` adımında `Name` alanı zorunludur ve `Description` isteğe bağlıdır. Shuihua API ile iletişim kurmak için bir Bulut Kimlik Bilgisi oluşturun veya seçin. Shuihua'nın bölgesi yok, dolayısıyla seçilecek bölge yok. Ayrıca yeni oluşturulan bulut sunucularından erişilebilecek `GPUStack Server URL`'yi de yapılandırmanız gerekir.
+1. `Basic Configuration` adımında `Name` alanı zorunludur ve `Description` isteğe bağlıdır. Shuihua API ile iletişim kurmak için bir Bulut Kimlik Bilgisi oluşturun veya seçin. Shuihua'nın bölgesi yok, dolayısıyla seçilecek bölge yok. Ayrıca yeni oluşturulan bulut sunucularından erişilebilecek `TokenOrigin Server URL`'yi de yapılandırmanız gerekir.
 2. Bu sağlayıcı için `Default Container Registry` zorunludur. Shuihua örnekleri Docker Hub'a erişemediğinden Docker Hub'a çözümlenen kayıt adresleri reddedilir. Alan `quay.io` ve `swr.cn-south-1.myhuaweicloud.com` önerir; kendi Harbor'ınız veya aynanız gibi erişilebilir başka bir kayıt da kullanılabilir.
 3. `Next`'a tıklayın.
 4. Bir veya daha fazla ekleme `Worker Pools`. Her havuz için `Name`, `Instance Type`, `OS Image`, `Replicas`, `Batch Size` ve `Labels` belirtilebilir. `Instance Type`, GPU modeli, saatlik fiyatı ve kalan stokuyla birlikte listelenen bir Shuihua spesifikasyon şablonudur; tükenen bir şablon seçilemez. Birimler sunulmuyor — Shuihua'nın blok depolama API'si yok.
@@ -329,9 +329,9 @@ insecure_tls: false
 
 `kv_transfer_ifname`, yerleşik vLLM NIXL ve SGLang NIXL dağıtımlarında KV aktarımı için kümenin varsayılan cihazını belirler. Düğümlerdeki arayüz adları farklıysa **İşçi Düğümü Düzenle** penceresinden her düğümün yerel cihazını belirtin. Bkz. [KV Aktarım Arayüzü](pd-disaggregation.md#the-kv-transfer-interface).
 
-Yukarıdaki YAML, `Worker Configuration YAML` için şu anda desteklenen tüm seçenekleri listeler. Her seçeneğin anlamı için GPUStack [config dosyası belgelerinin](../cli-reference/start.md#config-file) tamamına bakın. `proxy_mode` seçeneği, sunucunun çalışana nasıl ulaştığını kontrol eder - bkz. [Çalışan Bağlantı Modları](#worker-connection-modes).
+Yukarıdaki YAML, `Worker Configuration YAML` için şu anda desteklenen tüm seçenekleri listeler. Her seçeneğin anlamı için TokenOrigin [config dosyası belgelerinin](../cli-reference/start.md#config-file) tamamına bakın. `proxy_mode` seçeneği, sunucunun çalışana nasıl ulaştığını kontrol eder - bkz. [Çalışan Bağlantı Modları](#worker-connection-modes).
 
-`container_namespace`, GPUStack'in varsayılan çalışan, çalıştırıcı ve çalışma zamanı imajları için `gpustack` ad alanını değiştirir. Örneğin kümenin `Default Container Registry` değeri `registry.example.com` ve `container_namespace: gpustack-ai` olarak ayarlandığında, varsayılan çalışan imajı `registry.example.com/gpustack-ai/gpustack:<version>` olarak çözümlenir; çalıştırıcı ve çalışma zamanı imajları ise sırasıyla `registry.example.com/gpustack-ai/runner` ve `registry.example.com/gpustack-ai/runtime` altında çözümlenir. Açıkça belirtilen `image_name_override` bu ayarın önüne geçer. Açıkça belirtilen küme `image_repo` değeri yalnızca çalışan imajını geçersiz kılar; çalıştırıcı ve çalışma zamanı imajları `container_namespace` kullanmaya devam eder.
+`container_namespace`, TokenOrigin'in varsayılan çalışan, çalıştırıcı ve çalışma zamanı imajları için `gpustack` ad alanını değiştirir. Örneğin kümenin `Default Container Registry` değeri `registry.example.com` ve `container_namespace: gpustack-ai` olarak ayarlandığında, varsayılan çalışan imajı `registry.example.com/gpustack-ai/gpustack:<version>` olarak çözümlenir; çalıştırıcı ve çalışma zamanı imajları ise sırasıyla `registry.example.com/gpustack-ai/runner` ve `registry.example.com/gpustack-ai/runtime` altında çözümlenir. Açıkça belirtilen `image_name_override` bu ayarın önüne geçer. Açıkça belirtilen küme `image_repo` değeri yalnızca çalışan imajını geçersiz kılar; çalıştırıcı ve çalışma zamanı imajları `container_namespace` kullanmaya devam eder.
 
 Varsayılan konteyner kayıt defteri, `Docker` veya `Kubernetes` kümeleri için bu YAML içinde ayarlanmaz; bunun yerine `Advanced` ayarlarındaki küme düzeyi `Default Container Registry` seçeneğiyle yapılandırın. `Kubernetes` kümelerinde `Namespace` seçeneği, konteyner imajı ad alanını değil Kubernetes kaynak ad alanını kontrol eder (bkz. [Kubernetes Küme Seçenekleri](#kubernetes-cluster-options)).
 

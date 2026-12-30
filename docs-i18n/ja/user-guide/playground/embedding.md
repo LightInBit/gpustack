@@ -27,7 +27,7 @@ PCA（主成分分析）で次元を削減し、埋め込みの結果を 2 次�
 
 ## モデルの選択 { #select-model }
 
-Playground UI の右上にあるモデルのドロップダウンをクリックして、GPUStack で利用可能なモデルを選択できます。
+Playground UI の右上にあるモデルのドロップダウンをクリックして、TokenOrigin で利用可能なモデルを選択できます。
 
 ## コードの表示 { #view-code }
 

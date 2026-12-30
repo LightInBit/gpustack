@@ -4,15 +4,15 @@ translation_status: translated
 
 # 使用自定义推理后端 { #using-custom-inference-backends }
 
-本指南介绍如何在 GPUStack 中添加自定义推理后端，包括使用经过验证的社区配置和从头创建配置。
+本指南介绍如何在乾元中添加自定义推理后端，包括使用经过验证的社区配置和从头创建配置。
 
 参数说明见[用户指南](../user-guide/inference-backend-management.md)。
 
 ## 后端类型 { #backend-types }
 
-GPUStack 支持三类推理后端：
+乾元支持三类推理后端：
 
-- **内置**：由 GPUStack 维护的预配置后端，例如 vLLM、MindIE、VoxBox、SGLang，会自动针对不同硬件优化。
+- **内置**：由乾元维护的预配置后端，例如 vLLM、MindIE、VoxBox、SGLang，会自动针对不同硬件优化。
 - **社区**：经过预先验证的自定义后端配置，本质上是标记为“community”的 CustomBackends，用于简化手动配置。
 - **自定义**：使用自定义 Docker 镜像和命令自行配置的后端。
 

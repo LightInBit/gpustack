@@ -4,7 +4,7 @@ translation_status: translated
 
 # Kullanım { #usage }
 
-**Kullanım** sayfası, GPUStack kaynaklarınızın zaman içinde nasıl tüketildiğini (LLM token'lari, GPU/CPU örneği çalışma zamanı ve depolama kapasitesi) bildirir; böylece benimsemeyi izleyebilir, tüketimi kullanıcılara atfedebilir ve maliyetle ilgili nedenleri öğrenebilirsiniz.
+**Kullanım** sayfası, TokenOrigin kaynaklarınızın zaman içinde nasıl tüketildiğini (LLM token'lari, GPU/CPU örneği çalışma zamanı ve depolama kapasitesi) bildirir; böylece benimsemeyi izleyebilir, tüketimi kullanıcılara atfedebilir ve maliyetle ilgili nedenleri öğrenebilirsiniz.
 
 ## Kullanım Sayfasına Erişim { #accessing-the-usage-page }
 
@@ -30,7 +30,7 @@ Sekmeler şunlardır:
 
 ## Görünürlük { #visibility }
 
-GPUStack'in iki rolü vardır — **Admin** ve **User** (bkz. [Kullanıcı Yönetimi](user-management.md)):
+TokenOrigin'in iki rolü vardır — **Admin** ve **User** (bkz. [Kullanıcı Yönetimi](user-management.md)):
 
 - **Yönetici** — tüm kullanıcılar arasındaki kullanımı görüntüleyebilir ve **Kullanıcıya göre filtrele** kontrolüyle görünümü daraltabilir.
 - **Kullanıcı** — yalnızca kendi kullanımlarını görüntüleyebilir; Kullanıcı bazında dökümler mevcut değildir.

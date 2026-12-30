@@ -1,10 +1,10 @@
 # 可観測性 { #observability }
 
-本ドキュメントでは、Prometheus と Grafana を使って、GPUStack Server、Worker、LLM 提供ランタイムのメトリクスを監視する方法を説明します。
+本ドキュメントでは、Prometheus と Grafana を使って、TokenOrigin Server、Worker、LLM 提供ランタイムのメトリクスを監視する方法を説明します。
 
 ## 概要 { #overview }
 
-GPUStack は、モデル提供と GPU リソース管理に関する幅広いメトリクスを提供します。Prometheus と Grafana を連携させることで、メトリクスをリアルタイムに収集、保存、可視化し、効率的な監視とトラブルシューティングを行えます。
+TokenOrigin は、モデル提供と GPU リソース管理に関する幅広いメトリクスを提供します。Prometheus と Grafana を連携させることで、メトリクスをリアルタイムに収集、保存、可視化し、効率的な監視とトラブルシューティングを行えます。
 
 ## モデルのネイティブ監視 { #native-model-monitoring }
 
@@ -15,7 +15,7 @@ GPUStack は、モデル提供と GPU リソース管理に関する幅広いメ
 - GPU とホストの履歴には所有者付きの安定した識別子を使用します。新しい履歴系列を収集するには Worker を更新してください。古い Worker の最新報告値は表示できますが、GPU インデックスから未検証の過去データを推測しません。物理値には共有ワークロードの使用量も含まれます。
 - ランタイム履歴は現在のインスタンスと観測済みの実行世代、ハードウェア履歴は現在関連付けられたデバイスと記録された所有者が対象です。完全な過去の配置監査ではありません。
 
-モデルの監視とダッシュボードへのリダイレクト、ベンチマークの監視には、組織の Owner ロールまたはプラットフォーム管理者権限が必要です。GPUStack は、要求されたデプロイまたはベンチマークと、関連リソースの閲覧権限も確認します。
+モデルの監視とダッシュボードへのリダイレクト、ベンチマークの監視には、組織の Owner ロールまたはプラットフォーム管理者権限が必要です。TokenOrigin は、要求されたデプロイまたはベンチマークと、関連リソースの閲覧権限も確認します。
 
 Worker と GPU の監視およびダッシュボードへのリダイレクトには、対象リソースの閲覧権限を使用します。組織のメンバーも、閲覧できるリソースについてはこれらの API を利用できます。Grafana と Prometheus のプロキシ API はそれぞれ独自の権限を確認します。
 
@@ -23,7 +23,7 @@ Worker と GPU の監視およびダッシュボードへのリダイレクト�
 
 ## 組み込みの可観測性（既定） { #built-in-observability-default }
 
-GPUStack は、既定で組み込みの Prometheus と Grafana を起動します。次のアドレスからアクセスできます。
+TokenOrigin は、既定で組み込みの Prometheus と Grafana を起動します。次のアドレスからアクセスできます。
 
 - **Prometheus**：`http://your_gpustack_server_host_ip/prometheus`
 - **Grafana**：`http://your_gpustack_server_host_ip/grafana`
@@ -59,8 +59,8 @@ sudo docker compose -f docker-compose.external-observability.yaml up -d
 
 既存の外部 Prometheus/Grafana スタックがある場合は、代わりに手動で構成できます。
 
-1. **GPUStack メトリクスを収集するように Prometheus を構成する**  
-   GPUStack のメトリクスエンドポイント（既定 `:10161`）と Worker 検出エンドポイントをターゲットに追加します。例：
+1. **TokenOrigin メトリクスを収集するように Prometheus を構成する**  
+   TokenOrigin のメトリクスエンドポイント（既定 `:10161`）と Worker 検出エンドポイントをターゲットに追加します。例：
 
    ```yaml
    scrape_configs:
@@ -75,7 +75,7 @@ sudo docker compose -f docker-compose.external-observability.yaml up -d
          - targets: ["<gpustack_server_host>:10161"]
    ```
 
-   `tunnel` プロキシモードの Worker は、サーバーのフォワードプロキシ（既定ポート `30079`）を経由してのみアクセスできます。このプロキシは中継するすべてのリクエストを認証します。これらの Worker のメトリクスをスクレイプするには、プロキシホップの資格情報として GPUStack API キー（UI で作成し、そのままコピーします。生成されたキーは `gpustack_<access_key>_<secret_key>` の形式です）を提示するジョブを追加します：
+   `tunnel` プロキシモードの Worker は、サーバーのフォワードプロキシ（既定ポート `30079`）を経由してのみアクセスできます。このプロキシは中継するすべてのリクエストを認証します。これらの Worker のメトリクスをスクレイプするには、プロキシホップの資格情報として TokenOrigin API キー（UI で作成し、そのままコピーします。生成されたキーは `gpustack_<access_key>_<secret_key>` の形式です）を提示するジョブを追加します：
 
    ```yaml
      - job_name: gpustack-proxy-worker-discovery
@@ -87,16 +87,16 @@ sudo docker compose -f docker-compose.external-observability.yaml up -d
          - url: "http://<gpustack_server_host>:10161/metrics/proxy-targets"
            refresh_interval: 1m
    ```
-2. **GPUStack ダッシュボードを Grafana にインポートする**  
+2. **TokenOrigin ダッシュボードを Grafana にインポートする**  
    `docker-compose/grafana/grafana_dashboards/` ディレクトリのダッシュボードを出発点として使用します。
-3. **GPUStack の参照先を自分の Grafana に設定する**  
+3. **TokenOrigin の参照先を自分の Grafana に設定する**  
    ダッシュボードへのリダイレクトが機能するように、`GPUSTACK_GRAFANA_URL` を外部からアクセスできる Grafana URL に設定します。ブラウザーからアクセスできる URL が必要です。
 
 ## メトリクスへのアクセス { #accessing-metrics }
 
-- **GPUStack メトリクスエンドポイント**：  
+- **TokenOrigin メトリクスエンドポイント**：  
   `http://<gpustack_server_host>:10161/metrics` でアクセスします。
-- **GPUStack Worker メトリクスのターゲット**：  
+- **TokenOrigin Worker メトリクスのターゲット**：  
   `http://<gpustack_server_host>:10161/metrics/targets` でアクセスします。
 - **Prometheus UI**：  
   既定では `http://<host>:19090`、または `--builtin-prometheus-port` / `GPUSTACK_BUILTIN_PROMETHEUS_PORT` で設定したポートにアクセスします。
@@ -105,17 +105,17 @@ sudo docker compose -f docker-compose.external-observability.yaml up -d
 
 ## 以前の Compose 構成からの移行 { #migration-from-older-compose-setups }
 
-以前、Docker Compose で GPUStack とともに Prometheus/Grafana を実行していた場合：
+以前、Docker Compose で TokenOrigin とともに Prometheus/Grafana を実行していた場合：
 
 - **外部の可観測性基盤を維持する（継続性を重視する場合に推奨）**：  
-  既存の Prometheus/Grafana コンテナを実行したままにします。Prometheus の収集ターゲットを新しい GPUStack メトリクスエンドポイントに更新し、`GPUSTACK_GRAFANA_URL` を既存の Grafana に設定します。
+  既存の Prometheus/Grafana コンテナを実行したままにします。Prometheus の収集ターゲットを新しい TokenOrigin メトリクスエンドポイントに更新し、`GPUSTACK_GRAFANA_URL` を既存の Grafana に設定します。
 
 - **組み込みの可観測性基盤に切り替える**：  
-  古い Prometheus/Grafana コンテナを停止し、最新の `docker-compose.server.yaml`（GPUStack のみ）を使用します。組み込みの Grafana/Prometheus が引き継ぎます。古いスタックを読み取り専用で保持しない限り、古い Prometheus の過去のメトリクスは移行されません。
+  古い Prometheus/Grafana コンテナを停止し、最新の `docker-compose.server.yaml`（TokenOrigin のみ）を使用します。組み込みの Grafana/Prometheus が引き継ぎます。古いスタックを読み取り専用で保持しない限り、古い Prometheus の過去のメトリクスは移行されません。
 
 ## メトリクスマッピングのカスタマイズ { #customizing-metrics-mapping }
 
-GPUStack は、構成 API によるメトリクスマッピングの動的なカスタマイズに対応しています。ランタイムエンジンのメトリクスを GPUStack のメトリクスへマッピングする方法を、サービスを再起動せずに更新できます。構成は Server で一元管理され、HTTP API から取得または変更できます。
+TokenOrigin は、構成 API によるメトリクスマッピングの動的なカスタマイズに対応しています。ランタイムエンジンのメトリクスを TokenOrigin のメトリクスへマッピングする方法を、サービスを再起動せずに更新できます。構成は Server で一元管理され、HTTP API から取得または変更できます。
 
 ### API エンドポイント { #api-endpoints }
 
@@ -159,9 +159,9 @@ curl http://<gpustack_server_host>:<gpustack_server_port>/v2/metrics/default-con
 
 > **注意**：構成は有効な JSON 形式で指定してください。
 
-## GPUStack が公開するメトリクス { #metrics-exposed-by-gpustack }
+## TokenOrigin が公開するメトリクス { #metrics-exposed-by-gpustack }
 
-次のメトリクスを GPUStack が公開し、Prometheus で収集できます。各メトリクスには、クラスター、Worker、モデル、インスタンスを識別する階層的なラベルが含まれます。
+次のメトリクスを TokenOrigin が公開し、Prometheus で収集できます。各メトリクスには、クラスター、Worker、モデル、インスタンスを識別する階層的なラベルが含まれます。
 
 ### LLM 提供ランタイムのメトリクス { #llm-serving-runtime-metrics }
 

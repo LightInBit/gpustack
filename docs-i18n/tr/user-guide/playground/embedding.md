@@ -31,7 +31,7 @@ Metin girişlerini sıfırlamak ve çıktıyı temizlemek için `Clear` düğmes
 
 ## Model Seçimi { #select-model }
 
-Deneme alanının sağ üst köşesindeki model açılır menüsünden GPUStack'teki kullanılabilir modelleri seçebilirsiniz.
+Deneme alanının sağ üst köşesindeki model açılır menüsünden TokenOrigin'teki kullanılabilir modelleri seçebilirsiniz.
 
 ## Kodu Görüntüleme { #view-code }
 

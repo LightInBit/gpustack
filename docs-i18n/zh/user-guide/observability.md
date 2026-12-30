@@ -4,11 +4,11 @@ translation_status: translated
 
 # 可观测性 { #observability }
 
-本文介绍如何使用 Prometheus 和 Grafana 监控 GPUStack Server、Worker 及 LLM 服务的运行时指标。
+本文介绍如何使用 Prometheus 和 Grafana 监控乾元 Server、Worker 及 LLM 服务的运行时指标。
 
 ## 概述 { #overview }
 
-GPUStack 为模型服务和 GPU 资源管理提供全面的指标集。通过集成 Prometheus 和 Grafana，用户可以实时收集、存储和可视化这些指标，从而高效监控和排查问题。
+乾元为模型服务和 GPU 资源管理提供全面的指标集。通过集成 Prometheus 和 Grafana，用户可以实时收集、存储和可视化这些指标，从而高效监控和排查问题。
 
 ## 模型原生监控 { #native-model-monitoring }
 
@@ -19,7 +19,7 @@ GPUStack 为模型服务和 GPU 资源管理提供全面的指标集。通过集
 - GPU 和主机趋势使用带归属快照的稳定身份。升级 Worker 后开始采集新的稳定历史序列；旧 Worker 仍可提供设备的最新上报值。不根据 GPU 序号推测无法验证的旧历史。物理指标包含共享同一设备或主机的其他负载。
 - 引擎历史覆盖当前实例及已观测的来源代次；硬件历史覆盖当前关联设备在记录归属下的观测，两者都不代表完整历史放置审计。
 
-模型监控、模型 Dashboard 跳转和基准测试监控要求组织 Owner 或平台管理员权限。GPUStack 同时检查请求的部署或基准测试及关联资源是否可见。
+模型监控、模型 Dashboard 跳转和基准测试监控要求组织 Owner 或平台管理员权限。乾元同时检查请求的部署或基准测试及关联资源是否可见。
 
 Worker 和 GPU 的监控与 Dashboard 跳转按资源可见性授权。组织成员可以使用这些接口查看自己有权访问的资源。Grafana 和 Prometheus 的代理接口各自校验访问权限。
 
@@ -27,7 +27,7 @@ Worker 和 GPU 的监控与 Dashboard 跳转按资源可见性授权。组织成
 
 ## 内置可观测性（默认） { #built-in-observability-default }
 
-默认情况下，GPUStack 会启动内嵌的 Prometheus 和 Grafana。可通过以下地址访问：
+默认情况下，乾元会启动内嵌的 Prometheus 和 Grafana。可通过以下地址访问：
 
 - **Prometheus**：`http://your_gpustack_server_host_ip/prometheus`
 - **Grafana**：`http://your_gpustack_server_host_ip/grafana`
@@ -63,8 +63,8 @@ sudo docker compose -f docker-compose.external-observability.yaml up -d
 
 如果已有外部 Prometheus/Grafana 环境，也可以改为手动配置：
 
-1. **配置 Prometheus 抓取 GPUStack 指标**\
-   为 GPUStack 指标端点（默认 `:10161`）和 Worker 发现端点添加目标。例如：
+1. **配置 Prometheus 抓取乾元指标**\
+   为乾元指标端点（默认 `:10161`）和 Worker 发现端点添加目标。例如：
 
    ```yaml
    scrape_configs:
@@ -79,7 +79,7 @@ sudo docker compose -f docker-compose.external-observability.yaml up -d
          - targets: ["<gpustack_server_host>:10161"]
    ```
 
-   `tunnel` 代理模式的 Worker 只能通过服务端正向代理（默认端口 `30079`）访问，该代理会对中继的每个请求进行认证。要抓取这些 Worker 的指标，请添加一个把 GPUStack API 密钥（在 UI 中创建并原样复制——生成的密钥形如 `gpustack_<access_key>_<secret_key>`）作为代理跳凭证的抓取作业：
+   `tunnel` 代理模式的 Worker 只能通过服务端正向代理（默认端口 `30079`）访问，该代理会对中继的每个请求进行认证。要抓取这些 Worker 的指标，请添加一个把乾元 API 密钥（在 UI 中创建并原样复制——生成的密钥形如 `gpustack_<access_key>_<secret_key>`）作为代理跳凭证的抓取作业：
 
    ```yaml
      - job_name: gpustack-proxy-worker-discovery
@@ -91,16 +91,16 @@ sudo docker compose -f docker-compose.external-observability.yaml up -d
          - url: "http://<gpustack_server_host>:10161/metrics/proxy-targets"
            refresh_interval: 1m
    ```
-2. **将 GPUStack 仪表盘导入 Grafana**\
+2. **将乾元仪表盘导入 Grafana**\
    使用 `docker-compose/grafana/grafana_dashboards/` 目录中提供的仪表盘作为起点。
-3. **将 GPUStack 指向你的 Grafana**\
+3. **将乾元指向你的 Grafana**\
    将 `GPUSTACK_GRAFANA_URL` 设置为外部可访问的 Grafana URL，使仪表盘重定向正常工作。此 URL 必须可通过浏览器访问。
 
 ## 访问指标 { #accessing-metrics }
 
-- **GPUStack 指标端点**：\
+- **乾元指标端点**：\
   在 `http://<gpustack_server_host>:10161/metrics` 访问指标。
-- **GPUStack Worker 指标目标**：\
+- **乾元 Worker 指标目标**：\
   在 `http://<gpustack_server_host>:10161/metrics/targets` 访问指标。
 - **Prometheus UI**：\
   默认通过 `http://<host>:19090` 访问 Prometheus，或使用 `--builtin-prometheus-port` / `GPUSTACK_BUILTIN_PROMETHEUS_PORT` 配置的端口。
@@ -109,17 +109,17 @@ sudo docker compose -f docker-compose.external-observability.yaml up -d
 
 ## 从旧版 Compose 配置迁移 { #migration-from-older-compose-setups }
 
-如果此前使用 Docker Compose 在 GPUStack 之外运行 Prometheus/Grafana：
+如果此前使用 Docker Compose 在乾元之外运行 Prometheus/Grafana：
 
 - **保留外部可观测性（建议用于保持连续性）**：\
-  继续运行现有 Prometheus/Grafana 容器。将 Prometheus 抓取目标更新为新的 GPUStack 指标端点，并将 `GPUSTACK_GRAFANA_URL` 设置为现有 Grafana。
+  继续运行现有 Prometheus/Grafana 容器。将 Prometheus 抓取目标更新为新的乾元指标端点，并将 `GPUSTACK_GRAFANA_URL` 设置为现有 Grafana。
 
 - **切换到内置可观测性**：\
-  停止旧 Prometheus/Grafana 容器，然后使用最新的 `docker-compose.server.yaml`（仅 GPUStack）。内置 Grafana/Prometheus 会接管。旧 Prometheus 的历史指标不会迁移；如需保留访问，可以将旧环境以只读方式保留。
+  停止旧 Prometheus/Grafana 容器，然后使用最新的 `docker-compose.server.yaml`（仅乾元）。内置 Grafana/Prometheus 会接管。旧 Prometheus 的历史指标不会迁移；如需保留访问，可以将旧环境以只读方式保留。
 
 ## 自定义指标映射 { #customizing-metrics-mapping }
 
-GPUStack 支持通过配置 API 动态自定义指标映射，无需重启服务即可更新运行时引擎指标到 GPUStack 指标的映射方式。配置集中在 GPUStack Server 上管理，可通过 HTTP API 访问或修改。
+乾元支持通过配置 API 动态自定义指标映射，无需重启服务即可更新运行时引擎指标到乾元指标的映射方式。配置集中在乾元 Server 上管理，可通过 HTTP API 访问或修改。
 
 ### API 端点 { #api-endpoints }
 
@@ -163,9 +163,9 @@ curl http://<gpustack_server_host>:<gpustack_server_port>/v2/metrics/default-con
 
 > **说明**：配置必须采用有效的 JSON 格式。
 
-## GPUStack 暴露的指标 { #metrics-exposed-by-gpustack }
+## 乾元暴露的指标 { #metrics-exposed-by-gpustack }
 
-以下指标由 GPUStack 暴露，可由 Prometheus 抓取。每个指标都包含用于识别集群、Worker、模型和实例的层级标签。
+以下指标由乾元暴露，可由 Prometheus 抓取。每个指标都包含用于识别集群、Worker、模型和实例的层级标签。
 
 ### LLM 服务运行时指标 { #llm-serving-runtime-metrics }
 
@@ -218,7 +218,7 @@ curl http://<gpustack_server_host>:<gpustack_server_port>/v2/metrics/default-con
 | gpustack:worker_node_filesystem_used_bytes | Gauge | 文件系统已用大小，单位为字节。 |
 | gpustack:worker_node_filesystem_utilization_rate | Gauge | 文件系统利用率。 |
 
-### GPUStack Server 指标 { #server-metrics }
+### 乾元 Server 指标 { #server-metrics }
 
 | 指标名称 | 类型 | 描述 |
 | --- | --- | --- |

@@ -2,7 +2,7 @@
 
 GPU サービスのインスタンスタイプは、[GPU サービスインスタンス](gpuservice-instances.md)の作成元となる、CPU 専用またはアクセラレーター付きのコンピューティング構成を表します。
 
-[GPUStack Operator](https://github.com/gpustack/gpustack-operator) は、AMD、Ascend、Cambricon、Hygon、Iluvatar、MetaX、Moore Threads、NVIDIA、T-Head のアクセラレーターに対応しています。各メーカーのアクセラレーターは、**排他**（デバイス全体）、**共有**、または**論理スライス**（独立した VRAM と演算枠を持つソフトウェア分割）で割り当てられます。NVIDIA、T-Head、Hygon は、ハードウェアでデバイスを分割する**物理パーティション分割**（MIG）にも対応しています。メーカーごとの詳細は、Operator の[アクセラレーター対応表](https://github.com/gpustack/gpustack-operator#accelerator-support)を参照してください。
+[TokenOrigin Operator](https://github.com/gpustack/gpustack-operator) は、AMD、Ascend、Cambricon、Hygon、Iluvatar、MetaX、Moore Threads、NVIDIA、T-Head のアクセラレーターに対応しています。各メーカーのアクセラレーターは、**排他**（デバイス全体）、**共有**、または**論理スライス**（独立した VRAM と演算枠を持つソフトウェア分割）で割り当てられます。NVIDIA、T-Head、Hygon は、ハードウェアでデバイスを分割する**物理パーティション分割**（MIG）にも対応しています。メーカーごとの詳細は、Operator の[アクセラレーター対応表](https://github.com/gpustack/gpustack-operator#accelerator-support)を参照してください。
 
 ## インスタンスタイプの閲覧 { #browsing-instance-types }
 

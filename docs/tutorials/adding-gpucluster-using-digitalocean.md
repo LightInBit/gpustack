@@ -1,6 +1,6 @@
 # Adding a GPU Cluster Using DigitalOcean
 
-When creating a cluster, GPUStack can leverage DigitalOcean to create workers and add them to the GPUStack cluster.
+When creating a cluster, TokenOrigin can leverage DigitalOcean to create workers and add them to the TokenOrigin cluster.
 
 ## Preparation
 
@@ -10,7 +10,7 @@ You need to sign up for a DigitalOcean account and create a Personal Access Toke
 
 > Note: The token scope must be set to Full Access. If you select permissions using Custom Scopes, you may encounter issues deleting droplets.
 
-When starting the GPUStack Server, you need to specify the `--server-external-url` parameter. This parameter is used to configure the worker's `--server-url` after the droplet is created and the worker is started. If your server is running behind a proxy, please set the proxy address to ensure that droplets running on the public network can access the GPUStack Server API using this address after startup.
+When starting the TokenOrigin Server, you need to specify the `--server-external-url` parameter. This parameter is used to configure the worker's `--server-url` after the droplet is created and the worker is started. If your server is running behind a proxy, please set the proxy address to ensure that droplets running on the public network can access the TokenOrigin Server API using this address after startup.
 
 ## Create DigitalOcean Cluster
 

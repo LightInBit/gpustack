@@ -6,11 +6,11 @@ translation_status: translated
 
 ## OpenAI Uyumlu API'ler { #openai-compatible-apis }
 
-GPUStack, `/v1` uç noktasında [OpenAI uyumlu API'ler](https://platform.openai.com/docs/api-reference) sağlar.
+TokenOrigin, `/v1` uç noktasında [OpenAI uyumlu API'ler](https://platform.openai.com/docs/api-reference) sağlar.
 
-GPUStack'te dağıtılan modelleri, OpenAI uyumlu API'yi destekleyen herhangi bir uygulama veya çerçeveyle, yalnızca GPUStack'in OpenAI uyumlu uç noktasına işaret ederek entegre edebilir ve kullanabilirsiniz.
+TokenOrigin'te dağıtılan modelleri, OpenAI uyumlu API'yi destekleyen herhangi bir uygulama veya çerçeveyle, yalnızca TokenOrigin'in OpenAI uyumlu uç noktasına işaret ederek entegre edebilir ve kullanabilirsiniz.
 
-GPUStack Server, ses transkripsiyonu ve görsel düzenleme gibi multipart çıkarım isteklerini iletirken ortak ayrıştırıcı, yalnızca metin içeren formların multipart biçimini ve yinelenen alanları korur.
+TokenOrigin Server, ses transkripsiyonu ve görsel düzenleme gibi multipart çıkarım isteklerini iletirken ortak ayrıştırıcı, yalnızca metin içeren formların multipart biçimini ve yinelenen alanları korur.
 
 ### Desteklenen Uç Noktalar { #supported-endpoints }
 
@@ -69,9 +69,9 @@ Yeni kategoriyi kullanmadan önce Server ve Worker bileşenlerini birlikte yüks
 
 Kategori, referans görseli veya video desteği belirtmez; bu girdiler seçilen modele bağlıdır.
 
-Eşzamansız video uç noktaları (`/v1/videos`, `/v1/videos/{video_id}`, `/v1/videos/{video_id}/content`) ve eşzamanlı uç nokta (`/v1/videos/sync`) Higress model Ingress üzerinden yönlendirilir. Bunun için Higress ağ geçidi modunun etkin olması gerekir. Hem GPUStack tarafından yönetilen örnekler hem de OpenAI video protokolünü destekleyen harici sağlayıcılar model rotaları üzerinden sunulabilir.
+Eşzamansız video uç noktaları (`/v1/videos`, `/v1/videos/{video_id}`, `/v1/videos/{video_id}/content`) ve eşzamanlı uç nokta (`/v1/videos/sync`) Higress model Ingress üzerinden yönlendirilir. Bunun için Higress ağ geçidi modunun etkin olması gerekir. Hem TokenOrigin tarafından yönetilen örnekler hem de OpenAI video protokolünü destekleyen harici sağlayıcılar model rotaları üzerinden sunulabilir.
 
-Durumu sorgulamak, videoyu indirmek veya görevi silmek için GPUStack'in döndürdüğü tam video kimliğini kullanın. Oluşturma yanıtı Higress'ten geçerken ağ geçidi motorun özgün görev kimliğini kendi yönlendirmesini taşıyan bir kimlik olarak sarmalar: yönetilen örnekler için `gpustack_<route_id>-<instance_id>_<origin_video_id>`, harici sağlayıcılar için `gpustack_<route_id>-provider-<provider_id>_<origin_video_id>`. Sonraki istekler rotayı çözümler, ağ geçidi `ext-auth` üzerinden kimlik doğrulama ve yetkilendirme yapar ve görevi oluşturan örneğe ya da sağlayıcıya sabitler. Örnek silinirse veya motor görevi kaybederse istek HTTP 404 döndürebilir.
+Durumu sorgulamak, videoyu indirmek veya görevi silmek için TokenOrigin'in döndürdüğü tam video kimliğini kullanın. Oluşturma yanıtı Higress'ten geçerken ağ geçidi motorun özgün görev kimliğini kendi yönlendirmesini taşıyan bir kimlik olarak sarmalar: yönetilen örnekler için `gpustack_<route_id>-<instance_id>_<origin_video_id>`, harici sağlayıcılar için `gpustack_<route_id>-provider-<provider_id>_<origin_video_id>`. Sonraki istekler rotayı çözümler, ağ geçidi `ext-auth` üzerinden kimlik doğrulama ve yetkilendirme yapar ve görevi oluşturan örneğe ya da sağlayıcıya sabitler. Örnek silinirse veya motor görevi kaybederse istek HTTP 404 döndürebilir.
 
 MiniMax H3 dağıtımlarında API istemcileri hedef motorun kendi parametrelerini doğrudan gönderir: SGLang Diffusion `task`, `conditions` ve `target` alanlarını; vLLM-Omni ise `extra_params` ile motora özgü referans alanlarını (`image_reference`, `video_reference`, `audio_reference`, `frame_indices`) kullanır. Video Playground, `POST /v1/videos` isteğini göndermeden önce form değerlerini seçilen hedefin özgün parametrelerine dönüştürür.
 
@@ -79,7 +79,7 @@ Video Playground istemci tarafında görseller için 1 MiB ve videolar için 2 M
 
 ## Anthropic Uyumlu API'ler { #anthropic-compatible-apis }
 
-GPUStack, Anthropic uyumlu [`/v1/messages` API](https://platform.claude.com/docs/en/api/messages/create)'yi sağlar.
+TokenOrigin, Anthropic uyumlu [`/v1/messages` API](https://platform.claude.com/docs/en/api/messages/create)'yi sağlar.
 
 ### Kullanım { #usage_1 }
 
@@ -104,7 +104,7 @@ curl http://your_gpustack_server_url/v1/messages \
 
 Erişimle Artırılmış Üretim (RAG) bağlamında yeniden sıralama, alınan belgelerden veya bilgi kaynaklarından en uygun bilgilerin kullanıcıya sunulmadan veya yanıt oluşturmak için kullanılmadan önce seçilmesi sürecini ifade eder.
 
-OpenAI uyumlu API'lerin **bir `rerank` uç noktası sağlamadığını** unutmayın. Bu boşluğu doldurmak için GPUStack, `/v1/rerank` yolunda [Jina uyumlu bir Rerank API](https://jina.ai/reranker/) sağlar.
+OpenAI uyumlu API'lerin **bir `rerank` uç noktası sağlamadığını** unutmayın. Bu boşluğu doldurmak için TokenOrigin, `/v1/rerank` yolunda [Jina uyumlu bir Rerank API](https://jina.ai/reranker/) sağlar.
 
 ### Kullanım { #usage_2 }
 
@@ -165,9 +165,9 @@ curl http://your_gpustack_server_url/v1/rerank \
 
 ## System One Karar API'si { #system-one-decision-api }
 
-Karar modelleri — `decision` kategorisindeki dağıtımlar — metin üretmek yerine System One (Jev) karar sözleşmesine göre yanıt verir: bir state ve bir dizi soru verildiğinde tamamlama yerine tiplendirilmiş yanıtlar döndürür. GPUStack bu sözleşmeyi `/v1/systemone` yolunda sunar.
+Karar modelleri — `decision` kategorisindeki dağıtımlar — metin üretmek yerine System One (Jev) karar sözleşmesine göre yanıt verir: bir state ve bir dizi soru verildiğinde tamamlama yerine tiplendirilmiş yanıtlar döndürür. TokenOrigin bu sözleşmeyi `/v1/systemone` yolunda sunar.
 
-`model` alanı zorunludur ve `/v1/chat/completions` ile tam olarak aynı şekilde model rotası adını alır. GPUStack modeli çözer ve istek gövdesinin geri kalanını ve tüm yanıtı karar motoruna dokunulmadan iletir.
+`model` alanı zorunludur ve `/v1/chat/completions` ile tam olarak aynı şekilde model rotası adını alır. TokenOrigin modeli çözer ve istek gövdesinin geri kalanını ve tüm yanıtı karar motoruna dokunulmadan iletir.
 
 ### Kullanım { #usage_3 }
 
@@ -229,11 +229,11 @@ curl http://your_gpustack_server_url/v1/systemone \
 | `score` | Durumu sıralı düzeylere göre puanlayın | Düzey açıklamalarının sıralı listesi | `score` — düzey dizini |
 | `noul` | İkili (evet/hayır) soru | `true` / `false` taraflarının isteğe bağlı açıklamaları | `noul` — bir boole değeri |
 
-Bir sorunun yanıtı `answers` içinde aynı kimlikle döner ve sonuçla birlikte `confidence` ve `probabilities` taşır. Sözleşmedeki soru seti açıktır — motorlar başka alanlar kabul edebilir — ve GPUStack yalnızca `model` alanını doğrular, geri kalanı olduğu gibi iletir. Karar modellerinin dağıtımı için [Karar Modellerini Kullanma](../using-models/using-decision-models.md) bölümüne bakın.
+Bir sorunun yanıtı `answers` içinde aynı kimlikle döner ve sonuçla birlikte `confidence` ve `probabilities` taşır. Sözleşmedeki soru seti açıktır — motorlar başka alanlar kabul edebilir — ve TokenOrigin yalnızca `model` alanını doğrular, geri kalanı olduğu gibi iletir. Karar modellerinin dağıtımı için [Karar Modellerini Kullanma](../using-models/using-decision-models.md) bölümüne bakın.
 
 ## Diğer API'ler { #other-apis }
 
-Diğer API türleri için GPUStack, bir modeli dağıtırken **Generic Proxy** özelliğini etkinleştirmenize olanak tanır.
+Diğer API türleri için TokenOrigin, bir modeli dağıtırken **Generic Proxy** özelliğini etkinleştirmenize olanak tanır.
 
 Etkinleştirildiğinde hedef modele ulaşmanın iki yolu vardır:
 

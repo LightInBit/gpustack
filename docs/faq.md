@@ -4,7 +4,7 @@
 
 ### Hybrid Cluster Support
 
-GPUStack supports heterogeneous clusters spanning NVIDIA, AMD, Ascend NPUs, Hygon DCUs, Moore Threads, Iluvatar, MetaX, Cambricon and T-head PPUs, and works across both AMD64 and ARM64 architectures.
+TokenOrigin supports heterogeneous clusters spanning NVIDIA, AMD, Ascend NPUs, Hygon DCUs, Moore Threads, Iluvatar, MetaX, Cambricon and T-head PPUs, and works across both AMD64 and ARM64 architectures.
 
 ### Distributed Inference Support
 
@@ -34,7 +34,7 @@ GPUStack supports heterogeneous clusters spanning NVIDIA, AMD, Ascend NPUs, Hygo
 
 ### How can I change the registered worker name?
 
-You can set it to a custom name using the `--worker-name` flag when running GPUStack:
+You can set it to a custom name using the `--worker-name` flag when running TokenOrigin:
 
 ```diff
 sudo docker run -d --name gpustack \
@@ -45,7 +45,7 @@ sudo docker run -d --name gpustack \
 
 ### How can I change the registered worker IP?
 
-You can set it to a custom IP using the `--worker-ip` flag when running GPUStack:
+You can set it to a custom IP using the `--worker-ip` flag when running TokenOrigin:
 
 ```diff
 sudo docker run -d --name gpustack \
@@ -54,9 +54,9 @@ sudo docker run -d --name gpustack \
 +    --worker-ip xx.xx.xx.xx
 ```
 
-### Where are GPUStack's data stored?
+### Where are TokenOrigin's data stored? { #where-are-gpustacks-data-stored }
 
-When running the GPUStack container, the Docker volume is mounted using `--volume/-v` parameter. The default data path is under the Docker data directory, specifically in the volumes subdirectory, and the default path is:
+When running the TokenOrigin container, the Docker volume is mounted using `--volume/-v` parameter. The default data path is under the Docker data directory, specifically in the volumes subdirectory, and the default path is:
 
 ```bash
 /var/lib/docker/volumes/gpustack-data/_data
@@ -83,7 +83,7 @@ sudo docker run -d --name gpustack \
 
 ### Where are model files stored?
 
-When running the GPUStack container, the Docker volume is mounted using `--volume/-v` parameter. The default cache path is under the Docker data directory, specifically in the volumes subdirectory, and the default path is:
+When running the TokenOrigin container, the Docker volume is mounted using `--volume/-v` parameter. The default cache path is under the Docker data directory, specifically in the volumes subdirectory, and the default path is:
 
 ```bash
 /var/lib/docker/volumes/gpustack-data/_data/cache
@@ -164,7 +164,7 @@ If the allocatable GPU memory is less than 90%, but you are sure the model can r
 
 **Note**: If the model encounters an error after running and the logs show `CUDA: out of memory`, it means the allocated GPU memory is insufficient. You will need to further adjust `--gpu-memory-utilization`, add more resources, or deploy a smaller model.
 
-The context size for the model also affects the required GPU memory. You can adjust the `--max-model-len` parameter to set a smaller context. In GPUStack, if this parameter is not set, its default value is 8192. If it is specified in the backend parameters, the actual setting will take effect.
+The context size for the model also affects the required GPU memory. You can adjust the `--max-model-len` parameter to set a smaller context. In TokenOrigin, if this parameter is not set, its default value is 8192. If it is specified in the backend parameters, the actual setting will take effect.
 
 You can adjust it to a smaller context as needed, for example, `--max-model-len=2048`. However, keep in mind that the max tokens for each inference request cannot exceed the value of `--max-model-len`. Therefore, setting a very small context may cause inference truncation.
 
@@ -176,7 +176,7 @@ The `--enforce-eager` parameter also helps reduce GPU memory usage. However, thi
 
 ### What should I do if the model is stuck in `Scheduled` state?
 
-Try restarting the GPUStack container where the model is scheduled. If the issue persists, check the worker logs [here](troubleshooting.md#view-gpustack-logs) to analyze the cause.
+Try restarting the TokenOrigin container where the model is scheduled. If the issue persists, check the worker logs [here](troubleshooting.md#view-gpustack-logs) to analyze the cause.
 
 ### What should I do if the model is stuck in `Error` state?
 
@@ -214,13 +214,13 @@ This is a limitation of vLLM. You can adjust the `--limit-mm-per-prompt` paramet
 
 ---
 
-## Managing GPUStack
+## Managing TokenOrigin
 
-### How do I use GPUStack behind a proxy?
+### How do I use TokenOrigin behind a proxy?
 
-We recommend passing standard proxy environment variables when running GPUStack.
+We recommend passing standard proxy environment variables when running TokenOrigin.
 
-The following case demonstrates how to configure GPUStack to forward all requests to the target proxy, except for requests to addresses specified in the NO_PROXY environment variable.
+The following case demonstrates how to configure TokenOrigin to forward all requests to the target proxy, except for requests to addresses specified in the NO_PROXY environment variable.
 
 ```bash
 docker run -d --name gpustack \

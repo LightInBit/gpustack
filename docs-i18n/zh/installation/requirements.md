@@ -1,19 +1,19 @@
 # 安装要求 { #installation-requirements }
 
-本页介绍运行 GPUStack 的节点所需的软件和网络条件。
+本页介绍运行乾元的节点所需的软件和网络条件。
 
 ## 操作系统要求 { #operating-system-requirements }
 
-GPUStack 支持 **AMD64** 和 **ARM64** 架构上的大多数现代 Linux 发行版。
+乾元支持 **AMD64** 和 **ARM64** 架构上的大多数现代 Linux 发行版。
 
 !!! note
 
-    - 不支持直接通过 PyPI 安装 GPUStack。为获得最佳兼容性，请使用提供的 Docker 镜像。
+    - 不支持直接通过 PyPI 安装乾元。为获得最佳兼容性，请使用提供的 Docker 镜像。
     - 必须安装 Network Time Protocol（NTP）软件包，确保节点之间的状态同步保持一致。
 
 ## 数据库要求 { #database-requirements }
 
-GPUStack Server 将状态存储在 SQL 数据库中。GPUStack Server 容器镜像包含内嵌 PostgreSQL 数据库，无需任何配置即可使用。
+乾元 Server 将状态存储在 SQL 数据库中。乾元 Server 容器镜像包含内嵌 PostgreSQL 数据库，无需任何配置即可使用。
 
 也可以通过 `--database-url` 参数或 `GPUSTACK_DATABASE_URL` 环境变量使用外部数据库。兼容以下数据库：
 
@@ -32,7 +32,7 @@ GPUStack Server 将状态存储在 SQL 数据库中。GPUStack Server 容器镜�
 
 ## 加速器运行时要求 { #accelerator-runtime-requirements }
 
-GPUStack 支持多种通用加速器作为推理后端，包括：
+乾元支持多种通用加速器作为推理后端，包括：
 
 - [x] NVIDIA GPU
 - [x] AMD GPU
@@ -44,7 +44,7 @@ GPUStack 支持多种通用加速器作为推理后端，包括：
 - [x] 寒武纪 MLU（实验性）
 - [x] 平头哥 PPU（实验性）
 
-运行 GPUStack 前，请确保已安装所有所需驱动和工具包。
+运行乾元前，请确保已安装所有所需驱动和工具包。
 
 ### NVIDIA GPU { #nvidia-gpu }
 
@@ -55,7 +55,7 @@ GPUStack 支持多种通用加速器作为推理后端，包括：
 
 !!! note "Kubernetes GPU 节点"
 
-    如果 GPU 由 Kubernetes 节点提供，请按上述要求在每个节点安装驱动和工具包，或由 [NVIDIA GPU Operator](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/overview.html) 管理。如果已安装 NVIDIA GPU Operator，请禁用其 device plugin、GPU Feature Discovery、Node Feature Discovery、MIG Manager 和 CDI 组件，因为它们会与 GPUStack 的设备管理冲突。详情见[厂商前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#nvidia)。
+    如果 GPU 由 Kubernetes 节点提供，请按上述要求在每个节点安装驱动和工具包，或由 [NVIDIA GPU Operator](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/overview.html) 管理。如果已安装 NVIDIA GPU Operator，请禁用其 device plugin、GPU Feature Discovery、Node Feature Discovery、MIG Manager 和 CDI 组件，因为它们会与乾元的设备管理冲突。详情见[厂商前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#nvidia)。
 
 运行以下命令验证：
 
@@ -84,7 +84,7 @@ sudo docker info 2>/dev/null | grep -q "nvidia" \
 
 !!! note "Kubernetes GPU 节点"
 
-    如果 GPU 由 Kubernetes 节点提供，请按上述要求在每个节点安装驱动，或由 [AMD GPU Operator](https://instinct.docs.amd.com/projects/gpu-operator/en/latest/index.html) 管理。如果已安装 AMD GPU Operator，请禁用其 device plugin、node labeller、内置 Node Feature Discovery 和 Kernel Module Management 组件，因为它们会与 GPUStack 的设备管理冲突。详情见[厂商前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#amd)。
+    如果 GPU 由 Kubernetes 节点提供，请按上述要求在每个节点安装驱动，或由 [AMD GPU Operator](https://instinct.docs.amd.com/projects/gpu-operator/en/latest/index.html) 管理。如果已安装 AMD GPU Operator，请禁用其 device plugin、node labeller、内置 Node Feature Discovery 和 Kernel Module Management 组件，因为它们会与乾元的设备管理冲突。详情见[厂商前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#amd)。
 
 运行以下命令验证：
 
@@ -143,7 +143,7 @@ sudo docker info 2>/dev/null | grep -q "ascend" \
 
 !!! note "Kubernetes GPU 节点"
 
-    如果 DCU 由 Kubernetes 节点提供，请按上述要求在每个节点安装驱动和工具包，或由 [海光 DCU Operator](https://developer.sourcefind.cn/document/7541efc4-54b1-11f1-8265-0242ac150003) 管理。如果已安装海光 DCU Operator，请禁用其 device plugin 和 node labeller 组件，因为它们会与 GPUStack 的设备管理冲突。详情见[厂商前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#hygon)。
+    如果 DCU 由 Kubernetes 节点提供，请按上述要求在每个节点安装驱动和工具包，或由 [海光 DCU Operator](https://developer.sourcefind.cn/document/7541efc4-54b1-11f1-8265-0242ac150003) 管理。如果已安装海光 DCU Operator，请禁用其 device plugin 和 node labeller 组件，因为它们会与乾元的设备管理冲突。详情见[厂商前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#hygon)。
 
 运行以下命令验证：
 
@@ -169,7 +169,7 @@ sudo hy-smi
 
 !!! note "Kubernetes GPU 节点"
 
-    如果 GPU 由 Kubernetes 节点提供，请按上述要求在每个节点安装驱动和 SDK，或由 [沐曦 GPU Operator](https://developer.metax-tech.com/api/client/document/preview/1411/k8s/00_overview.html) 管理。沐曦 GPU Operator 的 device plugin 无法禁用，因此如果已安装该 Operator，请在保留节点驱动和 SDK 的前提下将其卸载，再将节点添加到 GPUStack。详情见[厂商前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#metax)。
+    如果 GPU 由 Kubernetes 节点提供，请按上述要求在每个节点安装驱动和 SDK，或由 [沐曦 GPU Operator](https://developer.metax-tech.com/api/client/document/preview/1411/k8s/00_overview.html) 管理。沐曦 GPU Operator 的 device plugin 无法禁用，因此如果已安装该 Operator，请在保留节点驱动和 SDK 的前提下将其卸载，再将节点添加到乾元。详情见[厂商前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#metax)。
 
 运行以下命令验证：
 
@@ -192,7 +192,7 @@ sudo mx-smi
 
 !!! note "Kubernetes GPU 节点"
 
-    如果 GPU 由 Kubernetes 节点提供，请按上述要求在每个节点安装驱动和工具包，或由 [MT GPU Operator](https://docs.mthreads.com/cloud-native/cloud-native-doc-online/introduction/) 管理。MT GPU Operator 在默认 `full` 模式下无法禁用 device plugin，因此如果已安装该 Operator，请切换到不包含 device plugin 的 `core` 模式，或在保留节点驱动和工具包的前提下卸载该 Operator，再将节点添加到 GPUStack。详情见[厂商前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#moore-threads)。
+    如果 GPU 由 Kubernetes 节点提供，请按上述要求在每个节点安装驱动和工具包，或由 [MT GPU Operator](https://docs.mthreads.com/cloud-native/cloud-native-doc-online/introduction/) 管理。MT GPU Operator 在默认 `full` 模式下无法禁用 device plugin，因此如果已安装该 Operator，请切换到不包含 device plugin 的 `core` 模式，或在保留节点驱动和工具包的前提下卸载该 Operator，再将节点添加到乾元。详情见[厂商前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#moore-threads)。
 
 运行以下命令验证：
 
@@ -220,7 +220,7 @@ sudo docker info 2>/dev/null | grep -q "mthreads" \
 
 !!! note "Kubernetes GPU 节点"
 
-    如果 GPU 由 Kubernetes 节点提供，请按上述要求在每个节点安装驱动和工具包，或由 [ix-GPU-Operator](https://developer.iluvatar.com/docs/generaldocs_ix_gpu_operator) 管理。如果已安装 ix-GPU-Operator，请禁用其 device plugin 和 feature discovery 组件，因为它们会与 GPUStack 的设备管理冲突。详情见[厂商前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#iluvatar)。
+    如果 GPU 由 Kubernetes 节点提供，请按上述要求在每个节点安装驱动和工具包，或由 [ix-GPU-Operator](https://developer.iluvatar.com/docs/generaldocs_ix_gpu_operator) 管理。如果已安装 ix-GPU-Operator，请禁用其 device plugin 和 feature discovery 组件，因为它们会与乾元的设备管理冲突。详情见[厂商前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#iluvatar)。
 
 运行以下命令验证：
 
@@ -278,40 +278,40 @@ sudo ppu-smi
 
 ### 连通性要求 { #connectivity-requirements }
 
-GPUStack 正常运行需要以下网络连通性：
+乾元正常运行需要以下网络连通性：
 
-**GPUStack Server 到 Worker：** GPUStack Server 必须能够访问 Worker，以代理推理请求。
+**乾元 Server 到 Worker：** 乾元 Server 必须能够访问 Worker，以代理推理请求。
 
-**Worker 到 GPUStack Server：** Worker 必须能够访问 GPUStack Server，以注册和发送更新。
+**Worker 到乾元 Server：** Worker 必须能够访问乾元 Server，以注册和发送更新。
 
 **Worker 到 Worker：** 跨多个 Worker 进行分布式推理时需要。
 
 ### 端口要求 { #port-requirements }
 
-GPUStack 使用以下端口进行通信：
+乾元使用以下端口进行通信：
 
-#### GPUStack Server 端口 { #server-ports }
+#### 乾元 Server 端口 { #server-ports }
 
 | 端口 | 说明 |
 | --------- | ------------------------------------------------------------ |
-| TCP 80 | GPUStack UI 和 API 端点的默认端口 |
-| TCP 443 | 启用 TLS 时，GPUStack UI 和 API 端点的默认端口 |
-| TCP 10161 | GPUStack Server 指标端点的默认端口 |
-| TCP 30080 | GPUStack Server 内部 API 的默认端口 |
+| TCP 80 | 乾元 UI 和 API 端点的默认端口 |
+| TCP 443 | 启用 TLS 时，乾元 UI 和 API 端点的默认端口 |
+| TCP 10161 | 乾元 Server 指标端点的默认端口 |
+| TCP 30080 | 乾元 Server 内部 API 的默认端口 |
 | TCP 5432 | 内嵌 Postgres 数据库的默认端口 |
 
 #### Worker 端口 { #worker-ports }
 
 | 端口 | 说明 |
 | --------------- | -------------------------------------------------------------- |
-| TCP 10150 | GPUStack Worker 的默认端口 |
+| TCP 10150 | 乾元 Worker 的默认端口 |
 | TCP 10151 | Worker 指标端点的默认端口 |
 | TCP 40000-40063 | 推理服务端口范围 |
 | TCP 41000-41999 | Ray 服务端口范围，用于 vLLM 分布式部署 |
 
 ##### 使用 Ray 的分布式 vLLM 端口 { #distributed-vllm-with-ray-ports }
 
-使用分布式 vLLM 时，GPUStack 会解析上述 Ray 服务端口范围，并按以下顺序分配：
+使用分布式 vLLM 时，乾元会解析上述 Ray 服务端口范围，并按以下顺序分配：
 
 1. GCS Server 端口，范围内第一个端口
 2. Client Server 端口，保留以兼容旧版，已不再使用，见 https://github.com/gpustack/gpustack/issues/4171
@@ -330,7 +330,7 @@ Ray 端口详情见 [Ray 文档](https://docs.ray.io/en/latest/ray-core/configur
 
 #### 内嵌网关端口 { #embedded-gateway-ports }
 
-GPUStack Server 和 Worker 的内嵌网关均使用以下端口进行内部通信。
+乾元 Server 和 Worker 的内嵌网关均使用以下端口进行内部通信。
 
 | 端口 | 主机 | 说明 |
 | --------- | --------- | ---------------------------------------------------- |

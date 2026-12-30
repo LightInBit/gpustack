@@ -4,7 +4,7 @@ translation_status: translated
 
 # Ortam Değişkenleri { #environment-variables }
 
-GPUStack, yapılandırma için çeşitli ortam değişkenlerini destekler.
+TokenOrigin, yapılandırma için çeşitli ortam değişkenlerini destekler.
 
 Çoğu komut satırı parametresi, `GPUSTACK_` öneki ve büyük harf formatındaki ortam değişkenleri aracılığıyla da ayarlanabilir (örneğin, `--data-dir`, `GPUSTACK_DATA_DIR` aracılığıyla ayarlanabilir).
 
@@ -21,14 +21,14 @@ Yapılandırma değerleri aşağıdaki öncelik sırasına göre uygulanır (en 
 
 Bu, komut satırı argümanlarının her zaman ortam değişkenlerini geçersiz kılacağı ve ortam değişkenlerinin de yapılandırma dosyasındaki değerleri geçersiz kılacağı anlamına gelir.
 
-## GPUStack Çekirdek Ortam Değişkenleri { #gpustack-core-environment-variables }
+## TokenOrigin Çekirdek Ortam Değişkenleri { #gpustack-core-environment-variables }
 
 Bu ortam değişkenleri genellikle üçüncü taraf hizmet entegrasyonları için kullanılır.
 
 **Applies to** sütunu, ortam değişkeninin nerede ayarlanması gerektiğini gösterir:
 
-- **Sunucu** - GPUStack sunucusu için geçerlidir.
-- **İşçi** - GPUStack çalışanları için geçerlidir.
+- **Sunucu** - TokenOrigin sunucusu için geçerlidir.
+- **İşçi** - TokenOrigin çalışanları için geçerlidir.
 - **Model** - Model dağıtım yapılandırmaları için geçerlidir.
 
 ### Proxy Yapılandırması { #proxy-configuration }
@@ -50,7 +50,7 @@ Bu ortam değişkenleri genellikle üçüncü taraf hizmet entegrasyonları içi
 
 | Değişken | Açıklama | Varsayılan | Geçerli olduğu yer |
 | --- | --- | --- | --- |
-| `GPUSTACK_DEBUG_ENABLE_TRACEMALLOC` | Başlangıçta Python bellek ayırma izlemeyi etkinleştirir. `--debug` seçeneğinden bağımsızdır; izleme CPU ve bellek yükünü artırır. Değişiklikten sonra GPUStack yeniden başlatılmalıdır. | `false` | Server ve Worker |
+| `GPUSTACK_DEBUG_ENABLE_TRACEMALLOC` | Başlangıçta Python bellek ayırma izlemeyi etkinleştirir. `--debug` seçeneğinden bağımsızdır; izleme CPU ve bellek yükünü artırır. Değişiklikten sonra TokenOrigin yeniden başlatılmalıdır. | `false` | Server ve Worker |
 
 ### Veritabanı Yapılandırması { #database-configuration }
 
@@ -89,15 +89,15 @@ Bu ortam değişkenleri genellikle üçüncü taraf hizmet entegrasyonları içi
 
 | Değişken | Açıklama | Varsayılan | Şunlar için geçerlidir: |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---------- |
-| `GPUSTACK_GATEWAY_PORT_CHECK_INTERVAL`             | Saniye cinsinden aralık GPUStack Sunucunun yerleşik ağ geçidi dinleme bağlantı noktasını kontrol etmesi | `2`       | Sunucu |
-| `GPUSTACK_GATEWAY_PORT_CHECK_RETRY_COUNT`          | Yeniden deneme sayısı GPUStack Sunucu, yerleşik ağ geçidi dinleme bağlantı noktasını kontrol ediyor | `300`     | Sunucu |
+| `GPUSTACK_GATEWAY_PORT_CHECK_INTERVAL`             | Saniye cinsinden aralık TokenOrigin Sunucunun yerleşik ağ geçidi dinleme bağlantı noktasını kontrol etmesi | `2`       | Sunucu |
+| `GPUSTACK_GATEWAY_PORT_CHECK_RETRY_COUNT`          | Yeniden deneme sayısı TokenOrigin Sunucu, yerleşik ağ geçidi dinleme bağlantı noktasını kontrol ediyor | `300`     | Sunucu |
 | `GPUSTACK_GATEWAY_AUTH_RECONCILE_INTERVAL_SECONDS` | Sunucunun, ağ geçidinin yerel olarak doğruladığı API anahtarlarını veritabanından yeniden hesaplama aralığı. ORM'yi atlayan silmeler olay üretmez; bu nedenle genel bir rotada silinmiş bir anahtarın çalışmaya devam edebileceği en uzun süre budur. | `30`      | Sunucu |
 | `GPUSTACK_GATEWAY_AUTH_ALLOW_CUSTOM_KEYS`          | Özel bir API anahtarının (kullanıcının sırrını sağladığı anahtar) ağ geçidinde doğrulanıp doğrulanamayacağı. Kapalı, çalışmaya devam ediyor ancak her istekte sunucuya soruyor. Açık olduğunda, anahtar, sırrın tuzsuz hızlı karması tarafından indekslenen ağ geçidinin yapılandırmasında yayınlanır; dağıtımlar arasında aynıdır, bu nedenle zayıf bir sır, önceden hesaplanmış bir tabloya düşer. `custom` hiçbir entropi gereksinimi getirmez, bu nedenle kullanıcıların kendi anahtarlarını seçmeleri durumunda bunu kapatın; her mutabakat sırasında yeniden okunur, böylece yalnızca yeni anahtarları değil, açıkken yayınlanan özel anahtarları da geri çeker. | `true`    | Sunucu |
 | `GPUSTACK_GATEWAY_AUTH_MAX_CR_BYTES`               | Sunucunun ağ geçidinin kimlik doğrulama eklentisine yazdığı anahtar tablolar ve genel rota kuralları için bayt bütçesi. Etcd'nin ~1,5 MiB nesne sınırının altında boyutlandırılmıştır; onu geçen anahtarlar, her istekte sunucu aracılığıyla kimlik doğrulaması yapar. | `1100000` | Sunucu |
 | `GPUSTACK_GATEWAY_TLS_MIN_PROTOCOL_VERSION`        | Ağ geçidinin HTTPS dinleyicilerinin kabul ettiği en düşük TLS protokolü sürümü. `TLSv1.0`, `TLSv1.1`, `TLSv1.2`, `TLSv1.3`'den biri; başlangıçta başka herhangi bir şey reddedilir. Boş, TLS 1.0 ve 1.1'i kabul eden varsayılan ayarda Higress bırakır. `incluster` modunda yoksayıldı — aşağıya bakın. | (boş) | Sunucu |
 | `GPUSTACK_GATEWAY_TLS_MAX_PROTOCOL_VERSION`        | Dinleyicilerin kabul ettiği en yüksek versiyon. Aynı değerler ve aynı kapsam; nadiren ihtiyaç duyulur. | (boş) | Sunucu |
 
-TLS protokolü sürüm yapılandırması, `GPUSTACK_GATEWAY_MIRROR_INGRESS_NAME` ile adlandırılan girişe yazılır ve GPUStack'in bir LLM rotası için oluşturduğu her giriş, sınırları buradan kopyalar. `incluster` modunda, giriş Helm chart'ına aittir, bu nedenle bunun yerine `server.ingress.tls.minProtocolVersion` / `maxProtocolVersion`'i oraya ayarlayın — değişkenler göz ardı edilir ve bir ayarlandığında bir uyarı günlüğe kaydedilir. Bir değişiklik bu girişe hemen ve bir sonraki mutabakat sırasında mevcut LLM rotalarına uygulanır; Bir kerede yayılmak için sunucuyu yeniden başlatın.
+TLS protokolü sürüm yapılandırması, `GPUSTACK_GATEWAY_MIRROR_INGRESS_NAME` ile adlandırılan girişe yazılır ve TokenOrigin'in bir LLM rotası için oluşturduğu her giriş, sınırları buradan kopyalar. `incluster` modunda, giriş Helm chart'ına aittir, bu nedenle bunun yerine `server.ingress.tls.minProtocolVersion` / `maxProtocolVersion`'i oraya ayarlayın — değişkenler göz ardı edilir ve bir ayarlandığında bir uyarı günlüğe kaydedilir. Bir değişiklik bu girişe hemen ve bir sonraki mutabakat sırasında mevcut LLM rotalarına uygulanır; Bir kerede yayılmak için sunucuyu yeniden başlatın.
 
 Bir ağ geçidi eklentisinin **inside** yapılandırmasıyla sonuçlanan ayarlar, burası yerine `gateway_plugin` altındaki yapılandırma dosyasında ayarlanır, böylece her mekanizmanın bir etkili zaman hikayesi vardır - buradaki bir değer bir sonraki mutabakatta etkili olur, yeniden başlatma sırasında buradaki bir değişken. Aşağıdaki ikisi oraya taşındı ve kullanımdan kaldırıldı. Yapılandırma dosyası varsayılan olarak geçersiz kılabileceğinden, bunlar hâlâ dikkate alınmaktadır; bu nedenle yükseltme, onları ayarlayan dağıtımı sessizce geri döndürmez; her iki ayar da bir uyarı günlüğe kaydeder.
 
@@ -214,7 +214,7 @@ Bu ağırlıklar ve pencereler, önceden doldurma-kod çözme ayrıştırılmı�
 
 !!! note
 
-    Bu ortam değişkenleri GPUStack başlatılırken **ayarlanmaz**. Model dağıtılırken **Gelişmiş Seçenekler > Ortam Değişkenleri** bölümünde yapılandırılmalıdır. Modelin sunum davranışını özelleştirmek için kullanılırlar.
+    Bu ortam değişkenleri TokenOrigin başlatılırken **ayarlanmaz**. Model dağıtılırken **Gelişmiş Seçenekler > Ortam Değişkenleri** bölümünde yapılandırılmalıdır. Modelin sunum davranışını özelleştirmek için kullanılırlar.
 
 | <div style="width:180px">Değişken</div> | Açıklama | Varsayılan | Şunlar için geçerlidir: |
 |-----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------|----------------|
@@ -224,14 +224,14 @@ Bu ağırlıklar ve pencereler, önceden doldurma-kod çözme ayrıştırılmı�
 | `GPUSTACK_MODEL_VRAM_CLAIM`                               | Kapasite planlama için zamanlayıcı tarafından kullanılan, model için kullanıcı tarafından beyan edilen VRAM gereksinimi (Bayt cinsinden). | (boş) | Modeli |
 | `GPUSTACK_APPLY_QWEN3_RERANKER_TEMPLATES`                 | Qwen3 yeniden sıralama şablonlarını istek gövdesine uygulayın. https://huggingface.co/Qwen/Qwen3-Reranker-0.6B.'deki talimatlara bakın | (boş) | Modeli |
 | `GPUSTACK_SKIP_MODEL_EVALUATION`                          | Model meta verileri değerlendirilirken hata oluşsa da önizlemenin devam etmesi için dağıtımın en üst düzey `env` alanına `1` gibi boş olmayan bir değer girin. Katalogdaki model tanımı bu değeri varsayılan olarak belirleyebilir. Önizleme girdileri doğrular ve mümkün olduğunda kaynak gereksinimlerini hesaplar. PD için P/D eşleşme kontrolleri ve hızlandırıcı türü ön kontrolü de atlanır. Dağıtım planlanırken ve başlatılırken yapılan kontroller geçerliliğini korur. | (boş) | Modeli |
-| `GPUSTACK_MANUAL_DP` | GPUStack 2.3.1 sonrasında eklendi. Yeni vLLM MP sürümlerinde ayrı dağıtımlar üzerinden manuel DP yöntemini korumak için `1` olarak ayarlayın. | `0` | Modeli |
+| `GPUSTACK_MANUAL_DP` | TokenOrigin 2.3.1 sonrasında eklendi. Yeni vLLM MP sürümlerinde ayrı dağıtımlar üzerinden manuel DP yöntemini korumak için `1` olarak ayarlayın. | `0` | Modeli |
 | `GPUSTACK_SKIP_GPU_COUNT_CHECK`                           | Manuel olarak seçilen GPU sayısının paralellik dünya boyutuna (tp×pp×dp) eşit olması gerektiği doğrulamasını atlar. Yalnızca GPU'lar manuel olarak seçildiğinde etkili olur; otomatik planlama hiçbir zaman etkilenmez. Paralellik parametrelerinin kasıtlı olarak seçilen GPU sayısından farklı olduğu manuel tek düğümlü dağıtımlar için kullanın. | (boş) | Modeli |
 | `GPUSTACK_DISABLE_METRICS`                                | Model için metrik açığa çıkarmayı ve toplamayı devre dışı bırakır. | (boş) | Modeli |
 | `GPUSTACK_MODEL_HEALTH_CHECK_PATH`                        | Modelin sunduğu HTTP durum denetimi yolunu belirtir. | (boş) | Modeli |
 | `GPUSTACK_MODEL_RUNTIME_UID`                              | Container içerisinde çalışan işlemlerin kullanıcı izinlerini kontrol edin. | (boş) | Modeli |
 | `GPUSTACK_MODEL_RUNTIME_GID`                              | Container içerisinde çalışan işlemlerin grup izinlerini kontrol edin. | (boş) | Modeli |
 | `GPUSTACK_MODEL_RUNTIME_SHM_SIZE_GIB`                     | GiB'deki kapsayıcı için paylaşılan bellek boyutu. | `10.0`  | Modeli |
-| `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_ENABLED`           | Bu model için çıkarım durumu denetimini etkinleştirin. Etkinleştirildiğinde, GPUStack modelin doğru yanıt verdiğini doğrulamak için periyodik olarak minimum çıkarım istekleri gönderir. | `false` | Modeli |
+| `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_ENABLED`           | Bu model için çıkarım durumu denetimini etkinleştirin. Etkinleştirildiğinde, TokenOrigin modelin doğru yanıt verdiğini doğrulamak için periyodik olarak minimum çıkarım istekleri gönderir. | `false` | Modeli |
 | `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_INTERVAL`          | Saniye cinsinden sağlık kontrolü aralığını çıkarım (minimum `60`). Bu aralıkta yakın zamandaki başarılı çıkarım trafiği gözlemlenirse etkin denetim atlanır. | `300`   | Modeli |
 | `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_TIMEOUT`           | Her periyodik çıkarım durumu kontrolü isteği için saniye cinsinden zaman aşımı. SGLang PD motor rolleri için varsayılan değer 25, aksi takdirde 15'tir; açık bir değer önceliklidir. | `15/25` | Modeli |
 | `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_FAILURE_THRESHOLD` | Örneği sağlıksız olarak işaretlemeden önce ardışık çıkarım durumu kontrolü başarısızlıklarının sayısı. | `3`     | Modeli |
@@ -255,9 +255,9 @@ Sunum komut dosyası otomatik olarak şunları yönetir:
 - Paket kurulumu için hem `uv pip` hem de `pip` desteği
 - Özel PyPI endekslerini `PIP_INDEX_URL` ve `PIP_EXTRA_INDEX_URL` aracılığıyla yönetme
 
-## GPUStack Çalışma Zamanı Ortamı Değişkenleri { #gpustack-runtime-environment-variables }
+## TokenOrigin Çalışma Zamanı Ortamı Değişkenleri { #gpustack-runtime-environment-variables }
 
-Bu ortam değişkenleri GPUStack çalışma zamanı tarafından kullanılır. Genellikle Docker/Kubernetes'te çalışan çıkarım arka uçlarının davranışını ayarlamak için kullanılır.
+Bu ortam değişkenleri TokenOrigin çalışma zamanı tarafından kullanılır. Genellikle Docker/Kubernetes'te çalışan çıkarım arka uçlarının davranışını ayarlamak için kullanılır.
 
 Sadece çalışanlar arasında kullanılabilir. Düzgün bir şekilde etkili olmalarını sağlamak için lütfen ortam değişkenlerini çalışanların kapsayıcılarına ayarlayın.
 
@@ -298,15 +298,15 @@ Sadece çalışanlar arasında kullanılabilir. Düzgün bir şekilde etkili olm
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `GPUSTACK_RUNTIME_DEPLOY`                                          | Kullanılacak dağıtıcı. Seçenekler: Otomatik, Docker, Kubernetes, Podman(Deneysel). | `Auto`                                          |
 | `GPUSTACK_RUNTIME_DEPLOY_API_CALL_ERROR_DETAIL`                    | Dağıtım sırasında API çağrı hatasının ayrıntılandırılmasını etkinleştirin. | `1`                                             |
-| `GPUSTACK_RUNTIME_DEPLOY_PRINT_CONVERSION`                         | Dağıtım sırasında dönüşümün yazdırılmasını etkinleştirin. GPUStack Çalışma Zamanı, belirli Container Runtime API çağrılarına (ör. Docker SDK, Kubernetes API, Podman SDK) dönüştürülecek birleşik bir İş Yükü tanımı API'si sağlar. Bu seçeneğin etkinleştirilmesi, hata ayıklama amacıyla INFO günlüğündeki son dönüştürülen API çağrılarını yazdıracaktır. | `0`                                             |
+| `GPUSTACK_RUNTIME_DEPLOY_PRINT_CONVERSION`                         | Dağıtım sırasında dönüşümün yazdırılmasını etkinleştirin. TokenOrigin Çalışma Zamanı, belirli Container Runtime API çağrılarına (ör. Docker SDK, Kubernetes API, Podman SDK) dönüştürülecek birleşik bir İş Yükü tanımı API'si sağlar. Bu seçeneğin etkinleştirilmesi, hata ayıklama amacıyla INFO günlüğündeki son dönüştürülen API çağrılarını yazdıracaktır. | `0`                                             |
 | `GPUSTACK_RUNTIME_DEPLOY_ASYNC`                                    | Eşzamansız dağıtımı etkinleştirin. | `1`                                             |
 | `GPUSTACK_RUNTIME_DEPLOY_ASYNC_THREADS`                            | İş parçacığı havuzundaki iş parçacıklarının sayısı. | (boş) |
 | `GPUSTACK_RUNTIME_DEPLOY_MIRRORED_NAME`                            | Dağıtıcının adı. | (boş) |
 | `GPUSTACK_RUNTIME_DEPLOY_MIRRORED_DEPLOYMENT_IGNORE_ENVIRONMENTS`  | Yansıtılmış dağıtım sırasında göz ardı edilecek ortam değişkeni adları. | (boş) |
 | `GPUSTACK_RUNTIME_DEPLOY_MIRRORED_DEPLOYMENT_IGNORE_VOLUMES`       | Yansıtılmış dağıtım sırasında yok sayılacak birim bağlama hedefleri. | (boş) |
-| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_REGISTRY_USERNAME`      | Varsayılan kapsayıcı kayıt defteri için kullanıcı adı. GPUStack koşucu görüntüleri, kimlik doğrulamalı erişim gerektiren bir kapsayıcı kayıt defterinde barındırılıyorsa, bu değişkeni, her GPUStack çalışanın (veya hepsi bir arada GPUStack sunucusunun) başlangıcındaki erişim kullanıcı adına ayarlayın. Uygulamada, erişim kullanıcı adının bunun yerine gerçek kapsayıcı çalışma zamanında yapılandırılması önerilir. | (boş) |
-| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_REGISTRY_PASSWORD`      | Varsayılan kapsayıcı kaydının şifresi. GPUStack koşucu görüntüleri, kimlik doğrulamalı erişim gerektiren bir kapsayıcı kayıt defterinde barındırılıyorsa, bu değişkeni, her GPUStack çalışanın (veya hepsi bir arada GPUStack sunucusunun) başlangıcında erişim parolasına ayarlayın. Uygulamada, erişim parolasının bunun yerine gerçek kapsayıcı çalışma zamanında yapılandırılması önerilir. | (boş) |
-| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_NAMESPACE`              | Varsayılan çalıştırıcı konteyner görüntüleri için ad alanı. GPUStack koşucu görselleri `gpustack` ad alanının dışında barındırılıyorsa, ör. `gpustack-ai`, bu değişkeni `gpustack-ai` olarak ayarlayın. Çok düzeyli bir ad alanı için, ör. `awesome.com/amazing-group/amazing-subgroup/gpustack-ai`, `--system-default-container-registry` (veya çalışan `system_default_container_registry` yapılandırma anahtarı veya `GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY` ortam değişkeni) aracılığıyla üst ad alanıyla kayıt defterini bildirin, ör. `--system-default-container-registry=awesome.com/amazing-group/amazing-subgroup`. | `gpustack` |
+| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_REGISTRY_USERNAME`      | Varsayılan kapsayıcı kayıt defteri için kullanıcı adı. TokenOrigin koşucu görüntüleri, kimlik doğrulamalı erişim gerektiren bir kapsayıcı kayıt defterinde barındırılıyorsa, bu değişkeni, her TokenOrigin çalışanın (veya hepsi bir arada TokenOrigin sunucusunun) başlangıcındaki erişim kullanıcı adına ayarlayın. Uygulamada, erişim kullanıcı adının bunun yerine gerçek kapsayıcı çalışma zamanında yapılandırılması önerilir. | (boş) |
+| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_REGISTRY_PASSWORD`      | Varsayılan kapsayıcı kaydının şifresi. TokenOrigin koşucu görüntüleri, kimlik doğrulamalı erişim gerektiren bir kapsayıcı kayıt defterinde barındırılıyorsa, bu değişkeni, her TokenOrigin çalışanın (veya hepsi bir arada TokenOrigin sunucusunun) başlangıcında erişim parolasına ayarlayın. Uygulamada, erişim parolasının bunun yerine gerçek kapsayıcı çalışma zamanında yapılandırılması önerilir. | (boş) |
+| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_NAMESPACE`              | Varsayılan çalıştırıcı konteyner görüntüleri için ad alanı. TokenOrigin koşucu görselleri `gpustack` ad alanının dışında barındırılıyorsa, ör. `gpustack-ai`, bu değişkeni `gpustack-ai` olarak ayarlayın. Çok düzeyli bir ad alanı için, ör. `awesome.com/amazing-group/amazing-subgroup/gpustack-ai`, `--system-default-container-registry` (veya çalışan `system_default_container_registry` yapılandırma anahtarı veya `GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY` ortam değişkeni) aracılığıyla üst ad alanıyla kayıt defterini bildirin, ör. `--system-default-container-registry=awesome.com/amazing-group/amazing-subgroup`. | `gpustack` |
 | `GPUSTACK_RUNTIME_DEPLOY_IMAGE_PULL_POLICY`                        | Dağıtıcı için görüntü çekme politikası (örneğin, Her Zaman, IfNotPresent, Never). | `IfNotPresent`                                  |
 | `GPUSTACK_RUNTIME_DEPLOY_CDI_SPECS_DIRECTORY`                      | Dağıtım sırasında, Konteyner Cihaz Arayüzü (CDI) spesifikasyonlarını içeren dizinin yolu veya CDI spesifikasyonlarının oluşturulacağı dizin. | `/var/run/cdi`                                  |
 | `GPUSTACK_RUNTIME_DEPLOY_RESOURCE_KEY_MAP_CDI`                     | Konteyner Çalışma Zamanına konteynere hangi cihazların enjekte edileceğini söylemek için kullanılan konteyner cihazı arayüzlerinin manuel eşlemesi, örneğin `nvidia.com/devices=nvidia.com/gpu;amd.com/devices=amd.com/gpu`. Anahtar, kaynak anahtarıdır ve değer, Konteyner Cihaz Arayüzü (CDI) anahtarıdır. | Her satıcı tarafından adlandırılan varsayılan değerler |

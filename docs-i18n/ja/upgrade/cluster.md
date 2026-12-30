@@ -4,11 +4,11 @@ translation_status: translated
 
 # クラスターのデプロイメントのアップグレード { #upgrade-a-cluster-deployment }
 
-GPUStack はワーカーノードを[クラスター](../user-guide/cluster-management.md)にまとめて管理します。このページでは、GPUStack サーバーの更新後に、クラスターのワーカーデプロイメントをアップグレードする方法を説明します。
+TokenOrigin はワーカーノードを[クラスター](../user-guide/cluster-management.md)にまとめて管理します。このページでは、TokenOrigin サーバーの更新後に、クラスターのワーカーデプロイメントをアップグレードする方法を説明します。
 
 !!! note
 
-    1. 最初に GPUStack **サーバー**をアップグレードし（[Docker によるアップグレード](docker.md)、[Helm によるアップグレード](helm.md)を参照）、次にクラスターのデプロイメントを更新します。
+    1. 最初に TokenOrigin **サーバー**をアップグレードし（[Docker によるアップグレード](docker.md)、[Helm によるアップグレード](helm.md)を参照）、次にクラスターのデプロイメントを更新します。
 
     2. ワーカーはサーバーと**同じバージョン**に更新します。安定版サーバーに `main`（開発版）やリリース候補（rc）のワーカーイメージを混在させないでください。
 
@@ -34,11 +34,11 @@ docker run -d --name gpustack-worker \
 
 !!! tip
 
-    対象バージョンの最新の `docker run` コマンドは GPUStack UI から取得できます。`Clusters` ページでクラスターの `Add Worker` ステップを開き、生成された `Run command` をコピーします。
+    対象バージョンの最新の `docker run` コマンドは TokenOrigin UI から取得できます。`Clusters` ページでクラスターの `Add Worker` ステップを開き、生成された `Run command` をコピーします。
 
 ## Kubernetes クラスター { #kubernetes-cluster }
 
-Kubernetes クラスターのワーカーは、クラスター登録時に適用したマニフェストに基づき、GPUStack Operator が管理する DaemonSet としてデプロイされます。更新するには、新しいバージョン用に生成されたマニフェストを再適用します。
+Kubernetes クラスターのワーカーは、クラスター登録時に適用したマニフェストに基づき、TokenOrigin Operator が管理する DaemonSet としてデプロイされます。更新するには、新しいバージョン用に生成されたマニフェストを再適用します。
 
 1. `Clusters` ページで更新する Kubernetes クラスターを見つけます。
 2. 操作列の三点ボタンをクリックし、`Register Cluster` を選択します。

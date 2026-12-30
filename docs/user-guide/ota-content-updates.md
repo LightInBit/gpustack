@@ -1,8 +1,8 @@
 # OTA Content Updates
 
-GPUStack fetches its model catalog, Community Backend Marketplace and built-in backend versions from an official OTA server, so new models and backend versions reach a running GPUStack service without an upgrade or a restart.
+TokenOrigin fetches its model catalog, Community Backend Marketplace and built-in backend versions from an official OTA server, so new models and backend versions reach a running TokenOrigin service without an upgrade or a restart.
 
-Updates are on by default, and the content comes from a single host, `https://ota.gpustack.ai/latest`. If your GPUStack service runs in a restricted network, allowing that one host is enough. You can also switch to a file you maintain yourself that is reachable from that network. A third option is to host your own copy of the OTA server and point GPUStack at it at startup with `--ota-server-url`. All three kinds of content still update automatically, they just read from your copy. See [start](../cli-reference/start.md).
+Updates are on by default, and the content comes from a single host, `https://ota.gpustack.ai/latest`. If your TokenOrigin service runs in a restricted network, allowing that one host is enough. You can also switch to a file you maintain yourself that is reachable from that network. A third option is to host your own copy of the OTA server and point TokenOrigin at it at startup with `--ota-server-url`. All three kinds of content still update automatically, they just read from your copy. See [start](../cli-reference/start.md).
 
 Sources are configured on the page that serves the content. The catalog is on the `Model Service > Catalog` page, and both kinds of backend content are on the `Model Service > Inference Backends` page. Both use the `Manage Sources` button, which only platform admins can see.
 
@@ -86,7 +86,7 @@ After you change `Source URL`, click `Save`. It stores the new address and fetch
 
 !!! note
 
-    An OTA server that is temporarily unreachable does not affect service. The content already fetched keeps being served, the error is recorded, and the next attempt follows within the hour. A cluster that has never reached the OTA server serves the embedded content. That content is complete, it just does not include anything published after your current GPUStack version.
+    An OTA server that is temporarily unreachable does not affect service. The content already fetched keeps being served, the error is recorded, and the next attempt follows within the hour. A cluster that has never reached the OTA server serves the embedded content. That content is complete, it just does not include anything published after your current TokenOrigin version.
 
 ## Stop Updates and Serve Embedded Content
 

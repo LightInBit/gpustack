@@ -84,7 +84,7 @@ const CONFIG = {
                         <pre><code>docker load -i gpustack-server-images.tar\ndocker load -i gpustack-worker-images.tar</code></pre>
                     </li>
                     <li>
-                        运行 GPUStack Server 和 Worker 容器时通过 <code class="inline-code">--system-default-container-registry</code> 参数指定镜像源：
+                        运行乾元 Server 和 Worker 容器时通过 <code class="inline-code">--system-default-container-registry</code> 参数指定镜像源：
                         <pre><code>sudo docker run -d --name gpustack \\\n    --restart unless-stopped \\\n    -p 80:80 \\\n    -p 10161:10161 \\\n    --volume gpustack-data:/var/lib/gpustack \\\n    {{registry}}/gpustack/gpustack:{{version}} \\\n    --system-default-container-registry {{registry}}</code></pre>
                     </li>
                 </ol>`,
@@ -95,12 +95,12 @@ const CONFIG = {
                     <li>重新打标签并推送至私有仓库：
                         <pre><code>export PrivateRegistry=&lt;您的私有仓库地址&gt;\n{{tag_push_commands}}</code></pre>
                     </li>
-                    <li>运行 GPUStack Server 和 Worker 容器时，通过启动参数指定镜像源：
+                    <li>运行乾元 Server 和 Worker 容器时，通过启动参数指定镜像源：
                         <pre><code>sudo docker run -d --name gpustack \\\n    --restart unless-stopped \\\n    -p 80:80 \\\n    -p 10161:10161 \\\n    --volume gpustack-data:/var/lib/gpustack \\\n    $PrivateRegistry/gpustack/gpustack:{{version}} \\\n    --system-default-container-registry $PrivateRegistry</code></pre>
                     </li>
                 </ol>`,
             'guide_auto_content': `
-                <p>若需要更自动化的镜像同步手段，GPUStack 提供镜像管理命令，用于同步与管理所需镜像：</p>
+                <p>若需要更自动化的镜像同步手段，乾元提供镜像管理命令，用于同步与管理所需镜像：</p>
                 <ul style="list-style:none; padding-left:0">
                     <li style="margin-bottom:8px"><code>gpustack copy-images</code>：从源仓库同步镜像到目标仓库</li>
                     <li style="margin-bottom:8px"><code>gpustack save-images</code>：下载并保存镜像到本地路径</li>
@@ -115,14 +115,14 @@ const CONFIG = {
             'copied': '已复制到剪贴板',
             'no_images': '# 未找到匹配的镜像',
             'comments': {
-                'main': 'GPUStack 镜像 - GPUStack 核心服务，Server 和 Worker 节点均需此镜像',
+                'main': '乾元镜像 - 乾元核心服务，Server 和 Worker 节点均需此镜像',
                 'runner': '推理后端镜像',
                 'pause': 'Pause 镜像 - 提供模型实例容器的共享网络和 IPC 环境，仅 Docker 环境需要',
                 'benchmark': 'Benchmark 镜像 - 用于运行模型性能基准测试',
                 'postgres': 'PostgreSQL - 用于独立部署外置数据库（可选组件）',
                 'monitoring': '监控套件 - 包含 Prometheus 和 Grafana（可选组件）',
                 'gateway': 'AI 网关镜像 - 仅在 Kubernetes 环境下需要',
-                'k8s': 'GPUStack Operator 镜像 - 仅用于 Kubernetes 环境，包含可选依赖'
+                'k8s': '乾元 Operator 镜像 - 仅用于 Kubernetes 环境，包含可选依赖'
             },
             'cards': {
                 'nvidia': 'NVIDIA', 'amd': 'AMD', 'ascend': '昇腾', 'hygon': '海光',
@@ -163,14 +163,14 @@ const CONFIG = {
             "copied": "クリップボードにコピーしました",
             "no_images": "# 条件に一致するイメージがありません",
             "comments": {
-                "main": "GPUStack イメージ — GPUStack のコアサービス。Server と Worker の両ノードに必要です",
+                "main": "TokenOrigin イメージ — TokenOrigin のコアサービス。Server と Worker の両ノードに必要です",
                 "runner": "推論バックエンドのイメージ",
                 "pause": "Pause イメージ — モデルインスタンスのコンテナに共有ネットワークと IPC 環境を提供します。Docker 環境でのみ必要です",
                 "benchmark": "Benchmark イメージ — モデルの性能ベンチマークを実行します",
                 "postgres": "PostgreSQL — 外部データベースを独立してデプロイするためのオプションコンポーネントです",
                 "monitoring": "監視スイート — Prometheus と Grafana を含むオプションコンポーネントです",
                 "gateway": "AI ゲートウェイイメージ — Kubernetes でのデプロイにのみ必要です",
-                "k8s": "GPUStack Operator のイメージ — Kubernetes でのデプロイ専用です（オプションの依存関係を含みます）"
+                "k8s": "TokenOrigin Operator のイメージ — Kubernetes でのデプロイ専用です（オプションの依存関係を含みます）"
             },
             "cards": {
                 "nvidia": "NVIDIA",
@@ -203,7 +203,7 @@ docker save -o gpustack-worker-images.tar {{worker_images}}</code></pre>
 docker load -i gpustack-worker-images.tar</code></pre>
                     </li>
                     <li>
-                        GPUStack Server と Worker のコンテナを実行する際は、 <code class="inline-code">--system-default-container-registry</code> パラメーターでコンテナレジストリを指定します：
+                        TokenOrigin Server と Worker のコンテナを実行する際は、 <code class="inline-code">--system-default-container-registry</code> パラメーターでコンテナレジストリを指定します：
                         <pre><code>sudo docker run -d --name gpustack \\
     --restart unless-stopped \\
     -p 80:80 \\
@@ -234,7 +234,7 @@ docker load -i gpustack-worker-images.tar</code></pre>
                 </ol>
             `,
             "guide_auto_content": `
-                <p>同期をさらに自動化するために、GPUStack はイメージ管理コマンドを提供しています：</p>
+                <p>同期をさらに自動化するために、TokenOrigin はイメージ管理コマンドを提供しています：</p>
                 <ul style="list-style:none; padding-left:0">
                     <li style="margin-bottom:8px"><code>gpustack copy-images</code>: 転送元レジストリから転送先レジストリにイメージを同期</li>
                     <li style="margin-bottom:8px"><code>gpustack save-images</code>: イメージをダウンロードしてローカルパスに保存</li>
@@ -293,7 +293,7 @@ docker load -i gpustack-worker-images.tar</code></pre>
                         <pre><code>docker load -i gpustack-server-images.tar\ndocker load -i gpustack-worker-images.tar</code></pre>
                     </li>
                     <li>
-                        When running GPUStack Server and Worker containers, specify the container registry using the <code class="inline-code">--system-default-container-registry</code> parameter:
+                        When running TokenOrigin Server and Worker containers, specify the container registry using the <code class="inline-code">--system-default-container-registry</code> parameter:
                         <pre><code>sudo docker run -d --name gpustack \\\n    --restart unless-stopped \\\n    -p 80:80 \\\n    -p 10161:10161 \\\n    --volume gpustack-data:/var/lib/gpustack \\\n    {{registry}}/gpustack/gpustack:{{version}} \\\n    --system-default-container-registry {{registry}}</code></pre>
                     </li>
                 </ol>`,
@@ -309,7 +309,7 @@ docker load -i gpustack-worker-images.tar</code></pre>
                     </li>
                 </ol>`,
             'guide_auto_content': `
-                <p>For more automated sync methods, GPUStack provides image management commands:</p>
+                <p>For more automated sync methods, TokenOrigin provides image management commands:</p>
                 <ul style="list-style:none; padding-left:0">
                     <li style="margin-bottom:8px"><code>gpustack copy-images</code>: Sync images from source to destination registry</li>
                     <li style="margin-bottom:8px"><code>gpustack save-images</code>: Download and save images to local path</li>
@@ -324,14 +324,14 @@ docker load -i gpustack-worker-images.tar</code></pre>
             'copied': 'Copied to clipboard',
             'no_images': '# No matching images found',
             'comments': {
-                'main': 'GPUStack Image - GPUStack core service, required for both Server and Worker nodes',
+                'main': 'TokenOrigin Image - TokenOrigin core service, required for both Server and Worker nodes',
                 'runner': 'Inference Backend Images',
                 'pause': 'Pause Image - Provides shared network and IPC environment for model instance containers, required for Docker environment only',
                 'benchmark': 'Benchmark Image - Used for running model performance benchmarks',
                 'postgres': 'PostgreSQL - Used for independent deployment of external database (optional component)',
                 'monitoring': 'Monitoring Suite - Includes Prometheus and Grafana (optional components)',
                 'gateway': 'AI Gateway Images - Required for Kubernetes deployment only',
-                'k8s': 'GPUStack Operator Images - For Kubernetes deployment only, including optional dependencies'
+                'k8s': 'TokenOrigin Operator Images - For Kubernetes deployment only, including optional dependencies'
             },
             'cards': {
                 'nvidia': 'NVIDIA', 'amd': 'AMD', 'ascend': 'Ascend', 'hygon': 'Hygon',
@@ -432,7 +432,7 @@ docker save -o gpustack-worker-images.tar {{worker_images}}</code></pre>
 docker load -i gpustack-worker-images.tar</code></pre>
                     </li>
                     <li>
-                        При запуске контейнеров GPUStack Server и Worker укажите реестр контейнеров с помощью параметра <code class="inline-code">--system-default-container-registry</code>:
+                        При запуске контейнеров TokenOrigin Server и Worker укажите реестр контейнеров с помощью параметра <code class="inline-code">--system-default-container-registry</code>:
                         <pre><code>sudo docker run -d --name gpustack \\
     --restart unless-stopped \\
     -p 80:80 \\
@@ -463,7 +463,7 @@ docker load -i gpustack-worker-images.tar</code></pre>
                 </ol>
     `,
     "guide_auto_content": `
-                <p>Для автоматизации синхронизации GPUStack предоставляет команды управления образами:</p>
+                <p>Для автоматизации синхронизации TokenOrigin предоставляет команды управления образами:</p>
                 <ul style="list-style:none; padding-left:0">
                     <li style="margin-bottom:8px"><code>gpustack copy-images</code>: синхронизировать образы из исходного реестра в целевой</li>
                     <li style="margin-bottom:8px"><code>gpustack save-images</code>: загрузить и сохранить образы по локальному пути</li>
@@ -479,14 +479,14 @@ docker load -i gpustack-worker-images.tar</code></pre>
     "copied": "Скопировано в буфер обмена",
     "no_images": "# Подходящие образы не найдены",
     "comments": {
-        "main": "Образ GPUStack — основные службы GPUStack; необходим на узлах Server и Worker",
+        "main": "Образ TokenOrigin — основные службы TokenOrigin; необходим на узлах Server и Worker",
         "runner": "Образы бэкендов инференса",
         "pause": "Образ Pause — общая сеть и IPC для контейнеров экземпляров моделей; нужен только в Docker",
         "benchmark": "Образ Benchmark — тестирование производительности моделей",
         "postgres": "PostgreSQL — дополнительный компонент для отдельного развертывания внешней базы данных",
         "monitoring": "Мониторинг — дополнительные компоненты Prometheus и Grafana",
         "gateway": "Образы AI-шлюза — нужны только при развертывании в Kubernetes",
-        "k8s": "Образы GPUStack Operator — только для развертывания в Kubernetes, включая необязательные зависимости"
+        "k8s": "Образы TokenOrigin Operator — только для развертывания в Kubernetes, включая необязательные зависимости"
     },
     "cards": {
         "nvidia": "NVIDIA",
@@ -561,7 +561,7 @@ docker save -o gpustack-worker-images.tar {{worker_images}}</code></pre>
 docker load -i gpustack-worker-images.tar</code></pre>
                     </li>
                     <li>
-                        GPUStack Server ve Worker konteynerlerini çalıştırırken imaj kayıt deposunu şu parametreyle belirtin: <code class="inline-code">--system-default-container-registry</code>:
+                        TokenOrigin Server ve Worker konteynerlerini çalıştırırken imaj kayıt deposunu şu parametreyle belirtin: <code class="inline-code">--system-default-container-registry</code>:
                         <pre><code>sudo docker run -d --name gpustack \\
     --restart unless-stopped \\
     -p 80:80 \\
@@ -592,7 +592,7 @@ docker load -i gpustack-worker-images.tar</code></pre>
                 </ol>
     `,
     "guide_auto_content": `
-                <p>Eşitlemeyi otomatikleştirmek için GPUStack şu imaj yönetimi komutlarını sunar:</p>
+                <p>Eşitlemeyi otomatikleştirmek için TokenOrigin şu imaj yönetimi komutlarını sunar:</p>
                 <ul style="list-style:none; padding-left:0">
                     <li style="margin-bottom:8px"><code>gpustack copy-images</code>: imajları kaynak kayıt deposundan hedef kayıt deposuna eşitler</li>
                     <li style="margin-bottom:8px"><code>gpustack save-images</code>: imajları indirip yerel bir yola kaydeder</li>
@@ -608,14 +608,14 @@ docker load -i gpustack-worker-images.tar</code></pre>
     "copied": "Panoya kopyalandı",
     "no_images": "# Eşleşen imaj bulunamadı",
     "comments": {
-        "main": "GPUStack imajı — GPUStack temel hizmetleri; Server ve Worker düğümlerinde gereklidir",
+        "main": "TokenOrigin imajı — TokenOrigin temel hizmetleri; Server ve Worker düğümlerinde gereklidir",
         "runner": "Çıkarım arka ucu imajları",
         "pause": "Pause imajı — model örneği konteynerleri için ortak ağ ve IPC ortamı; yalnızca Docker için gereklidir",
         "benchmark": "Benchmark imajı — model performans testlerini çalıştırır",
         "postgres": "PostgreSQL — harici veritabanını ayrı dağıtmak için isteğe bağlı bileşen",
         "monitoring": "İzleme paketi — isteğe bağlı Prometheus ve Grafana bileşenleri",
         "gateway": "AI ağ geçidi imajları — yalnızca Kubernetes dağıtımları için gereklidir",
-        "k8s": "GPUStack Operator imajları — yalnızca Kubernetes dağıtımları içindir, isteğe bağlı bağımlılıkları da içerir"
+        "k8s": "TokenOrigin Operator imajları — yalnızca Kubernetes dağıtımları içindir, isteğe bağlı bağımlılıkları da içerir"
     },
     "cards": {
         "nvidia": "NVIDIA",

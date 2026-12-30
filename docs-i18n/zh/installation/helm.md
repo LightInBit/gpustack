@@ -1,10 +1,10 @@
 # 通过 Helm 安装 { #installation-via-helm }
 
-从 v2.2.0 起，可以使用官方 Helm Chart 在 Kubernetes 上部署 GPUStack，并使用集群内 [Higress](https://higress.io/) API 网关。
+从 v2.2.0 起，可以使用官方 Helm Chart 在 Kubernetes 上部署乾元，并使用集群内 [Higress](https://higress.io/) API 网关。
 
 !!! note
 
-    使用 Higress 在 Kubernetes 上部署 GPUStack 目前属于**实验性**功能。继续之前，请查看[限制](#limitations)。
+    使用 Higress 在 Kubernetes 上部署乾元目前属于**实验性**功能。继续之前，请查看[限制](#limitations)。
 
 ## 前提条件 { #prerequisites }
 
@@ -12,18 +12,18 @@
 | ---------- | ---------- |
 | Helm       | >= v3.18.4 |
 | Kubernetes | >= v1.30.0 |
-| GPUStack   | >= v2.2.0  |
+| 乾元   | >= v2.2.0  |
 
 此外：
 
-- 集群必须配置默认 `StorageClass`，用于 GPUStack Server 数据卷，k3s 中默认为 `local-path`。也可以设置 `server.dataVolume.hostPath`，使用主机路径卷代替 PVC。
+- 集群必须配置默认 `StorageClass`，用于乾元 Server 数据卷，k3s 中默认为 `local-path`。也可以设置 `server.dataVolume.hostPath`，使用主机路径卷代替 PVC。
 - 对于 GPU Worker，确保节点已安装相应 GPU 驱动和容器工具包，见[安装要求](./requirements.md)；同时安装 [Node Feature Discovery（NFD）](https://kubernetes-sigs.github.io/node-feature-discovery/)，为 GPU 节点添加标签。
 
 ## 限制 { #limitations }
 
-- GPUStack Server 部署为 `StatefulSet`，目前**不支持**多副本。
+- 乾元 Server 部署为 `StatefulSet`，目前**不支持**多副本。
 - 默认使用内置的内嵌 `PostgreSQL` 数据库。生产环境建议通过 `server.externalDatabaseURL` 指定外部数据库。
-- Higress 插件由与 GPUStack 一同安装的专用 Deployment 提供，默认运行在 GPUStack server 镜像上，使插件模块与 server 版本保持一致。Higress 网关重启时会从此服务下载插件；如果该服务不可用，网关会等待插件可访问后才能启动。
+- Higress 插件由与乾元一同安装的专用 Deployment 提供，默认运行在乾元 server 镜像上，使插件模块与 server 版本保持一致。Higress 网关重启时会从此服务下载插件；如果该服务不可用，网关会等待插件可访问后才能启动。
 - 内置 `higress-core` 子 Chart 会将 Higress 部署为集群的 Ingress Controller。如果已有其他 Ingress Controller，请设置 `higress-core.enabled=false`，并将 `gateway.ingressClassname` 指向已有 Higress 实例。
 
 ## 安装 k3s（可选） { #install-k3s-optional }
@@ -42,9 +42,9 @@ curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.30.11+k3s1 INSTALL_K3S_EXE
 kubectl version
 ```
 
-## 使用 Helm 安装 GPUStack { #install-gpustack-with-helm }
+## 使用 Helm 安装乾元 { #install-gpustack-with-helm }
 
-Chart 作为 OCI 产物发布在 Docker Hub 的 `oci://registry-1.docker.io/gpustack/gpustack-chart`。Chart 版本与 GPUStack 发布版本对应，例如 Chart `2.2.0` 包含 GPUStack `v2.2.0`。
+Chart 作为 OCI 产物发布在 Docker Hub 的 `oci://registry-1.docker.io/gpustack/gpustack-chart`。Chart 版本与乾元发布版本对应，例如 Chart `2.2.0` 包含乾元 `v2.2.0`。
 
 安装最新稳定版本。省略 `--version` 时，Helm 会自动选择最新稳定 Chart 版本，跳过开发版和预发布版：
 
@@ -59,7 +59,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
     以上前提是默认的 `worker.enabled=false`。如果在 server release 上启用 Chart 管理的 worker（`worker.enabled=true`），server release 也会渲染一组固定名称的对象——`worker-config` ConfigMap、`worker` Service 和 `registration-token` Secret——此时注册同一命名空间会被 bootstrap 预检拒绝（且注册 manifest 在预检之前就已替换 server Pod 读取的 `registration-token` Secret）。在这种情况下，请将集群注册到其他命名空间。
 
-如需固定版本，请附加 `--version <chart-version>`，Chart 版本与 GPUStack 发布版本一致，例如 `2.2.0`：
+如需固定版本，请附加 `--version <chart-version>`，Chart 版本与乾元发布版本一致，例如 `2.2.0`：
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -67,7 +67,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
   --version <chart-version>
 ```
 
-默认启用 `higress-core` 子 Chart，并与 GPUStack 一同部署。如果集群中已安装 Higress，请禁用内置 Higress，并将 GPUStack 指向现有实例：
+默认启用 `higress-core` 子 Chart，并与乾元一同部署。如果集群中已安装 Higress，请禁用内置 Higress，并将乾元指向现有实例：
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -92,13 +92,13 @@ helm install gpustack-server ./gpustack-chart \
 
 ### 单独安装 Higress { #installing-higress-separately }
 
-如果设置 `higress-core.enabled=false`，请在部署 GPUStack 前安装兼容的 Higress 实例：
+如果设置 `higress-core.enabled=false`，请在部署乾元前安装兼容的 Higress 实例：
 
 ```bash
 # Add the Higress Helm repository
 helm repo add higress.io https://higress.io/helm-charts
 
-# Install higress-core (match the version pinned by the GPUStack chart)
+# Install higress-core (match the version pinned by the 乾元 chart)
 helm install higress higress.io/higress-core \
   --namespace higress-system --create-namespace \
   --version 2.1.9
@@ -114,9 +114,9 @@ kubectl get ingressclass higress
 
 Higress 自定义配置见 [Higress 文档](https://higress.cn/en/docs/latest/ops/deploy-by-helm)。
 
-## 访问 GPUStack { #accessing-gpustack }
+## 访问乾元 { #accessing-gpustack }
 
-等待 GPUStack Server Pod 就绪：
+等待乾元 Server Pod 就绪：
 
 ```bash
 kubectl get pods -n gpustack-system -w
@@ -129,7 +129,7 @@ kubectl exec -it -n gpustack-system gpustack-server-server-0 -- \
   cat /var/lib/gpustack/initial_admin_password
 ```
 
-如果未设置 `server.ingress.hostname`，请从 Ingress 获取 GPUStack UI 地址。Ingress 名称即 release 名（默认为 `gpustack-server`）：
+如果未设置 `server.ingress.hostname`，请从 Ingress 获取乾元 UI 地址。Ingress 名称即 release 名（默认为 `gpustack-server`）：
 
 ```bash
 kubectl get ingress -n gpustack-system gpustack-server \
@@ -175,7 +175,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
 ### 使用外部数据库 { #using-an-external-database }
 
-GPUStack 默认使用内嵌 PostgreSQL 数据库。如需使用外部 PostgreSQL 或 MySQL 数据库，请设置 `server.externalDatabaseURL`：
+乾元默认使用内嵌 PostgreSQL 数据库。如需使用外部 PostgreSQL 或 MySQL 数据库，请设置 `server.externalDatabaseURL`：
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -211,7 +211,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
 ### Higress 网关资源配置 { #sizing-the-higress-gateway }
 
-Higress 网关（Envoy）承载所有客户端推理流量。其内存占用随路由/配置变更频率和并发连接数增长，而 LLM 负载的流式响应会长时间保持连接，因此持续负载下内存会不断攀升。内置 `higress-core` 子 Chart 默认 requests 与 limits 均为 `2` CPU / `2Gi`，不足以支撑长期运行；因此 GPUStack Chart 将网关的 **limits** 提高到 `4` CPU / `4096Mi`（requests 保持子 Chart 默认的 `2` CPU / `2048Mi`）。
+Higress 网关（Envoy）承载所有客户端推理流量。其内存占用随路由/配置变更频率和并发连接数增长，而 LLM 负载的流式响应会长时间保持连接，因此持续负载下内存会不断攀升。内置 `higress-core` 子 Chart 默认 requests 与 limits 均为 `2` CPU / `2Gi`，不足以支撑长期运行；因此乾元 Chart 将网关的 **limits** 提高到 `4` CPU / `4096Mi`（requests 保持子 Chart 默认的 `2` CPU / `2048Mi`）。
 
 !!! warning
 
@@ -247,7 +247,7 @@ higress-core:
 
 路由与连接负载是内存占用的稳定部分，造成尖峰的是请求大小。检查或改写请求的网关插件都会整体缓冲请求体，因此内存随在途请求字节——并发数乘以请求体大小——增长。携带 base64 编码图片的请求是最常见的触发场景：JSON 里每张图片占其文件大小的 1.33 倍。
 
-下表数据来自单个网关 Pod（2 CPU / 4Gi），使用 GPUStack 默认插件链和 mock 上游，每个用例 60 秒流式负载且均从新启动的 Pod 开始。它们只用于判断量级，不是容量计算公式：
+下表数据来自单个网关 Pod（2 CPU / 4Gi），使用乾元默认插件链和 mock 上游，每个用例 60 秒流式负载且均从新启动的 Pod 开始。它们只用于判断量级，不是容量计算公式：
 
 | 图片数 | 请求体 | 并发 | 在途字节 | 高于空载的内存 |
 |---|---|---|---|---|
@@ -298,7 +298,7 @@ worker:
 
 ### 从私有镜像仓库拉取镜像 { #pulling-images-from-a-private-registry }
 
-如需从私有镜像仓库拉取所有镜像，包括 GPUStack Server/Worker、higress-plugins 和内置 higress-core gateway/controller/pilot，请覆盖 `global.hub`。Helm 的全局值传播机制可让一个设置应用于所有镜像：
+如需从私有镜像仓库拉取所有镜像，包括乾元 Server/Worker、higress-plugins 和内置 higress-core gateway/controller/pilot，请覆盖 `global.hub`。Helm 的全局值传播机制可让一个设置应用于所有镜像：
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -306,7 +306,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
   --set global.hub=myregistry.example.com
 ```
 
-`global.hub` 还会作为 `GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY` 传入 GPUStack Server，确保 vLLM、llama.cpp 等推理引擎镜像从相同仓库拉取。
+`global.hub` 还会作为 `GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY` 传入乾元 Server，确保 vLLM、llama.cpp 等推理引擎镜像从相同仓库拉取。
 
 为提供拉取凭据，Chart 可以创建名为 `gpustack-image-pull-secret` 的 `docker-registry` Secret，并关联到所有 Pod：
 
@@ -352,7 +352,7 @@ global:
 | `server.dataVolume.size` | `100Gi` | Server 数据卷大小（PVC）。 |
 | `server.apiPort` | `30080` | API 服务端口。 |
 | `server.metricsPort` | `10161` | Server 指标端口。 |
-| `server.environmentConfig` | `{}` | GPUStack Server 的额外环境变量。 |
+| `server.environmentConfig` | `{}` | 乾元 Server 的额外环境变量。 |
 | `server.nodeSelector` | `{}` | Server Pod 的 nodeSelector；非空时替换 `global.nodeSelector`。 |
 | `gateway.ingressClassname` | `higress` | Higress IngressClass 名称；找到对应项时启用集群内网关模式。 |
 | `higress-core.enabled` | `true` | 部署内置 Higress 网关；若已安装，则禁用。 |
@@ -368,7 +368,7 @@ global:
 | `worker.port` | `10150` | Worker 服务端口。 |
 | `worker.metricsPort` | `10151` | Worker 指标端口。 |
 | `worker.dataDir` | `/var/lib/gpustack` | 在每个 Worker Pod 内挂载到 `/var/lib/gpustack` 的主机路径。 |
-| `worker.environmentConfig` | `{}` | GPUStack Worker 的额外环境变量。 |
+| `worker.environmentConfig` | `{}` | 乾元 Worker 的额外环境变量。 |
 
 ## 卸载 { #uninstallation }
 
@@ -381,7 +381,7 @@ Release 部署的不仅是 Server：`gpustack-operator` 子 Chart 还会部署 K
     kubectl get instances.worker.gpustack.ai -A; kubectl get workloads.kueue.x-k8s.io -A   # both empty before moving on
     ```
 
-    如果 Kueue 与其他应用共用，请勿在此处或第 3 步使用 `--all`，只删除 GPUStack 的对象。Operator 在 Kueue 中创建的所有对象名称均以 `gpustack` 开头，例如 `clusterqueue/gpustack--…`、`admissioncheck/gpustack-node-devices`。集群级资源只需按名称选择；命名空间级资源还需要附带命名空间，因为 `-o name` 不包含命名空间：
+    如果 Kueue 与其他应用共用，请勿在此处或第 3 步使用 `--all`，只删除乾元的对象。Operator 在 Kueue 中创建的所有对象名称均以 `gpustack` 开头，例如 `clusterqueue/gpustack--…`、`admissioncheck/gpustack-node-devices`。集群级资源只需按名称选择；命名空间级资源还需要附带命名空间，因为 `-o name` 不包含命名空间：
 
     ```bash
     kubectl get clusterqueues.kueue.x-k8s.io -o name | grep '/gpustack' \
@@ -408,7 +408,7 @@ Release 部署的不仅是 Server：`gpustack-operator` 子 Chart 还会部署 K
     kubectl delete resourceflavors.kueue.x-k8s.io --all
     ```
 
-4. 卸载命名空间内**所有** GPUStack Release。按照本页推荐的布局——server 以 `gpustack-server` 安装且保持默认 `worker.enabled=false`，同一集群再通过 **Register Cluster** 注册，会在 `gpustack-system` 中安装一个名为 `gpustack` 的 worker-only release——operator、Kueue 和 Node Feature Discovery 都属于 worker release 而非 server release，只卸载 server release 会留下 worker release 及其控制器继续运行。请先执行 `helm list -n gpustack-system` 确认，并逐一卸载其中的 GPUStack Release。如果集群注册到了其他命名空间（例如 server release 上启用了 `worker.enabled=true`，参见上方说明），请在那个命名空间中同样执行卸载——其中的 worker-only release 也带有自己的 operator、Kueue 和 Node Feature Discovery。不要传入 `--wait`：Node Feature Discovery 的 post-delete prune hook 会阻塞删除等待，超过其 `--timeout`；为退出等待而终止 Helm，会留下没有归属的 prune RBAC 资源。第 5 步会手动移除这些资源，即使未使用 `--wait`，也应执行第 5 步：
+4. 卸载命名空间内**所有** 乾元 Release。按照本页推荐的布局——server 以 `gpustack-server` 安装且保持默认 `worker.enabled=false`，同一集群再通过 **Register Cluster** 注册，会在 `gpustack-system` 中安装一个名为 `gpustack` 的 worker-only release——operator、Kueue 和 Node Feature Discovery 都属于 worker release 而非 server release，只卸载 server release 会留下 worker release 及其控制器继续运行。请先执行 `helm list -n gpustack-system` 确认，并逐一卸载其中的乾元 Release。如果集群注册到了其他命名空间（例如 server release 上启用了 `worker.enabled=true`，参见上方说明），请在那个命名空间中同样执行卸载——其中的 worker-only release 也带有自己的 operator、Kueue 和 Node Feature Discovery。不要传入 `--wait`：Node Feature Discovery 的 post-delete prune hook 会阻塞删除等待，超过其 `--timeout`；为退出等待而终止 Helm，会留下没有归属的 prune RBAC 资源。第 5 步会手动移除这些资源，即使未使用 `--wait`，也应执行第 5 步：
 
     ```bash
     helm list -n gpustack-system -q | grep -E '^gpustack(-server)?$' \
@@ -432,9 +432,9 @@ Release 部署的不仅是 Server：`gpustack-operator` 子 Chart 还会部署 K
     kubectl delete clusterrolebinding node-feature-discovery-prune --ignore-not-found
     ```
 
-    `worker.gpustack.ai` 组始终由 GPUStack 独占，没有其他组件使用，因此可以直接删除该组的 CRD。
+    `worker.gpustack.ai` 组始终由乾元独占，没有其他组件使用，因此可以直接删除该组的 CRD。
 
-6. 删除 Release 遗留的 CRD，**仅限此 Release 安装的 CRD**。删除 CRD 会删除整个集群中该类型的所有对象；如果集群在安装 GPUStack 前已运行 Kueue、Node Feature Discovery 或 Higress（参见上文 `higress-core.enabled`），且仍有其他组件使用它们，请保留其 CRD，并跳过对应组的清理。请查询此 Release 拥有的资源，不要凭猜测判断：
+6. 删除 Release 遗留的 CRD，**仅限此 Release 安装的 CRD**。删除 CRD 会删除整个集群中该类型的所有对象；如果集群在安装乾元前已运行 Kueue、Node Feature Discovery 或 Higress（参见上文 `higress-core.enabled`），且仍有其他组件使用它们，请保留其 CRD，并跳过对应组的清理。请查询此 Release 拥有的资源，不要凭猜测判断：
 
     ```bash
     kubectl get crd -o json | jq -r '.items[]
@@ -452,7 +452,7 @@ Release 部署的不仅是 Server：`gpustack-operator` 子 Chart 还会部署 K
       mcpbridges.networking.higress.io wasmplugins.extensions.higress.io --ignore-not-found
     ```
 
-    集群提供方自身的 CRD 不属于 GPUStack，不应删除。例如，k3s 集群中的 `*.k3s.cattle.io` 和 `helm.cattle.io` 属于集群自身。
+    集群提供方自身的 CRD 不属于乾元，不应删除。例如，k3s 集群中的 `*.k3s.cattle.io` 和 `helm.cattle.io` 属于集群自身。
 
 7. *（可选）* 删除命名空间，同时移除其中的 Higress 对象、引导 ConfigMap、ServiceAccount 和注册令牌 Secret。请了解同时会被删除的数据：命名空间中还包含 Server 的 PVC（命名规则为 `gpustack-data-dir-<release-name>-server-0`，默认 `gpustack-server` release 对应 `gpustack-data-dir-gpustack-server-server-0`），其中保存了 Server 的持久化数据，即包含用户、模型和集群信息的内嵌 PostgreSQL 数据库。在 `Delete` 回收策略下（`local-path` 的默认策略），底层卷也会被删除。如需保留数据以便重新安装，请保留命名空间；否则可删除命名空间，如果回收策略未自动移除 PVC，请先删除 PVC：
 

@@ -4,15 +4,15 @@ translation_status: translated
 
 # Docker aracılığıyla yükseltme { #upgrade-via-docker }
 
-Docker tabanlı GPUStack kurulumunu, daha yeni bir imaj çekip kapları yeniden oluşturarak yükseltebilirsiniz.
+Docker tabanlı TokenOrigin kurulumunu, daha yeni bir imaj çekip kapları yeniden oluşturarak yükseltebilirsiniz.
 
-Aşağıdaki yükseltme talimatları yalnızca GPUStack v2.0 ve üzeri için geçerlidir.
+Aşağıdaki yükseltme talimatları yalnızca TokenOrigin v2.0 ve üzeri için geçerlidir.
 
 V0.7'den önceki kurulumlar için lütfen [geçiş kılavuzuna](../migration.md) bakın.
 
 !!! note
 
-    1. Yükseltme yaparken önce GPUStack sunucusunu yükseltin, ardından çalışanları yükseltin.
+    1. Yükseltme yaparken önce TokenOrigin sunucusunu yükseltin, ardından çalışanları yükseltin.
 
     2. main(dev) sürümünden veya sürüm adayı (rc) sürümünden kararlı sürüme ya da bu sürümlere **yükseltme yapmayın**; geriye dönük uyumluluğu bozan değişiklikler içerebilirler. main veya rc sürümlerini denemek için temiz bir kurulum kullanın.
 
@@ -20,7 +20,7 @@ V0.7'den önceki kurulumlar için lütfen [geçiş kılavuzuna](../migration.md)
 
     **Önce Yedekleme:** Yükseltme işlemine devam etmeden önce veritabanınızı yedeklemeniz önemle tavsiye edilir.
 
-    Gömülü PostgreSQL veritabanını kullanan varsayılan kurulumlar için, GPUStack sunucusunu durdurun ve kapsayıcının içinde bulunan PostgreSQL veritabanı dizininin bir yedeğini şu adreste oluşturun:
+    Gömülü PostgreSQL veritabanını kullanan varsayılan kurulumlar için, TokenOrigin sunucusunu durdurun ve kapsayıcının içinde bulunan PostgreSQL veritabanı dizininin bir yedeğini şu adreste oluşturun:
 
     ```
     /var/lib/gpustack/postgresql/data
@@ -54,7 +54,7 @@ DP Attention kullanan SGLang dağıtımlarında önceki bir sürümden kalan eks
 
 ## Docker Compose aracılığıyla yükseltme { #upgrade-via-docker-compose }
 
-GPUStack klonlanmış bir depodan Docker Compose ile dağıtıldıysa yeni sürüm etiketine geçin ve konteynerleri güncellenmiş imajla yeniden oluşturun:
+TokenOrigin klonlanmış bir depodan Docker Compose ile dağıtıldıysa yeni sürüm etiketine geçin ve konteynerleri güncellenmiş imajla yeniden oluşturun:
 
 ```bash
 cd gpustack

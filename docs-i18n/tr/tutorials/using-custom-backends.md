@@ -4,15 +4,15 @@ translation_status: translated
 
 # Özel Çıkarım Arka Uçlarını Kullanma { #using-custom-inference-backends }
 
-Bu kılavuz, doğrulanmış topluluk yapılandırmalarını kullanma ve kendi yapılandırmanızı sıfırdan oluşturma dahil olmak üzere GPUStack'e özel çıkarım arka uçlarının nasıl ekleneceğini açıklamaktadır.
+Bu kılavuz, doğrulanmış topluluk yapılandırmalarını kullanma ve kendi yapılandırmanızı sıfırdan oluşturma dahil olmak üzere TokenOrigin'e özel çıkarım arka uçlarının nasıl ekleneceğini açıklamaktadır.
 
 Parametre açıklamaları için [Kullanıcı Kılavuzu](../user-guide/inference-backend-management.md)'e bakın.
 
 ## Arka Uç Türleri { #backend-types }
 
-GPUStack üç tür çıkarım arka ucunu destekler:
+TokenOrigin üç tür çıkarım arka ucunu destekler:
 
-- **Yerleşik**: GPUStack tarafından bakımı yapılan, farklı donanımlar için otomatik olarak optimize edilen önceden yapılandırılmış arka uçlar (vLLM, MindIE, VoxBox, SGLang...).
+- **Yerleşik**: TokenOrigin tarafından bakımı yapılan, farklı donanımlar için otomatik olarak optimize edilen önceden yapılandırılmış arka uçlar (vLLM, MindIE, VoxBox, SGLang...).
 - **Topluluk**: Önceden doğrulanmış özel arka uç yapılandırmaları. Bunlar aslında manuel kurulumu basitleştirmek için "topluluk" etiketli CustomBackend'lerdir.
 - **Custom**: Özel Docker imajları ve komutlarıyla kendinizi yapılandırdığınız arka uçlar.
 

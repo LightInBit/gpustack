@@ -4,7 +4,7 @@ translation_status: translated
 
 # API Anahtar Yönetimi { #api-key-management }
 
-GPUStack, API anahtarlarını kullanarak kimlik doğrulamayı destekler. Her GPUStack kullanıcısı kendi API anahtarlarını oluşturabilir ve yönetebilir.
+TokenOrigin, API anahtarlarını kullanarak kimlik doğrulamayı destekler. Her TokenOrigin kullanıcısı kendi API anahtarlarını oluşturabilir ve yönetebilir.
 
 ## API Anahtarı Oluşturun { #create-api-key }
 
@@ -13,7 +13,7 @@ GPUStack, API anahtarlarını kullanarak kimlik doğrulamayı destekler. Her GPU
 3. API anahtarının `Name`, `Description` alanlarını doldurun ve `Expiration`'yi seçin.
 4. API anahtarının `Type`'ını seçin:
 
-   - **Otomatik olarak oluşturulan**: GPUStack sizin için API anahtarını oluşturur.
+   - **Otomatik olarak oluşturulan**: TokenOrigin sizin için API anahtarını oluşturur.
    - **Custom**: `Key` alanına kendi anahtar değerinizi girin. **Custom** seçilirken bu alan gereklidir. Hiçbir zaman hatırlamak zorunda kalmayacağınız bir şifre gücünde bir değer seçin; aşağıdaki nota bakın.
 
 5. `Access Permissions` bölümünde API anahtarının izinlerini seçin:
@@ -31,9 +31,9 @@ GPUStack, API anahtarlarını kullanarak kimlik doğrulamayı destekler. Her GPU
 
 !!! warning "Özel tuşlar sizin onlara verdiğiniz gücü taşır"
 
-    GPUStack herhangi bir dizeyi özel anahtar olarak kabul eder ve `123456`'den rastgele bir dizeyi ayırt edemez. Otomatik olarak oluşturulan anahtarlar, kriptografik rastgele bir kaynaktan gelen 128 bittir ve daha zayıf hiçbir şey asla kazara yaratılmaz.
+    TokenOrigin herhangi bir dizeyi özel anahtar olarak kabul eder ve `123456`'den rastgele bir dizeyi ayırt edemez. Otomatik olarak oluşturulan anahtarlar, kriptografik rastgele bir kaynaktan gelen 128 bittir ve daha zayıf hiçbir şey asla kazara yaratılmaz.
 
-    Bu fark, bariz tahminin ötesinde önemlidir: Anahtarların sunucu yerine API ağ geçidinde doğrulanması için GPUStack, her anahtarın hızlı bir karmasını ağ geçidinin yapılandırmasına yayınlar; bu, onu orada okuyabilen herkes tarafından görülebilir ve teşhis paketleri halinde seyahat eder. Hash'in tuzsuz olduğu ve sırdan başka hiçbir şeye bağlı olmadığı özel bir anahtar için, bu nedenle her dağıtımda aynı değere sahiptir; bir kez oluşturulan önceden hesaplanmış bir tablo hepsine karşı çalışır. Rastgele bir anahtarın aranması her iki durumda da mümkün olmadığından etkilenmez, tahmin edilebilir bir anahtarın ise çevrimdışı kurtarılması ucuz hale gelir.
+    Bu fark, bariz tahminin ötesinde önemlidir: Anahtarların sunucu yerine API ağ geçidinde doğrulanması için TokenOrigin, her anahtarın hızlı bir karmasını ağ geçidinin yapılandırmasına yayınlar; bu, onu orada okuyabilen herkes tarafından görülebilir ve teşhis paketleri halinde seyahat eder. Hash'in tuzsuz olduğu ve sırdan başka hiçbir şeye bağlı olmadığı özel bir anahtar için, bu nedenle her dağıtımda aynı değere sahiptir; bir kez oluşturulan önceden hesaplanmış bir tablo hepsine karşı çalışır. Rastgele bir anahtarın aranması her iki durumda da mümkün olmadığından etkilenmez, tahmin edilebilir bir anahtarın ise çevrimdışı kurtarılması ucuz hale gelir.
 
     Mümkün olduğunda özel anahtarları rastgele bir kaynaktan üretin. İnsanların elle seçtiği anahtarlar için `GPUSTACK_GATEWAY_AUTH_ALLOW_CUSTOM_KEYS=false` ayarlayın. Böylece özel anahtarlar eskisi gibi her istekte sunucuda doğrulanır ve karma değerleri yayımlanmaz. Ağ geçidine yalnızca bu kimlikte bir anahtarın var olduğu ve ne zaman sona ereceği bildirilir; bu bilgi, sunucu kapalıyken de anahtarı iptal edebilmeyi sağlar.
 
@@ -65,7 +65,7 @@ GPUStack, API anahtarlarını kullanarak kimlik doğrulamayı destekler. Her GPU
 
 ## Sunucu Kullanılamıyorken Anahtarı İptal Etme { #revoke-a-key-while-the-server-is-unavailable }
 
-Normalde bir anahtarın silinmesi yeterlidir: sunucu API ağ geçidine bilgi verir ve anahtarın kabulü birkaç saniye içinde durdurulur. Bu bölüm yalnızca bir anahtarın **now** çalışmayı durdurması gerektiği ve GPUStack sunucusunun kapalı olduğu (örneğin yükseltme sırasında) durumlar içindir.
+Normalde bir anahtarın silinmesi yeterlidir: sunucu API ağ geçidine bilgi verir ve anahtarın kabulü birkaç saniye içinde durdurulur. Bu bölüm yalnızca bir anahtarın **now** çalışmayı durdurması gerektiği ve TokenOrigin sunucusunun kapalı olduğu (örneğin yükseltme sırasında) durumlar içindir.
 
 Ağ geçidi kabul edebileceği anahtarların kendi kopyasını tutar; böylece sunucu kullanılamadığında çıkarım hizmeti devam eder. Bu kopya sunucuda değil Kubernetes'te bulunduğundan sunucu olmadan da düzenlenebilir:
 
@@ -87,7 +87,7 @@ Değişiklik, kaydedildikten birkaç saniye sonra ağ geçidine ulaşır; kaynak
 
 !!! note
 
-    Kaynağı düzenlemek, ağ geçidinin çalıştığı kümeye erişim gerektirir ve yukarıdaki `higress-system` varsayılan ağ geçidi ad alanıdır; değiştirilmişse sizinkiyle değiştirin. GPUStack veritabanını doğrudan değiştirmek desteklenen bir alternatif değildir ve dağıtımın tutarsız olmasına neden olabilir.
+    Kaynağı düzenlemek, ağ geçidinin çalıştığı kümeye erişim gerektirir ve yukarıdaki `higress-system` varsayılan ağ geçidi ad alanıdır; değiştirilmişse sizinkiyle değiştirin. TokenOrigin veritabanını doğrudan değiştirmek desteklenen bir alternatif değildir ve dağıtımın tutarsız olmasına neden olabilir.
 
 !!! warning "Bu ad alanını kimler okuyabilir?"
 
@@ -95,7 +95,7 @@ Değişiklik, kaydedildikten birkaç saniye sonra ağ geçidine ulaşır; kaynak
 
 ## API Anahtarını Kullan { #use-api-key }
 
-GPUStack, API anahtarının taşıyıcı token olarak kullanılmasını destekler.
+TokenOrigin, API anahtarının taşıyıcı token olarak kullanılmasını destekler.
 
 OpenAI uyumlu `GET /v1/models` uç noktası, yalnızca kullanıcı ve mevcut organizasyon bağlamı tarafından görülebilen hazır modelleri döndürür. API anahtarı izin verilen modellerle sınırlıysa liste, herhangi bir kuruluş öneki de dahil olmak üzere (örneğin, `team-a/qwen3`) bu model kimliklerine göre daha fazla filtrelenir. Bu aynı zamanda eski `GET /v1-openai/models` uç noktası ve yöneticiler tarafından oluşturulan anahtarlar için de geçerlidir. Ayarlanmamış veya boş bir `allowed_model_names` listesi hiçbir ek model kısıtlaması getirmez.
 

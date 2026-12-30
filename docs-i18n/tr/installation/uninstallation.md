@@ -4,9 +4,9 @@ translation_status: translated
 
 # Kaldırma { #uninstallation }
 
-GPUStack genellikle konteynerleştirme kullanılarak kurulur, bu nedenle kaldırma işlemi esas olarak konteynerin ve ilgili veri birimlerinin kaldırılmasını içerir.
+TokenOrigin genellikle konteynerleştirme kullanılarak kurulur, bu nedenle kaldırma işlemi esas olarak konteynerin ve ilgili veri birimlerinin kaldırılmasını içerir.
 
-Örneğin, GPUStack `gpustack` adlı bir Docker kapsayıcısında çalışıyorsa şunu çalıştırın:
+Örneğin, TokenOrigin `gpustack` adlı bir Docker kapsayıcısında çalışıyorsa şunu çalıştırın:
 
 ```bash
 docker rm -f gpustack

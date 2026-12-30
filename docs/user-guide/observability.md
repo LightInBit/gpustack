@@ -1,10 +1,10 @@
 # Observability
 
-This document describes how to monitor GPUStack Server/Worker/LLM serving runtime metrics using Prometheus and Grafana.
+This document describes how to monitor TokenOrigin Server/Worker/LLM serving runtime metrics using Prometheus and Grafana.
 
 ## Overview
 
-GPUStack provides a comprehensive set of metrics for model serving and GPU resource management. By integrating Prometheus and Grafana, users can collect, store, and visualize these metrics in real time, enabling efficient monitoring and troubleshooting.
+TokenOrigin provides a comprehensive set of metrics for model serving and GPU resource management. By integrating Prometheus and Grafana, users can collect, store, and visualize these metrics in real time, enabling efficient monitoring and troubleshooting.
 
 ## Native Model Monitoring
 
@@ -15,7 +15,7 @@ Open a deployment name under **Model Service → Deployments** to view Overview,
 - GPU and host trends use owner-qualified stable identities. Upgrade Workers to collect the new stable history series; older Workers can still provide their latest reported device values. Unverifiable legacy device history is not reconstructed from GPU indexes. Physical measurements include other workloads sharing the device or host.
 - Runtime history covers current instances and their observed source epochs. Hardware history covers the currently associated devices under their recorded owner; neither is a complete historical placement audit.
 
-Model monitoring, Model dashboard redirects, and benchmark monitoring require the organization Owner role or platform administrator access. GPUStack also checks visibility of the requested deployment or benchmark and the associated resources.
+Model monitoring, Model dashboard redirects, and benchmark monitoring require the organization Owner role or platform administrator access. TokenOrigin also checks visibility of the requested deployment or benchmark and the associated resources.
 
 Worker and GPU monitoring and their dashboard redirects follow resource visibility. Organization members can use these endpoints for resources they can view. Grafana and Prometheus proxy endpoints apply their own permissions.
 
@@ -23,7 +23,7 @@ The semantic endpoints are `GET /v2/models/{id}/metrics` and `GET /v2/models/{id
 
 ## Built-in Observability (Default)
 
-By default, GPUStack starts with an embedded Prometheus and Grafana. You can access them via:
+By default, TokenOrigin starts with an embedded Prometheus and Grafana. You can access them via:
 
 - **Prometheus**: `http://your_gpustack_server_host_ip/prometheus`
 - **Grafana**: `http://your_gpustack_server_host_ip/grafana`
@@ -59,8 +59,8 @@ sudo docker compose -f docker-compose.external-observability.yaml up -d
 
 If you already have an external Prometheus/Grafana stack, you can configure it manually instead:
 
-1. **Configure Prometheus to scrape GPUStack metrics**  
-   Add targets for the GPUStack metrics endpoint (default `:10161`) and worker discovery endpoint. Example:
+1. **Configure Prometheus to scrape TokenOrigin metrics**  
+   Add targets for the TokenOrigin metrics endpoint (default `:10161`) and worker discovery endpoint. Example:
 
    ```yaml
    scrape_configs:
@@ -75,7 +75,7 @@ If you already have an external Prometheus/Grafana stack, you can configure it m
          - targets: ["<gpustack_server_host>:10161"]
    ```
 
-   Workers in `tunnel` proxy mode are only reachable through the server's forward proxy (default port `30079`), which authenticates every request it relays. To scrape those workers, add a job that presents a GPUStack API key (create one in the UI and copy it unchanged — a generated key looks like `gpustack_<access_key>_<secret_key>`) as the credential for the proxy hop:
+   Workers in `tunnel` proxy mode are only reachable through the server's forward proxy (default port `30079`), which authenticates every request it relays. To scrape those workers, add a job that presents a TokenOrigin API key (create one in the UI and copy it unchanged — a generated key looks like `gpustack_<access_key>_<secret_key>`) as the credential for the proxy hop:
 
    ```yaml
      - job_name: gpustack-proxy-worker-discovery
@@ -87,16 +87,16 @@ If you already have an external Prometheus/Grafana stack, you can configure it m
          - url: "http://<gpustack_server_host>:10161/metrics/proxy-targets"
            refresh_interval: 1m
    ```
-2. **Import GPUStack dashboards into Grafana**  
+2. **Import TokenOrigin dashboards into Grafana**  
    Use the dashboards provided in the `docker-compose/grafana/grafana_dashboards/` directory as a starting point.
-3. **Point GPUStack to your Grafana**  
+3. **Point TokenOrigin to your Grafana**  
    Set `GPUSTACK_GRAFANA_URL` to the externally reachable Grafana URL so dashboard redirects work. This must be a browser-reachable URL.
 
 ## Accessing Metrics
 
-- **GPUStack Metrics Endpoint**:  
+- **TokenOrigin Metrics Endpoint**:  
   Access metrics at `http://<gpustack_server_host>:10161/metrics`
-- **GPUStack Worker Metrics Targets**:  
+- **TokenOrigin Worker Metrics Targets**:  
   Access metrics at `http://<gpustack_server_host>:10161/metrics/targets`
 - **Prometheus UI**:  
   Access Prometheus at `http://<host>:19090` by default, or the port configured by `--builtin-prometheus-port` / `GPUSTACK_BUILTIN_PROMETHEUS_PORT`.
@@ -105,17 +105,17 @@ If you already have an external Prometheus/Grafana stack, you can configure it m
 
 ## Migration from Older Compose Setups
 
-If you previously used Docker Compose to run Prometheus/Grafana alongside GPUStack:
+If you previously used Docker Compose to run Prometheus/Grafana alongside TokenOrigin:
 
 - **Keep external observability (recommended for continuity)**:  
-  Leave your existing Prometheus/Grafana containers running. Update Prometheus scrape targets to the new GPUStack metrics endpoint and set `GPUSTACK_GRAFANA_URL` to your existing Grafana.
+  Leave your existing Prometheus/Grafana containers running. Update Prometheus scrape targets to the new TokenOrigin metrics endpoint and set `GPUSTACK_GRAFANA_URL` to your existing Grafana.
 
 - **Switch to built-in observability**:  
-  Stop the old Prometheus/Grafana containers, then use the latest `docker-compose.server.yaml` (GPUStack only). Built-in Grafana/Prometheus will take over. Historical metrics from the old Prometheus will not be migrated unless you keep the old stack read-only.
+  Stop the old Prometheus/Grafana containers, then use the latest `docker-compose.server.yaml` (TokenOrigin only). Built-in Grafana/Prometheus will take over. Historical metrics from the old Prometheus will not be migrated unless you keep the old stack read-only.
 
 ## Customizing Metrics Mapping
 
-GPUStack supports dynamic customization of metrics mapping through its configuration API. This allows you to update how runtime engine metrics are mapped to GPUStack metrics without restarting the service. The configuration is managed centrally on the server and can be accessed or modified via HTTP API.
+TokenOrigin supports dynamic customization of metrics mapping through its configuration API. This allows you to update how runtime engine metrics are mapped to TokenOrigin metrics without restarting the service. The configuration is managed centrally on the server and can be accessed or modified via HTTP API.
 
 ### API Endpoints
 
@@ -159,9 +159,9 @@ curl http://<gpustack_server_host>:<gpustack_server_port>/v2/metrics/default-con
 
 > **Note**: The configuration should be provided in valid JSON format.
 
-## Metrics Exposed by GPUStack
+## Metrics Exposed by TokenOrigin
 
-The following metrics are exposed by GPUStack and can be scraped by Prometheus. Each metric includes hierarchical labels for cluster, worker, model, and instance identification.
+The following metrics are exposed by TokenOrigin and can be scraped by Prometheus. Each metric includes hierarchical labels for cluster, worker, model, and instance identification.
 
 ### LLM Serving Runtime Metrics
 

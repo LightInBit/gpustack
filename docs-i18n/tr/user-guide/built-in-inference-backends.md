@@ -4,7 +4,7 @@ translation_status: translated
 
 # Yerleşik Çıkarım Arka Uçları { #built-in-inference-backends }
 
-GPUStack aşağıdaki çıkarım arka uçlarını destekler:
+TokenOrigin aşağıdaki çıkarım arka uçlarını destekler:
 
 - [vLLM](#vllm)
 - [SGLang](#sglang)
@@ -35,13 +35,13 @@ vLLM, aşağıdakiler de dahil olmak üzere en son teknolojiye sahip açık kayn
 - Vektör gömme modelleri (ör. `Qwen3-Embedding`)
 - Yeniden Sıralama Modelleri (ör. `Qwen3-Reranker`)
 
-Varsayılan olarak GPUStack, modelin meta verilerine dayalı olarak model örneği için VRAM gereksinimini tahmin eder.
+Varsayılan olarak TokenOrigin, modelin meta verilerine dayalı olarak model örneği için VRAM gereksinimini tahmin eder.
 
 Parametreleri ihtiyaçlarınıza uyacak şekilde özelleştirebilirsiniz. Aşağıdaki vLLM parametreleri faydalı olabilir:
 
 - `--gpu-memory-utilization` (varsayılan: 0.9): Model örneği için kullanılacak GPU belleğinin oranı.
-- `--max-model-len`: Model bağlam uzunluğu. Geniş bağlamlı modeller için GPUStack, özellikle kaynakların kısıtlı olduğu ortamlarda model dağıtımını basitleştirmek amacıyla bu parametreyi otomatik olarak `8192` olarak ayarlar. Bu parametreyi ihtiyaçlarınıza uyacak şekilde özelleştirebilirsiniz.
-- `--tensor-parallel-size`: Tensör paralel kopyalarının sayısı. Varsayılan olarak GPUStack, bu parametreyi mevcut GPU kaynaklarına ve modelin bellek gereksinimi tahminine göre ayarlar. Bu parametreyi ihtiyaçlarınıza uyacak şekilde özelleştirebilirsiniz.
+- `--max-model-len`: Model bağlam uzunluğu. Geniş bağlamlı modeller için TokenOrigin, özellikle kaynakların kısıtlı olduğu ortamlarda model dağıtımını basitleştirmek amacıyla bu parametreyi otomatik olarak `8192` olarak ayarlar. Bu parametreyi ihtiyaçlarınıza uyacak şekilde özelleştirebilirsiniz.
+- `--tensor-parallel-size`: Tensör paralel kopyalarının sayısı. Varsayılan olarak TokenOrigin, bu parametreyi mevcut GPU kaynaklarına ve modelin bellek gereksinimi tahminine göre ayarlar. Bu parametreyi ihtiyaçlarınıza uyacak şekilde özelleştirebilirsiniz.
 
 Daha fazla ayrıntı için lütfen [vLLM CLI Referansı](https://docs.vllm.ai/en/stable/cli/serve/)'e bakın.
 
@@ -60,27 +60,27 @@ Desteklenen modeller için lütfen vLLM [belgelerine](https://docs.vllm.ai/en/st
 - **Video Görevleri**: Video oluşturma ve düzenleme (ör. `Wan2.2`)
 - **Ses Görevleri**: Konuşma sentezi, ses klonlama ve daha fazlası (ör. `Qwen3-TTS`)
 
-GPUStack, çok modlu modellerin dağıtımı ve yönetimi için kusursuz bir deneyim sunmak üzere vLLM-Omni ile entegre olur. Bir model vLLM arka ucu aracılığıyla dağıtıldığında GPUStack, meta verilerine dayalı olarak modelin omni-modal olup olmadığını otomatik olarak algılar ve vLLM-Omni için gerekli parametreleri ayarlar. `video` kategorisindeki dağıtımlara otomatik olarak `--omni` eklenir; seçilen runner imajı uyumlu bir vLLM-Omni kurulumu içermelidir.
+TokenOrigin, çok modlu modellerin dağıtımı ve yönetimi için kusursuz bir deneyim sunmak üzere vLLM-Omni ile entegre olur. Bir model vLLM arka ucu aracılığıyla dağıtıldığında TokenOrigin, meta verilerine dayalı olarak modelin omni-modal olup olmadığını otomatik olarak algılar ve vLLM-Omni için gerekli parametreleri ayarlar. `video` kategorisindeki dağıtımlara otomatik olarak `--omni` eklenir; seçilen runner imajı uyumlu bir vLLM-Omni kurulumu içermelidir.
 
 #### Çalışanlar Arasında Dağıtılmış Çıkarım (Deneysel) { #distributed-inference-across-workers-experimental }
 
-Tek bir çalışanın bir modeli barındırmak için yeterli VRAM'i veya hesaplaması olmadığında, vLLM bir model örneğini birden fazla çalışana bölebilir ve çıkarımı işbirliği içinde çalıştırabilir. GPUStack, bu düğümler arası süreçleri tek bir model örneği olarak düzenler ve yine de harici olarak yalnızca bir OpenAI uyumlu uç noktayı kullanıma sunar.
+Tek bir çalışanın bir modeli barındırmak için yeterli VRAM'i veya hesaplaması olmadığında, vLLM bir model örneğini birden fazla çalışana bölebilir ve çıkarımı işbirliği içinde çalıştırabilir. TokenOrigin, bu düğümler arası süreçleri tek bir model örneği olarak düzenler ve yine de harici olarak yalnızca bir OpenAI uyumlu uç noktayı kullanıma sunar.
 
 Etkinleştirmek için bir modeli dağıtırken `Allow Distributed Inference Across Workers` seçeneğini işaretleyin.
 
-GPUStack, vLLM dağıtılmış çıkarımı için vLLM'nin `--distributed-executor-backend` parametresi tarafından seçilen iki yürütme yolu sağlar. Genellikle manuel olarak ayarlamanıza gerek yoktur; GPUStack, kapsayıcı görüntüsüne ve vLLM sürümüne göre otomatik olarak bir tane seçer.
+TokenOrigin, vLLM dağıtılmış çıkarımı için vLLM'nin `--distributed-executor-backend` parametresi tarafından seçilen iki yürütme yolu sağlar. Genellikle manuel olarak ayarlamanıza gerek yoktur; TokenOrigin, kapsayıcı görüntüsüne ve vLLM sürümüne göre otomatik olarak bir tane seçer.
 
 ##### Ray Arka Uç { #ray-backend }
 
-- **Kullanıldığında**: GPUStack'in resmi runner görsellerindeki varsayılan yol — runner görselleri, vLLM sürümünden bağımsız olarak her zaman Ray paketiyle birlikte gönderilir. Ayrıca, arka uç parametrelerinde `--distributed-executor-backend` açıkça `ray`'e veya `mp` olmayan herhangi bir değere (ör. `external_launcher`) ayarlandığında da kullanılır.
-- **Çalışma şekli**: GPUStack, küme oluşturmak için katılan her düğümde bir [Ray](https://ray.io) yardımcı süreci başlatır. Lider düğüm ana vLLM sürecini ve API sunucusunu çalıştırırken Ray düğümler arasındaki görev planlamasını koordine eder.
+- **Kullanıldığında**: TokenOrigin'in resmi runner görsellerindeki varsayılan yol — runner görselleri, vLLM sürümünden bağımsız olarak her zaman Ray paketiyle birlikte gönderilir. Ayrıca, arka uç parametrelerinde `--distributed-executor-backend` açıkça `ray`'e veya `mp` olmayan herhangi bir değere (ör. `external_launcher`) ayarlandığında da kullanılır.
+- **Çalışma şekli**: TokenOrigin, küme oluşturmak için katılan her düğümde bir [Ray](https://ray.io) yardımcı süreci başlatır. Lider düğüm ana vLLM sürecini ve API sunucusunu çalıştırırken Ray düğümler arasındaki görev planlamasını koordine eder.
 
 ##### MultiProcessing Arka Ucu { #multiprocessing-backend }
 
-- **Kullanıldığında**: `--distributed-executor-backend=mp` arka uç parametrelerinde açıkça ayarlandığında; veya vLLM ≥ `0.18.0` üzerinde özel bir görüntü (`-custom` son ekine sahip arka uç sürümü) çalıştırırken — vLLM, Ray'i `0.18.0`'deki varsayılan bağımlılıklarından çıkardı, bu nedenle özel bir görüntü Ray içermeyebilir ve GPUStack, başlatma hatalarını önlemek için `mp`'ye geri döner.
-- **Çalışma şekli**: Ray yardımcı süreci olmadan vLLM'nin çok süreçli, çok düğümlü yürütmesi doğrudan kullanılır. GPUStack, küme yapısına göre `--nnodes`, `--node-rank`, `--master-addr` ve `--master-port` gibi topoloji argümanlarını ekler.
+- **Kullanıldığında**: `--distributed-executor-backend=mp` arka uç parametrelerinde açıkça ayarlandığında; veya vLLM ≥ `0.18.0` üzerinde özel bir görüntü (`-custom` son ekine sahip arka uç sürümü) çalıştırırken — vLLM, Ray'i `0.18.0`'deki varsayılan bağımlılıklarından çıkardı, bu nedenle özel bir görüntü Ray içermeyebilir ve TokenOrigin, başlatma hatalarını önlemek için `mp`'ye geri döner.
+- **Çalışma şekli**: Ray yardımcı süreci olmadan vLLM'nin çok süreçli, çok düğümlü yürütmesi doğrudan kullanılır. TokenOrigin, küme yapısına göre `--nnodes`, `--node-rank`, `--master-addr` ve `--master-port` gibi topoloji argümanlarını ekler.
 - **API sunucusu olmayan takipçiler**: Takipçi olarak planlanan örnekler otomatik olarak `--headless` alır; böylece yalnızca dağıtılmış hesaplamaya katılır ve **OpenAI API sunucusu başlatmazlar**. HTTP uç noktasını yalnızca lider sunar; tüm dış istekler liderden girip takipçilere iletilir. Takipçi örneğin günlüklerinde `--headless` görmek normaldir; bu örnekler bu nedenle API portu kullanmaz.
-- **Topoloji şekli**: GPUStack, paralellik yapılandırmasına (TP / PP / DP) bağlı olarak `dp_only`, `mp_only` veya `nested` parametre düzenlerinden birini otomatik olarak seçer.
+- **Topoloji şekli**: TokenOrigin, paralellik yapılandırmasına (TP / PP / DP) bağlı olarak `dp_only`, `mp_only` veya `nested` parametre düzenlerinden birini otomatik olarak seçer.
 
 
 !!! warning "Bilinen Sınırlamalar"
@@ -107,15 +107,15 @@ vLLM için desteklenen parametrelerin tam listesine [buradan](https://docs.vllm.
 
 Tek bir GPU'dan büyük dağıtılmış kümelere kadar çok çeşitli kurulumlarda düşük gecikme süresi ve yüksek verimli çıkarım sağlamak üzere tasarlanmıştır.
 
-Varsayılan olarak GPUStack, model meta verilerine dayalı olarak model örneği için VRAM gereksinimini tahmin eder.
+Varsayılan olarak TokenOrigin, model meta verilerine dayalı olarak model örneği için VRAM gereksinimini tahmin eder.
 
-Gerektiğinde GPUStack, geniş bağlamlı modeller için çeşitli parametreleri de otomatik olarak ayarlar. Ortak SGLang parametreleri şunları içerir:
+Gerektiğinde TokenOrigin, geniş bağlamlı modeller için çeşitli parametreleri de otomatik olarak ayarlar. Ortak SGLang parametreleri şunları içerir:
 
 - `--mem-fraction-static` (varsayılan: `0.9`): GPU başına ayrılabilir VRAM oranı. Zamanlayıcı bu değeri kaynak eşleştirme ve aday seçimi için kullanır. Modelin `backend_parameters`'sini kullanarak bunu geçersiz kılabilirsiniz.
-- `--context-length`: Model bağlam uzunluğu. Geniş bağlamlı modeller için, otomatik olarak tahmin edilen bağlam uzunluğu aygıt kapasitesini aşarsa GPUStack, kaynakların kısıtlı olduğu ortamlarda dağıtımı basitleştirmek için bu parametreyi `8192` olarak ayarlar. Bu parametreyi gerektiği gibi özelleştirebilirsiniz.
-- `--tp-size`: Tensör paralel boyutu. Açıkça sağlanmadığında, GPUStack bu parametreyi seçilen GPU'lara göre çıkarır ve ayarlar.
-- `--pp-size`: Boru hattı paralel boyutu. Çok düğümlü dağıtımlarda GPUStack, modele ve küme yapılandırmasına göre `--tp-size` ve `--pp-size` kombinasyonunu belirler.
-- Çok düğümlü bağımsız değişkenler: `--nnodes`, `--node-rank`, `--dist-init-addr`. Dağıtılmış çıkarım etkinleştirildiğinde GPUStack, çok düğümlü iletişimi başlatmak için bu bağımsız değişkenleri enjekte eder.
+- `--context-length`: Model bağlam uzunluğu. Geniş bağlamlı modeller için, otomatik olarak tahmin edilen bağlam uzunluğu aygıt kapasitesini aşarsa TokenOrigin, kaynakların kısıtlı olduğu ortamlarda dağıtımı basitleştirmek için bu parametreyi `8192` olarak ayarlar. Bu parametreyi gerektiği gibi özelleştirebilirsiniz.
+- `--tp-size`: Tensör paralel boyutu. Açıkça sağlanmadığında, TokenOrigin bu parametreyi seçilen GPU'lara göre çıkarır ve ayarlar.
+- `--pp-size`: Boru hattı paralel boyutu. Çok düğümlü dağıtımlarda TokenOrigin, modele ve küme yapılandırmasına göre `--tp-size` ve `--pp-size` kombinasyonunu belirler.
+- Çok düğümlü bağımsız değişkenler: `--nnodes`, `--node-rank`, `--dist-init-addr`. Dağıtılmış çıkarım etkinleştirildiğinde TokenOrigin, çok düğümlü iletişimi başlatmak için bu bağımsız değişkenleri enjekte eder.
 
 Daha fazla ayrıntı için lütfen [SGLang belgelerine](https://docs.sglang.ai/index.html) bakın.
 
@@ -129,7 +129,7 @@ SGLang Diffusion ayrıca görüntü ve video üretimini destekler. Doğrulanmı�
 
 #### Çalışanlar Arasında Dağıtılmış Çıkarım (Deneysel) { #distributed-inference-across-workers-experimental_1 }
 
-GPUStack'te birden fazla çalışan arasında dağıtılmış SGLang çıkarımını etkinleştirebilirsiniz.
+TokenOrigin'te birden fazla çalışan arasında dağıtılmış SGLang çıkarımını etkinleştirebilirsiniz.
 
 !!! warning "Bilinen Sınırlamalar"
 
@@ -171,7 +171,7 @@ SGLang için desteklenen parametrelerin tam listesine [buradan](https://docs.sgl
 
 MindIE, [burada](https://www.hiascend.com/software/mindie/modellist) listelenen çeşitli modelleri destekler.
 
-GPUStack içinde [büyük dil modellerini (LLM'ler)](https://www.hiascend.com/software/mindie/modellist) ve [çok modlu dil modellerini (VLM'ler)](https://www.hiascend.com/software/mindie/modellist) destekleyin.
+TokenOrigin içinde [büyük dil modellerini (LLM'ler)](https://www.hiascend.com/software/mindie/modellist) ve [çok modlu dil modellerini (VLM'ler)](https://www.hiascend.com/software/mindie/modellist) destekleyin.
 
 Ancak _yerleştirme modelleri_ ve _çok modlu nesil modeller_ henüz desteklenmemektedir.
 
@@ -179,7 +179,7 @@ Ancak _yerleştirme modelleri_ ve _çok modlu nesil modeller_ henüz desteklenme
 
 MindIE, [burada](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0001.html) belirtilen çeşitli özelliklere sahiptir.
 
-Şu anda GPUStack, [Quantization](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0279.html), [Genişletilmiş Bağlam Boyutu](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0295.html), [Dağıtılmış Çıkarım](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0296.html), [Mixture of Experts(MoE)](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0297.html) dahil olmak üzere bu yeteneklerin bir alt kümesini desteklemektedir. [Split Fuse](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0300.html), [Spekülatif Kod Çözme](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0301.html), [Çoklu Token Tahmini](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0500.html), [Önek Önbelleğe Alma](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0302.html), [İşlev Çağrısı](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0303.html), [Çok Modlu Anlama](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0304.html), [Çok Kafalı Gizli Dikkat(MLA)](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0305.html), [Tensör Paralelliği](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0511.html), [Bağlam Paralelliği](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0508.html), [Sıra Paralellik](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0517.html), [Uzman Paralelliği](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0509.html), [Veri Paralelliği](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0424.html), [Tampon Yanıtı (Ascend MindIE 2.0.RC1'den beri)](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0425.html). [KV Havuzu(Ascend MindIE 2.2.RC1'den beri)](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0538.html).
+Şu anda TokenOrigin, [Quantization](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0279.html), [Genişletilmiş Bağlam Boyutu](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0295.html), [Dağıtılmış Çıkarım](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0296.html), [Mixture of Experts(MoE)](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0297.html) dahil olmak üzere bu yeteneklerin bir alt kümesini desteklemektedir. [Split Fuse](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0300.html), [Spekülatif Kod Çözme](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0301.html), [Çoklu Token Tahmini](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0500.html), [Önek Önbelleğe Alma](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0302.html), [İşlev Çağrısı](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0303.html), [Çok Modlu Anlama](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0304.html), [Çok Kafalı Gizli Dikkat(MLA)](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0305.html), [Tensör Paralelliği](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0511.html), [Bağlam Paralelliği](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0508.html), [Sıra Paralellik](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0517.html), [Uzman Paralelliği](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0509.html), [Veri Paralelliği](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0424.html), [Tampon Yanıtı (Ascend MindIE 2.0.RC1'den beri)](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0425.html). [KV Havuzu(Ascend MindIE 2.2.RC1'den beri)](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0538.html).
 
 !!! note
 
@@ -191,7 +191,7 @@ MindIE, [burada](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindie
 
 MindIE'nin yapılandırılabilir [parametreleri](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_service0285.html) ve [ortam değişkenleri](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0416.html) vardır.
 
-JSON'u doğrudan yapılandırmayı önlemek için GPUStack aşağıdaki gibi bir dizi komut satırı parametresi sağlar.
+JSON'u doğrudan yapılandırmayı önlemek için TokenOrigin aşağıdaki gibi bir dizi komut satırı parametresi sağlar.
 
 | Parametre | Varsayılan | Aralık | Kapsam | Açıklama |
 |------------------------------------------------------|---------|--------------------------|----------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -255,9 +255,9 @@ JSON'u doğrudan yapılandırmayı önlemek için GPUStack aşağıdaki gibi bir
 
 !!! note
 
-    GPUStack, kullanıcıların model dağıtımı sırasında özel ortam değişkenleri eklemesine olanak tanır, ancak bazı değişkenler GPUStack yönetimiyle çakışabilir.
+    TokenOrigin, kullanıcıların model dağıtımı sırasında özel ortam değişkenleri eklemesine olanak tanır, ancak bazı değişkenler TokenOrigin yönetimiyle çakışabilir.
 
-    Dolayısıyla GPUStack bu değişkenleri geçersiz kılacak/önleyecektir. Lütfen model örneği günlüklerinin çıktısını beklentilerinizle karşılaştırın.
+    Dolayısıyla TokenOrigin bu değişkenleri geçersiz kılacak/önleyecektir. Lütfen model örneği günlüklerinin çıktısını beklentilerinizle karşılaştırın.
 
 ## VoxBox { #voxbox }
 

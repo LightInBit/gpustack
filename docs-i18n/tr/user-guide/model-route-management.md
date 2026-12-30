@@ -4,7 +4,7 @@ translation_status: translated
 
 # Model Rotaları Yönetimi { #model-route-management }
 
-GPUStack model rotası yönetimi sağlar. Model rotalarıyla model takma adları, trafik dağıtımı, olağanüstü durum kurtarma ve hem herkese açık hem de özel modeller için ortak bir giriş noktası oluşturabilirsiniz.
+TokenOrigin model rotası yönetimi sağlar. Model rotalarıyla model takma adları, trafik dağıtımı, olağanüstü durum kurtarma ve hem herkese açık hem de özel modeller için ortak bir giriş noktası oluşturabilirsiniz.
 
 ## Rota Oluştur { #create-route }
 
@@ -24,11 +24,11 @@ GPUStack model rotası yönetimi sağlar. Model rotalarıyla model takma adları
 
 ## Yük Dengeleme { #load-balancing }
 
-Bir model rotasının birden fazla hedefi varsa her isteği hangi hedefin karşılayacağını GPUStack ağ geçidindeki yük dengeleme (LB) eklentisi seçer. Davranış rota yapılandırmasından türetilir: hedef ağırlıkları ve etkin politika eklentileri (Oturum Yakınlığı, En Az İşlenmekte Olan İstek, Karar Hizmeti Yönlendirmesi) birlikte gösterilen `Route By` modunu belirler.
+Bir model rotasının birden fazla hedefi varsa her isteği hangi hedefin karşılayacağını TokenOrigin ağ geçidindeki yük dengeleme (LB) eklentisi seçer. Davranış rota yapılandırmasından türetilir: hedef ağırlıkları ve etkin politika eklentileri (Oturum Yakınlığı, En Az İşlenmekte Olan İstek, Karar Hizmeti Yönlendirmesi) birlikte gösterilen `Route By` modunu belirler.
 
 ### Yönlendirme Yöntemi { #route-by }
 
-Rota listesindeki `Route By` sütunu, isteklerin hedeflere nasıl dağıtıldığını gösterir. GPUStack bu değeri her rota değişikliğinde hedef ağırlıklarından ve etkin politika eklentilerinden hesaplar; değer istemci tarafından girilmez.
+Rota listesindeki `Route By` sütunu, isteklerin hedeflere nasıl dağıtıldığını gösterir. TokenOrigin bu değeri her rota değişikliğinde hedef ağırlıklarından ve etkin politika eklentilerinden hesaplar; değer istemci tarafından girilmez.
 
 | Şuna Göre Yönlendir | Yapılandırma şekli | Yönlendirme davranışı |
 | --- | --- | --- |

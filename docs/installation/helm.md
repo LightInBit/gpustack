@@ -1,10 +1,10 @@
 # Installation via Helm
 
-Since v2.2.0, GPUStack can be deployed on Kubernetes with an in-cluster [Higress](https://higress.io/) API gateway using the official Helm chart.
+Since v2.2.0, TokenOrigin can be deployed on Kubernetes with an in-cluster [Higress](https://higress.io/) API gateway using the official Helm chart.
 
 !!! note
 
-    Deploying GPUStack on Kubernetes with Higress is currently considered **experimental**. Review the [limitations](#limitations) before proceeding.
+    Deploying TokenOrigin on Kubernetes with Higress is currently considered **experimental**. Review the [limitations](#limitations) before proceeding.
 
 ## Prerequisites
 
@@ -12,7 +12,7 @@ Since v2.2.0, GPUStack can be deployed on Kubernetes with an in-cluster [Higress
 | ---------- | ---------- |
 | Helm       | >= v3.18.4 |
 | Kubernetes | >= v1.30.0 |
-| GPUStack   | >= v2.2.0  |
+| TokenOrigin   | >= v2.2.0  |
 
 In addition:
 
@@ -21,9 +21,9 @@ In addition:
 
 ## Limitations
 
-- The GPUStack server is deployed as a `StatefulSet` and currently does **not** support more than one replica.
+- The TokenOrigin server is deployed as a `StatefulSet` and currently does **not** support more than one replica.
 - By default, the bundled embedded `PostgreSQL` database is used. It is recommended to specify an external database via `server.externalDatabaseURL` for production.
-- Higress plugins are served by a dedicated Deployment installed alongside GPUStack, running on the gpustack server image by default so its plugin modules stay version-locked to the server. The Higress gateway downloads plugins from this service on restart; if the service is unavailable, gateway startup is blocked until the plugins become accessible.
+- Higress plugins are served by a dedicated Deployment installed alongside TokenOrigin, running on the gpustack server image by default so its plugin modules stay version-locked to the server. The Higress gateway downloads plugins from this service on restart; if the service is unavailable, gateway startup is blocked until the plugins become accessible.
 - The bundled `higress-core` sub-chart deploys Higress as the cluster's ingress controller. If another ingress controller is already running, set `higress-core.enabled=false` and point `gateway.ingressClassname` at an existing Higress instance.
 
 ## Install k3s (optional)
@@ -42,9 +42,9 @@ Verify the setup:
 kubectl version
 ```
 
-## Install GPUStack with Helm
+## Install TokenOrigin with Helm
 
-The chart is published as an OCI artifact on Docker Hub at `oci://registry-1.docker.io/gpustack/gpustack-chart`. The chart version tracks the GPUStack release (e.g. chart `2.2.0` ships GPUStack `v2.2.0`).
+The chart is published as an OCI artifact on Docker Hub at `oci://registry-1.docker.io/gpustack/gpustack-chart`. The chart version tracks the TokenOrigin release (e.g. chart `2.2.0` ships TokenOrigin `v2.2.0`).
 
 Install the latest stable release. When `--version` is omitted, Helm resolves the newest stable chart version automatically and skips dev/pre-release builds:
 
@@ -59,7 +59,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
     This holds for the default `worker.enabled=false`. If you enable chart-managed workers on the server release (`worker.enabled=true`), the server release also renders objects with fixed names — the `worker-config` ConfigMap, the `worker` Service and the `registration-token` Secret — and registering the same namespace is then refused by the bootstrap pre-flight check (after the registration manifest has already replaced the `registration-token` Secret the server pod reads). With workers enabled on the server release, register the cluster into a different namespace instead.
 
-To pin a specific version, append `--version <chart-version>` (the chart version matches the GPUStack release, e.g. `2.2.0`):
+To pin a specific version, append `--version <chart-version>` (the chart version matches the TokenOrigin release, e.g. `2.2.0`):
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -67,7 +67,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
   --version <chart-version>
 ```
 
-By default, the `higress-core` sub-chart is enabled and deployed alongside GPUStack. If you already have Higress installed in your cluster, disable the bundled Higress and point GPUStack at your existing instance:
+By default, the `higress-core` sub-chart is enabled and deployed alongside TokenOrigin. If you already have Higress installed in your cluster, disable the bundled Higress and point TokenOrigin at your existing instance:
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -92,13 +92,13 @@ helm install gpustack-server ./gpustack-chart \
 
 ### Installing Higress Separately
 
-If you set `higress-core.enabled=false`, install a compatible Higress instance before deploying GPUStack:
+If you set `higress-core.enabled=false`, install a compatible Higress instance before deploying TokenOrigin:
 
 ```bash
 # Add the Higress Helm repository
 helm repo add higress.io https://higress.io/helm-charts
 
-# Install higress-core (match the version pinned by the GPUStack chart)
+# Install higress-core (match the version pinned by the TokenOrigin chart)
 helm install higress higress.io/higress-core \
   --namespace higress-system --create-namespace \
   --version 2.1.9
@@ -114,7 +114,7 @@ kubectl get ingressclass higress
 
 For Higress customization, refer to the [Higress documentation](https://higress.cn/en/docs/latest/ops/deploy-by-helm).
 
-## Accessing GPUStack
+## Accessing TokenOrigin
 
 Wait for the server pod to become ready:
 
@@ -129,7 +129,7 @@ kubectl exec -it -n gpustack-system gpustack-server-server-0 -- \
   cat /var/lib/gpustack/initial_admin_password
 ```
 
-If you did not set `server.ingress.hostname`, obtain the GPUStack UI address from the ingress, which carries the release name (`gpustack-server` for the default release):
+If you did not set `server.ingress.hostname`, obtain the TokenOrigin UI address from the ingress, which carries the release name (`gpustack-server` for the default release):
 
 ```bash
 kubectl get ingress -n gpustack-system gpustack-server \
@@ -175,7 +175,7 @@ Alternatively, add GPU clusters and worker nodes through the UI on the **Cluster
 
 ### Using an External Database
 
-By default GPUStack uses the embedded PostgreSQL database. To use an external PostgreSQL or MySQL database, set `server.externalDatabaseURL`:
+By default TokenOrigin uses the embedded PostgreSQL database. To use an external PostgreSQL or MySQL database, set `server.externalDatabaseURL`:
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -211,7 +211,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
 ### Sizing the Higress Gateway
 
-The Higress gateway (Envoy) carries all client inference traffic. Its memory footprint grows with route/configuration churn and the number of concurrent connections, and LLM workloads hold connections open for long streaming responses — so memory keeps climbing under sustained load. The bundled `higress-core` sub-chart defaults to `2` CPU / `2Gi` for both requests and limits, which is not enough for sustained operation; the GPUStack chart therefore raises the gateway **limits** to `4` CPU / `4096Mi` (requests keep the sub-chart defaults of `2` CPU / `2048Mi`).
+The Higress gateway (Envoy) carries all client inference traffic. Its memory footprint grows with route/configuration churn and the number of concurrent connections, and LLM workloads hold connections open for long streaming responses — so memory keeps climbing under sustained load. The bundled `higress-core` sub-chart defaults to `2` CPU / `2Gi` for both requests and limits, which is not enough for sustained operation; the TokenOrigin chart therefore raises the gateway **limits** to `4` CPU / `4096Mi` (requests keep the sub-chart defaults of `2` CPU / `2048Mi`).
 
 !!! warning
 
@@ -247,7 +247,7 @@ higress-core:
 
 Route and connection load is the steady part of the footprint; what makes it spike is request size. The gateway plugins that inspect or rewrite the request each buffer the whole request body, so memory scales with the request bytes in flight — concurrency multiplied by body size. Requests carrying base64-encoded images are the common way to get there: each image costs 1.33× its file size inside the JSON.
 
-The figures below come from one gateway pod (2 CPU / 4Gi) with the default GPUStack plugin chain, a mock upstream and 60 seconds of streaming load per case, each case started from a fresh pod. They are an order-of-magnitude reference, not a sizing formula:
+The figures below come from one gateway pod (2 CPU / 4Gi) with the default TokenOrigin plugin chain, a mock upstream and 60 seconds of streaming load per case, each case started from a fresh pod. They are an order-of-magnitude reference, not a sizing formula:
 
 | Images | Request body | Concurrency | In flight | Memory above idle |
 |---|---|---|---|---|
@@ -295,7 +295,7 @@ The gateway then carries only client inference traffic, and a gateway restart no
 
 ### Pulling Images From a Private Registry
 
-To pull all images (GPUStack server/worker, higress-plugins, and the bundled higress-core gateway/controller/pilot) from a mirrored private registry, override `global.hub`. This relies on Helm's global-values propagation, so a single setting covers every image:
+To pull all images (TokenOrigin server/worker, higress-plugins, and the bundled higress-core gateway/controller/pilot) from a mirrored private registry, override `global.hub`. This relies on Helm's global-values propagation, so a single setting covers every image:
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -349,7 +349,7 @@ The most commonly used parameters are listed below. For the complete and authori
 | `server.dataVolume.size`               | `100Gi`                  | Server data volume size (PVC).                                            |
 | `server.apiPort`                       | `30080`                  | API service port.                                                         |
 | `server.metricsPort`                   | `10161`                  | Server metrics port.                                                      |
-| `server.environmentConfig`             | `{}`                     | Extra environment variables for the GPUStack server.                      |
+| `server.environmentConfig`             | `{}`                     | Extra environment variables for the TokenOrigin server.                      |
 | `server.nodeSelector`                  | `{}`                     | Server pod nodeSelector; replaces `global.nodeSelector` when non-empty.    |
 | `gateway.ingressClassname`             | `higress`                | Higress IngressClass name; enables in-cluster gateway mode when found.     |
 | `higress-core.enabled`                 | `true`                   | Deploy the bundled Higress gateway; disable if already installed.          |
@@ -365,7 +365,7 @@ The most commonly used parameters are listed below. For the complete and authori
 | `worker.port`                          | `10150`                  | Worker service port.                                                      |
 | `worker.metricsPort`                   | `10151`                  | Worker metrics port.                                                      |
 | `worker.dataDir`                       | `/var/lib/gpustack`      | Host path mounted at `/var/lib/gpustack` inside each worker pod.           |
-| `worker.environmentConfig`             | `{}`                     | Extra environment variables for the GPUStack worker.                      |
+| `worker.environmentConfig`             | `{}`                     | Extra environment variables for the TokenOrigin worker.                      |
 
 ## Uninstallation
 
@@ -378,7 +378,7 @@ The release deploys more than the server: the `gpustack-operator` sub-chart brin
     kubectl get instances.worker.gpustack.ai -A; kubectl get workloads.kueue.x-k8s.io -A   # both empty before moving on
     ```
 
-    If Kueue is shared with other applications, do not use `--all` here or in step 3 — delete only GPUStack's objects. Everything the operator creates in Kueue is named with a `gpustack` prefix (`clusterqueue/gpustack--…`, `admissioncheck/gpustack-node-devices`). The cluster-scoped kinds select by name alone; the namespaced ones need the namespace carried along, because `-o name` omits it:
+    If Kueue is shared with other applications, do not use `--all` here or in step 3 — delete only TokenOrigin's objects. Everything the operator creates in Kueue is named with a `gpustack` prefix (`clusterqueue/gpustack--…`, `admissioncheck/gpustack-node-devices`). The cluster-scoped kinds select by name alone; the namespaced ones need the namespace carried along, because `-o name` omits it:
 
     ```bash
     kubectl get clusterqueues.kueue.x-k8s.io -o name | grep '/gpustack' \
@@ -405,7 +405,7 @@ The release deploys more than the server: the `gpustack-operator` sub-chart brin
     kubectl delete resourceflavors.kueue.x-k8s.io --all
     ```
 
-4. Uninstall **every** GPUStack release in the namespace. With the layout this page recommends — the server installed as `gpustack-server` with the default `worker.enabled=false`, and the same cluster registered through **Register Cluster**, which installs a worker-only release named `gpustack` into `gpustack-system` — the operator, Kueue and Node Feature Discovery all belong to the worker release, not the server release, so uninstalling the server release alone leaves the worker release and its controllers running. Check `helm list -n gpustack-system` and uninstall each GPUStack release it shows. If you registered the cluster into a different namespace (for example with `worker.enabled=true` on the server release, see the note above), repeat this uninstall in that namespace as well — its worker-only release carries its own operator, Kueue and Node Feature Discovery. Do not pass `--wait`: the Node Feature Discovery post-delete prune hook blocks the deletion wait for longer than its `--timeout`, and killing Helm to escape it leaves the prune RBAC behind ownerless (step 5 removes those by hand — and run step 5 even without `--wait`):
+4. Uninstall **every** TokenOrigin release in the namespace. With the layout this page recommends — the server installed as `gpustack-server` with the default `worker.enabled=false`, and the same cluster registered through **Register Cluster**, which installs a worker-only release named `gpustack` into `gpustack-system` — the operator, Kueue and Node Feature Discovery all belong to the worker release, not the server release, so uninstalling the server release alone leaves the worker release and its controllers running. Check `helm list -n gpustack-system` and uninstall each TokenOrigin release it shows. If you registered the cluster into a different namespace (for example with `worker.enabled=true` on the server release, see the note above), repeat this uninstall in that namespace as well — its worker-only release carries its own operator, Kueue and Node Feature Discovery. Do not pass `--wait`: the Node Feature Discovery post-delete prune hook blocks the deletion wait for longer than its `--timeout`, and killing Helm to escape it leaves the prune RBAC behind ownerless (step 5 removes those by hand — and run step 5 even without `--wait`):
 
     ```bash
     helm list -n gpustack-system -q | grep -E '^gpustack(-server)?$' \
@@ -429,9 +429,9 @@ The release deploys more than the server: the `gpustack-operator` sub-chart brin
     kubectl delete clusterrolebinding node-feature-discovery-prune --ignore-not-found
     ```
 
-    The `worker.gpustack.ai` group is always GPUStack's own — no other component uses it — so its CRDs are safe to delete unconditionally.
+    The `worker.gpustack.ai` group is always TokenOrigin's own — no other component uses it — so its CRDs are safe to delete unconditionally.
 
-6. Delete the CRDs the release leaves behind — **only the ones this release installed**. Deleting a CRD deletes every object of that kind in the whole cluster, so if the cluster already ran Kueue, Node Feature Discovery or Higress before GPUStack (see `higress-core.enabled` above) and anything else still uses them, leave their CRDs in place and skip this step for those groups. Discover what this release owns rather than guessing:
+6. Delete the CRDs the release leaves behind — **only the ones this release installed**. Deleting a CRD deletes every object of that kind in the whole cluster, so if the cluster already ran Kueue, Node Feature Discovery or Higress before TokenOrigin (see `higress-core.enabled` above) and anything else still uses them, leave their CRDs in place and skip this step for those groups. Discover what this release owns rather than guessing:
 
     ```bash
     kubectl get crd -o json | jq -r '.items[]
@@ -449,7 +449,7 @@ The release deploys more than the server: the `gpustack-operator` sub-chart brin
       mcpbridges.networking.higress.io wasmplugins.extensions.higress.io --ignore-not-found
     ```
 
-    The cluster provider's own CRDs are never GPUStack's to delete — `*.k3s.cattle.io` and `helm.cattle.io` on a k3s cluster, for instance, belong to the cluster.
+    The cluster provider's own CRDs are never TokenOrigin's to delete — `*.k3s.cattle.io` and `helm.cattle.io` on a k3s cluster, for instance, belong to the cluster.
 
 7. *(Optional)* Delete the namespace, which takes the Higress objects, the bootstrap ConfigMap, ServiceAccount and the registration token Secret with it. Know what goes with it: the namespace holds the server's PVC (`gpustack-data-dir-<release-name>-server-0`, e.g. `gpustack-data-dir-gpustack-server-server-0` for the default `gpustack-server` release), which carries the server's persisted data — the embedded PostgreSQL database with its users, models and clusters. On a `Delete` reclaim policy (the `local-path` default) the underlying volume is deleted as well. Keep the namespace if you want the data for a reinstall; otherwise delete the namespace (and the PVC first, if the reclaim policy does not already remove it):
 

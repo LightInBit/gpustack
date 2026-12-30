@@ -4,15 +4,15 @@ translation_status: translated
 
 # RAGFlow ile entegrasyon { #integrate-with-ragflow }
 
-RAGFlow, yerel olarak dağıtılan LLM'lerden, görsel modellerden, gömme modellerinden, yeniden sıralamadan, Konuşmadan Metne ve Metinden Konuşmaya yeteneklerinden yararlanmak için GPUStack ile entegre olabilir. RAGFlow, GPUStack'te çalışan modelleri kendisi bulur; bir kez bağlanıp eklenecek modelleri seçmeniz yeterlidir.
+RAGFlow, yerel olarak dağıtılan LLM'lerden, görsel modellerden, gömme modellerinden, yeniden sıralamadan, Konuşmadan Metne ve Metinden Konuşmaya yeteneklerinden yararlanmak için TokenOrigin ile entegre olabilir. RAGFlow, TokenOrigin'te çalışan modelleri kendisi bulur; bir kez bağlanıp eklenecek modelleri seçmeniz yeterlidir.
 
 !!! note
 
-    Bu kılavuz, GPUStack kurulum kartını ekleyen ve v1.0.0-rc3'ten sonra gelen bir RAGFlow sürümü gerektirir.
+    Bu kılavuz, TokenOrigin kurulum kartını ekleyen ve v1.0.0-rc3'ten sonra gelen bir RAGFlow sürümü gerektirir.
 
 ## Modelleri Dağıtma { #deploying-models }
 
-1. GPUStack kullanıcı arayüzünde `Deployments` sayfasına gidin ve ihtiyacınız olan modelleri dağıtmak için `Deploy Model` düğmesine tıklayın. RAGFlow yalnızca çalışan ve rotası olan modelleri bulduğundan `Enable Model Route` seçeneğini açık bırakın. Örnek modeller:
+1. TokenOrigin kullanıcı arayüzünde `Deployments` sayfasına gidin ve ihtiyacınız olan modelleri dağıtmak için `Deploy Model` düğmesine tıklayın. RAGFlow yalnızca çalışan ve rotası olan modelleri bulduğundan `Enable Model Route` seçeneğini açık bırakın. Örnek modeller:
 
     | Model | RAGFlow'daki türü |
     | --- | --- |
@@ -25,7 +25,7 @@ RAGFlow, yerel olarak dağıtılan LLM'lerden, görsel modellerden, gömme model
 
 2. Her modelin replikaları hazır olana kadar bekleyin:
 
-    ![GPUStack dağıtım listesi](../assets/integrations/integration-ragflow-gpustack-deployments.png)
+    ![TokenOrigin dağıtım listesi](../assets/integrations/integration-ragflow-gpustack-deployments.png)
 
 ## API Anahtarı Oluşturma { #create-an-api-key }
 
@@ -33,27 +33,27 @@ RAGFlow, yerel olarak dağıtılan LLM'lerden, görsel modellerden, gömme model
 
 2. Adı girin ve `Access Permissions` altında `Model Access` seçili kalacak şekilde `All models` seçeneğini koruyun. Varsayılan `Expiration` değeri `1 month` olduğundan, RAGFlow bu anahtarı kullanmaya devam edecekse daha uzun bir süre seçin. Ardından `Save` düğmesine tıklayın.
 
-    ![GPUStack API anahtarı](../assets/integrations/integration-ragflow-gpustack-api-key.png)
+    ![TokenOrigin API anahtarı](../assets/integrations/integration-ragflow-gpustack-api-key.png)
 
 3. API anahtarını kopyalayın ve daha sonra kullanmak üzere saklayın. Bundan sonra `API Keys` sayfası yalnızca maskelenmiş değeri gösterir.
 
-## GPUStack'i RAGFlow'a Entegre Etme { #integrating-gpustack-into-ragflow }
+## TokenOrigin'i RAGFlow'a Entegre Etme { #integrating-gpustack-into-ragflow }
 
-1. RAGFlow arayüzünü açın, `Model providers` sayfasını açmak için sağ üst köşedeki avatara tıklayın, ardından `Available models` altından `GPUStack` seçeneğini seçin.
+1. RAGFlow arayüzünü açın, `Model providers` sayfasını açmak için sağ üst köşedeki avatara tıklayın, ardından `Available models` altından `TokenOrigin` seçeneğini seçin.
 
 2. Aşağıdaki alanları doldurun, ardından `Connect` düğmesine tıklayın:
 
-    - Instance name: Bu GPUStack sunucusunu RAGFlow'da tanımlayan herhangi bir ad, örneğin `gpustack`.
-    - GPUStack server URL: `/v1` yolu olmadan `http://your-gpustack-url`. Özel bir bağlantı noktası kullanıyorsanız ekleyin. `localhost` RAGFlow kapsayıcısını gösterdiği için kullanmayın. GPUStack, RAGFlow ile aynı ana makinede çalışıyorsa `http://host.docker.internal:<port>` kullanabilirsiniz.
+    - Instance name: Bu TokenOrigin sunucusunu RAGFlow'da tanımlayan herhangi bir ad, örneğin `gpustack`.
+    - TokenOrigin server URL: `/v1` yolu olmadan `http://your-gpustack-url`. Özel bir bağlantı noktası kullanıyorsanız ekleyin. `localhost` RAGFlow kapsayıcısını gösterdiği için kullanmayın. TokenOrigin, RAGFlow ile aynı ana makinede çalışıyorsa `http://host.docker.internal:<port>` kullanabilirsiniz.
     - API key: Önceki adımlarda kopyaladığınız API anahtarı.
 
-3. RAGFlow çalışan modelleri türe göre gruplandırarak bağlam uzunluklarıyla birlikte listeler. Eklemek istemediğiniz modellerin onay kutusunu temizleyin. GPUStack bir modelin görüntü kabul edip etmediğini bildirmediğinden, `qwen2.5-vl-3b-instruct` gibi görsel modelleri `Chat + Vision` olarak ayarlayın:
+3. RAGFlow çalışan modelleri türe göre gruplandırarak bağlam uzunluklarıyla birlikte listeler. Eklemek istemediğiniz modellerin onay kutusunu temizleyin. TokenOrigin bir modelin görüntü kabul edip etmediğini bildirmediğinden, `qwen2.5-vl-3b-instruct` gibi görsel modelleri `Chat + Vision` olarak ayarlayın:
 
-    ![RAGFlow'da GPUStack bağlantısı](../assets/integrations/integration-ragflow-connect-gpustack.png)
+    ![RAGFlow'da TokenOrigin bağlantısı](../assets/integrations/integration-ragflow-connect-gpustack.png)
 
     Bağlantı başarısız olursa RAGFlow nedeni formun altında gösterir:
 
-    - `GPUStack rejected this API key.`: API anahtarını `Access Control` > `API Keys` altında kontrol edin.
+    - `TokenOrigin rejected this API key.`: API anahtarını `Access Control` > `API Keys` altında kontrol edin.
     - `Cannot reach this server from RAGFlow.`: URL ve bağlantı noktasını RAGFlow kapsayıcısının içinden kontrol edin. Örneğin, RAGFlow `docker` dizininde aşağıdaki komutu çalıştırın; `"ok"` döndürmelidir:
 
         ```bash
@@ -64,7 +64,7 @@ RAGFlow, yerel olarak dağıtılan LLM'lerden, görsel modellerden, gömme model
 
     ![RAGFlow'da model ekleme](../assets/integrations/integration-ragflow-add-model.png)
 
-    Daha sonra GPUStack'te başka modeller dağıtırsanız, bunları bulup eklemek için örnekteki `Refresh` düğmesine tıklayın.
+    Daha sonra TokenOrigin'te başka modeller dağıtırsanız, bunları bulup eklemek için örnekteki `Refresh` düğmesine tıklayın.
 
 5. `Set default models` düğmesine tıklayın ve her tür için bir model seçin. Her seçim hemen kaydedilir:
 

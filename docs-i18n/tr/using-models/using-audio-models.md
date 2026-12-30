@@ -4,15 +4,15 @@ translation_status: translated
 
 # Ses Modellerini Kullanma { #using-audio-models }
 
-GPUStack, hem Konuşmadan Metne hem de Metinden Konuşmaya modellerinin çalıştırılmasını destekler. Speech-to-Text modelleri çeşitli dillerdeki ses girişlerini yazılı metne dönüştürürken, Text-to-Speech modelleri yazılı metni doğal ve anlamlı konuşmaya dönüştürür.
+TokenOrigin, hem Konuşmadan Metne hem de Metinden Konuşmaya modellerinin çalıştırılmasını destekler. Speech-to-Text modelleri çeşitli dillerdeki ses girişlerini yazılı metne dönüştürürken, Text-to-Speech modelleri yazılı metni doğal ve anlamlı konuşmaya dönüştürür.
 
-Bu kılavuzda, GPUStack'te Konuşmadan Metne ve Metinden Konuşmaya modellerinin dağıtımı ve kullanımı konusunda size yol göstereceğiz.
+Bu kılavuzda, TokenOrigin'te Konuşmadan Metne ve Metinden Konuşmaya modellerinin dağıtımı ve kullanımı konusunda size yol göstereceğiz.
 
 ## Önkoşullar { #prerequisites }
 
 Başlamadan önce aşağıdakilere sahip olduğunuzdan emin olun:
 
-- GPUStack kurulu ve çalışıyor. Değilse, [Hızlı Başlangıç ​​Kılavuzu](../quickstart.md)'na bakın.
+- TokenOrigin kurulu ve çalışıyor. Değilse, [Hızlı Başlangıç ​​Kılavuzu](../quickstart.md)'na bakın.
 - Model dosyalarını indirmek için Hugging Face veya ModelScope'a erişim.
 
 ## Konuşmayı Metne Dönüştürme Modelini Çalıştırma { #running-speech-to-text-model }
@@ -21,7 +21,7 @@ Başlamadan önce aşağıdakilere sahip olduğunuzdan emin olun:
 
 Modeli Model Kataloğu'ndan dağıtmak için şu adımları izleyin:
 
-1. GPUStack kullanıcı arayüzünde `Model Catalog` sayfasına gidin.
+1. TokenOrigin kullanıcı arayüzünde `Model Catalog` sayfasına gidin.
 2. Kategori filtresinde `Speech-to-Text`'i seçin, ardından `Whisper-Large-V3-Turbo` modelini seçin.
 3. Her şeyi varsayılan olarak bırakın ve modeli dağıtmak için `Save` düğmesine tıklayın.
 
@@ -45,7 +45,7 @@ Dağıtımdan sonra model dağıtımının durumunu `Deployments` sayfasından i
 Akış transkripsiyonlarını almak için API'yi de kullanabilirsiniz. İşte curl'un kullanıldığı bir örnek:
 
 ```bash
-# Replace ${SERVER_URL} with your GPUStack server URL and ${YOUR_GPUSTACK_API_KEY} with your API key.
+# Replace ${SERVER_URL} with your TokenOrigin server URL and ${YOUR_GPUSTACK_API_KEY} with your API key.
 curl ${SERVER_URL}/v1/audio/transcriptions \
   -H "Content-Type: multipart/form-data" \
   -H "Authorization: Bearer ${YOUR_GPUSTACK_API_KEY}" \
@@ -67,7 +67,7 @@ Bu, kullanılabilir hale geldikçe akış transkripsiyon sonuçlarını döndür
 
 Modeli Model Kataloğu'ndan dağıtmak için şu adımları izleyin:
 
-1. GPUStack kullanıcı arayüzünde `Model Catalog` sayfasına gidin.
+1. TokenOrigin kullanıcı arayüzünde `Model Catalog` sayfasına gidin.
 2. Kategori filtresinde `Text-to-Speech`'i seçin, ardından `Qwen3-TTS-12Hz-1.7B-CustomVoice` modelini seçin.
 3. Her şeyi varsayılan olarak bırakın ve modeli dağıtmak için `Save` düğmesine tıklayın.
 
@@ -93,7 +93,7 @@ Dağıtımdan sonra model dağıtımının durumunu `Deployments` sayfasından i
 Akışlı ses çıkışı almak için API'yi de kullanabilirsiniz. İşte curl'un kullanıldığı bir örnek:
 
 ```bash
-# Replace ${SERVER_URL} with your GPUStack server URL and ${YOUR_GPUSTACK_API_KEY} with your API key.
+# Replace ${SERVER_URL} with your TokenOrigin server URL and ${YOUR_GPUSTACK_API_KEY} with your API key.
 curl ${SERVER_URL}/v1/audio/speech \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer ${YOUR_GPUSTACK_API_KEY}" \
@@ -116,11 +116,11 @@ Bu, ses çıkışını doğrudan yayınlayacak ve `play` komutunu kullanarak oyn
 
 ## Qwen3-TTS Kullanarak Ses Klonlama { #voice-cloning-using-qwen3-tts }
 
-GPUStack ayrıca Metinden Konuşmaya modelleriyle ses klonlamayı da destekler. İşte nasıl kullanılacağı:
+TokenOrigin ayrıca Metinden Konuşmaya modelleriyle ses klonlamayı da destekler. İşte nasıl kullanılacağı:
 
 ### Adım 1: Ses Klonlama Modelini Dağıtın { #step-1-deploy-voice-cloning-model }
 
-1. GPUStack kullanıcı arayüzünde `Model Catalog` sayfasına gidin.
+1. TokenOrigin kullanıcı arayüzünde `Model Catalog` sayfasına gidin.
 2. Kategori filtresinde `Text-to-Speech`'i seçin, ardından `Qwen3-TTS-12Hz-1.7B-Base` modelini seçin.
 3. Her şeyi varsayılan olarak bırakın ve modeli dağıtmak için `Save` düğmesine tıklayın.
 

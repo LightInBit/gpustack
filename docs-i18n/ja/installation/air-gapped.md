@@ -4,7 +4,7 @@ translation_status: translated
 
 # エアギャップ環境へのインストール { #air-gapped-installation }
 
-GPUStack は、インターネットに接続できないエアギャップ（オフライン）環境にインストールできます。
+TokenOrigin は、インターネットに接続できないエアギャップ（オフライン）環境にインストールできます。
 
 起動後はサーバー自体がこのドキュメントを配信します。下の[ドキュメント](#documentation)をご覧ください。
 
@@ -24,7 +24,7 @@ GPUStack は、インターネットに接続できないエアギャップ（�
 
 ### コンテナーイメージ { #container-images }
 
-GPUStack の[イメージセレクター](../image-selector/index.html)を使用すると、ダウンロードするイメージを簡単に選択できます。このドキュメントに同梱されたデータを使い、すべてブラウザー内で実行するため、インターネット接続なしでも動作します。バージョン一覧には、同梱時点までのリリースのみが含まれます。高度な同期や自動同期には、次のイメージ管理コマンドも使用できます。
+TokenOrigin の[イメージセレクター](../image-selector/index.html)を使用すると、ダウンロードするイメージを簡単に選択できます。このドキュメントに同梱されたデータを使い、すべてブラウザー内で実行するため、インターネット接続なしでも動作します。バージョン一覧には、同梱時点までのリリースのみが含まれます。高度な同期や自動同期には、次のイメージ管理コマンドも使用できます。
 
 - `gpustack copy-images`：レジストリ間でイメージを同期します。
 - `gpustack save-images`：イメージをダウンロードしてローカルに保存します。
@@ -35,9 +35,9 @@ GPUStack の[イメージセレクター](../image-selector/index.html)を使用
 
 - **イメージのコピー**
 
-GPUStack は、各種コンポーネントと推論バックエンドのコンテナーイメージを [Docker Hub](https://hub.docker.com/u/gpustack) と [Quay.io](https://quay.io/user/gpustack/) で提供しています。
+TokenOrigin は、各種コンポーネントと推論バックエンドのコンテナーイメージを [Docker Hub](https://hub.docker.com/u/gpustack) と [Quay.io](https://quay.io/user/gpustack/) で提供しています。
 
-インターネットに接続できるマシンから必要なコンテナーイメージを内部レジストリに転送するには、GPUStack の `copy-images` コマンドを使用します。
+インターネットに接続できるマシンから必要なコンテナーイメージを内部レジストリに転送するには、TokenOrigin の `copy-images` コマンドを使用します。
 
 ```bash
 sudo docker run --rm -it --entrypoint "" gpustack/gpustack \
@@ -84,7 +84,7 @@ sudo docker run --rm -it --entrypoint "" \
 
 対象がエアギャップ環境、またはインターネットに接続できない環境の場合は、接続可能なマシンで必要なイメージをダウンロードし、オフライン環境へ転送して読み込みます。
 
-この手順には、GPUStack の `save-images` と `load-images` コマンドを使用します。
+この手順には、TokenOrigin の `save-images` と `load-images` コマンドを使用します。
 
 **イメージのコピー**
 
@@ -132,7 +132,7 @@ sudo docker run --rm -it --entrypoint "" \
     /gpustack-air-gapped
 ```
 
-このコマンドは、指定したディレクトリ内のすべてのイメージパッケージをローカル Docker デーモンにインポートし、GPUStack から利用できるようにします。
+このコマンドは、指定したディレクトリ内のすべてのイメージパッケージをローカル Docker デーモンにインポートし、TokenOrigin から利用できるようにします。
 
 !!! note
 
@@ -142,7 +142,7 @@ sudo docker run --rm -it --entrypoint "" \
 
 ## インストール { #installation }
 
-必要なイメージを内部コンテナーレジストリに用意したら、エアギャップ環境に GPUStack をインストールできます。
+必要なイメージを内部コンテナーレジストリに用意したら、エアギャップ環境に TokenOrigin をインストールできます。
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -158,7 +158,7 @@ sudo docker run --rm -it --entrypoint "" \
 ### 認証が必要なレジストリからの推論バックエンドイメージの取得 { #pulling-inference-backend-images-from-a-secure-registry }
 
 内部コンテナーレジストリで認証が必要な場合は、  
-GPUStack ワーカーの起動時に次の環境変数を設定し、ランナーイメージを取得できるようにします。
+TokenOrigin ワーカーの起動時に次の環境変数を設定し、ランナーイメージを取得できるようにします。
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -173,7 +173,7 @@ GPUStack ワーカーの起動時に次の環境変数を設定し、ランナ�
 ### デフォルト以外の名前空間からの推論バックエンドイメージの取得 { #pulling-inference-backend-images-from-non-default-namespace }
 
 内部コンテナーレジストリでデフォルトの `gpustack` 以外の名前空間を使用する場合は、  
-GPUStack ワーカーの起動時に次の環境変数を設定し、ランナーイメージを取得できるようにします。
+TokenOrigin ワーカーの起動時に次の環境変数を設定し、ランナーイメージを取得できるようにします。
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -183,7 +183,7 @@ GPUStack ワーカーの起動時に次の環境変数を設定し、ランナ�
      --system-default-container-registry <your_internal_registry>
 ```
 
-GPUStack クラスターで管理するワーカーでは、代わりにクラスターの [Worker Configuration YAML](../user-guide/cluster-management.md#worker-configuration-yaml) で `container_namespace` を設定できます。この設定はデフォルトのワーカー、ランナー、ランタイムイメージに適用されるため、ワーカーイメージに個別のリポジトリー上書きが必要な場合を除き、`image_repo` を別途設定する必要はありません。
+TokenOrigin クラスターで管理するワーカーでは、代わりにクラスターの [Worker Configuration YAML](../user-guide/cluster-management.md#worker-configuration-yaml) で `container_namespace` を設定できます。この設定はデフォルトのワーカー、ランナー、ランタイムイメージに適用されるため、ワーカーイメージに個別のリポジトリー上書きが必要な場合を除き、`image_repo` を別途設定する必要はありません。
 
 `container_namespace` を設定すると、ワーカーが解決する他のデフォルト `gpustack/*` イメージにも適用されます。これには `benchmark-runner` とキャッシュサービスイメージが含まれます。使用するワークロードに必要なすべてのイメージをミラーしてください。
 

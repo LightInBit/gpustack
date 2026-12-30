@@ -4,15 +4,15 @@ translation_status: translated
 
 # カスタム推論バックエンドの利用 { #using-custom-inference-backends }
 
-このガイドでは、GPUStack にカスタム推論バックエンドを追加する方法を説明します。検証済みのコミュニティ設定の利用と、独自の設定の作成を扱います。
+このガイドでは、TokenOrigin にカスタム推論バックエンドを追加する方法を説明します。検証済みのコミュニティ設定の利用と、独自の設定の作成を扱います。
 
 パラメーターの説明は、[ユーザーガイド](../user-guide/inference-backend-management.md)をご覧ください。
 
 ## バックエンドの種類 { #backend-types }
 
-GPUStack は、3 種類の推論バックエンドに対応します。
+TokenOrigin は、3 種類の推論バックエンドに対応します。
 
-- **組み込み**：GPUStack が管理する事前設定済みのバックエンド（vLLM、MindIE、VoxBox、SGLang など）。ハードウェアに応じて自動最適化されます。
+- **組み込み**：TokenOrigin が管理する事前設定済みのバックエンド（vLLM、MindIE、VoxBox、SGLang など）。ハードウェアに応じて自動最適化されます。
 - **コミュニティ**：検証済みのカスタムバックエンド設定。実体は「community」ラベル付きの CustomBackend で、手動セットアップを簡単にします。
 - **カスタム**：独自の Docker イメージとコマンドで設定するバックエンド。
 

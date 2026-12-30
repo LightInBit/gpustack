@@ -4,7 +4,7 @@ translation_status: translated
 
 # 使用 DigitalOcean 添加 GPU 集群 { #adding-a-gpu-cluster-using-digitalocean }
 
-创建集群时，GPUStack 可以通过 DigitalOcean 创建 Worker，并将其加入 GPUStack 集群。
+创建集群时，乾元可以通过 DigitalOcean 创建 Worker，并将其加入乾元集群。
 
 ## 准备工作 { #preparation }
 
@@ -14,7 +14,7 @@ translation_status: translated
 
 > 注意：令牌权限范围必须设为 Full Access。如果通过 Custom Scopes 自选权限，删除 Droplet 时可能遇到问题。
 
-启动 GPUStack Server 时需要指定 `--server-external-url`。Droplet 创建并启动 Worker 后，该参数用于配置 Worker 的 `--server-url`。如果 GPUStack Server 位于代理后方，请填写代理地址，确保公网中的 Droplet 启动后能够通过该地址访问 GPUStack Server API。
+启动乾元 Server 时需要指定 `--server-external-url`。Droplet 创建并启动 Worker 后，该参数用于配置 Worker 的 `--server-url`。如果乾元 Server 位于代理后方，请填写代理地址，确保公网中的 Droplet 启动后能够通过该地址访问乾元 Server API。
 
 ## 创建 DigitalOcean 集群 { #create-digitalocean-cluster }
 
@@ -71,7 +71,7 @@ Worker Pool 支持通过标签和卷配置 Worker。创建并挂载到 Droplet �
 3. 等待 Droplet 启动。
 4. 等待分配公网 IP。
 5. 创建卷并挂载到 Droplet。
-6. Worker 进入 `Initialized` 状态，等待 Worker 容器启动并连接 GPUStack Server。
+6. Worker 进入 `Initialized` 状态，等待 Worker 容器启动并连接乾元 Server。
 
 Worker 进入 `Ready` 状态后，即可在其上部署模型。
 

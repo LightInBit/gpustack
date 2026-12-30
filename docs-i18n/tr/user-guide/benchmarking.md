@@ -4,7 +4,7 @@ translation_status: translated
 
 # Karşılaştırma { #benchmarking }
 
-GPUStack, çalışan model örnekleri üzerinde benchmark çalıştırabilir. Benchmark'lar çalışanlar tarafından özel bir konteyner imajında yürütülür; sonuçlar ve günlükler çalışanda saklanır.
+TokenOrigin, çalışan model örnekleri üzerinde benchmark çalıştırabilir. Benchmark'lar çalışanlar tarafından özel bir konteyner imajında yürütülür; sonuçlar ve günlükler çalışanda saklanır.
 
 ## Önkoşullar { #prerequisites }
 
@@ -31,7 +31,7 @@ Hedef, benchmark oluşturulurken sabitlenir. Değiştirilen URL'yi kullanmak iç
 
 ### ShareGPT İş Yükü Uzunlukları { #sharegpt-workload-lengths }
 
-Yerleşik ShareGPT veri kümesinde giriş token uzunluğu için isteğe bağlı alt sınır, üst sınır veya ikisini birden belirleyebilirsiniz. GPUStack, tokenleştiricinin saydığı token sayısı bu sınırlara uyan ilk tur istemlerini tutar. Çıkış token uzunluğu isteğe bağlıdır: ayarlanırsa seçilen her istem için aynı üst sınır istenir; ayarlanmazsa her istemin veri kümesindeki referans yanıt uzunluğu kullanılır. Aralığa uyan istem yoksa çalışma benchmark istekleri gönderilmeden başarısız olur.
+Yerleşik ShareGPT veri kümesinde giriş token uzunluğu için isteğe bağlı alt sınır, üst sınır veya ikisini birden belirleyebilirsiniz. TokenOrigin, tokenleştiricinin saydığı token sayısı bu sınırlara uyan ilk tur istemlerini tutar. Çıkış token uzunluğu isteğe bağlıdır: ayarlanırsa seçilen her istem için aynı üst sınır istenir; ayarlanmazsa her istemin veri kümesindeki referans yanıt uzunluğu kullanılır. Aralığa uyan istem yoksa çalışma benchmark istekleri gönderilmeden başarısız olur.
 
 ## Karşılaştırma Sonuçlarını Görüntüle { #view-benchmark-results }
 
@@ -41,9 +41,9 @@ Yerleşik ShareGPT veri kümesinde giriş token uzunluğu için isteğe bağlı 
 
 ## Kaydedilen izleme verileri { #saved-monitoring }
 
-GPUStack, yeni kıyaslamaların izleme verilerini sunucu veritabanına kaydeder. Varsayılan olarak gömülü PostgreSQL kullanılır. `--database-url` ile başka bir veritabanı yapılandırılabilir. Dağıtım kaynakları kaldırıldıktan sonra da **Stages and Monitoring** görünümünde kıyaslamanın tamamına ve ölçüm aşamalarına ait mevcut grafikler açılabilir. Kaynak metrikleri eksikse arşiv kısmi olabilir. Arşivlenmiş donanım ayrıntılarını görüntüleme yetkisi olan kullanıcılar, kayıt durumunun yanında sıkıştırılmış boyutu görebilir. Kıyaslama sonuçları arşivden bağımsız olarak görüntülenebilir.
+TokenOrigin, yeni kıyaslamaların izleme verilerini sunucu veritabanına kaydeder. Varsayılan olarak gömülü PostgreSQL kullanılır. `--database-url` ile başka bir veritabanı yapılandırılabilir. Dağıtım kaynakları kaldırıldıktan sonra da **Stages and Monitoring** görünümünde kıyaslamanın tamamına ve ölçüm aşamalarına ait mevcut grafikler açılabilir. Kaynak metrikleri eksikse arşiv kısmi olabilir. Arşivlenmiş donanım ayrıntılarını görüntüleme yetkisi olan kullanıcılar, kayıt durumunun yanında sıkıştırılmış boyutu görebilir. Kıyaslama sonuçları arşivden bağımsız olarak görüntülenebilir.
 
-Rota üzerinden çalışan bir kıyaslama oluşturulduğunda, seçilen dağıtımın çalışan replikaları kaydedilir. GPUStack, kaydedilen bir replikanın yeniden başlatıldığını, kaynaklarının yeniden tahsis edildiğini veya kaldırıldığını algılarsa kıyaslamanın canlı izleme verileri kullanılamaz. Arşiv, değişiklikten önceki uygun gözlemleri saklar ve kapsamı kısmi olarak işaretler.
+Rota üzerinden çalışan bir kıyaslama oluşturulduğunda, seçilen dağıtımın çalışan replikaları kaydedilir. TokenOrigin, kaydedilen bir replikanın yeniden başlatıldığını, kaynaklarının yeniden tahsis edildiğini veya kaldırıldığını algılarsa kıyaslamanın canlı izleme verileri kullanılamaz. Arşiv, değişiklikten önceki uygun gözlemleri saklar ve kapsamı kısmi olarak işaretler.
 
 Arşivler sıkıştırılır. Çalıştırma başına boyut sınırı hem sıkıştırılmış hem sıkıştırılmamış verilere uygulanır ve varsayılan olarak 256 MiB'dir. Yaklaşık altı dakika süren iki kıyaslamayla yapılan kapasite ölçümünde sıkıştırılmış veri, standart bir dağıtım için yaklaşık 177 KiB ve bir PD dağıtımı için 528 KiB olmuştur. Daha büyük çalıştırmalar daha büyük arşivler oluşturabilir. Veritabanı kapasitesini ve yedekleri planlarken arşivleri de hesaba katın.
 

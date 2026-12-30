@@ -8,11 +8,11 @@ translation_status: translated
 
 ## Развертывание модели { #deploy-the-model }
 
-Чтобы завершить развертывание модели, обратитесь к разделу **[Развертывание модели](../user-guide/model-deployment-management.md#deploy-model)** в документации GPUStack.
+Чтобы завершить развертывание модели, обратитесь к разделу **[Развертывание модели](../user-guide/model-deployment-management.md#deploy-model)** в документации TokenOrigin.
 
 ## Информация о доступе к API { #api-access-info }
 
-1. Войдите в веб-интерфейс GPUStack.
+1. Войдите в веб-интерфейс TokenOrigin.
 2. Перейдите на страницу **Маршруты**.
 3. В меню справа от целевой модели выберите **Информация о доступе к API**.
 
@@ -28,9 +28,9 @@ translation_status: translated
 
 Следуйте официальной документации n8n, чтобы выполнить самостоятельную установку, или используйте облачный сервис n8n напрямую: [https://docs.n8n.io/hosting/](https://docs.n8n.io/hosting/)
 
-## Интеграция GPUStack в n8n { #integrating-gpustack-in-n8n }
+## Интеграция TokenOrigin в n8n { #integrating-gpustack-in-n8n }
 
-Поскольку GPUStack предоставляет OpenAI-совместимый API, вы можете напрямую использовать узлы OpenAI в n8n для настройки:
+Поскольку TokenOrigin предоставляет OpenAI-совместимый API, вы можете напрямую использовать узлы OpenAI в n8n для настройки:
 
 1. Добавьте **Credential** в n8n.
 
@@ -42,7 +42,7 @@ translation_status: translated
 
    ![](../assets/integrations/n8n-05-02.png)
 
-2. Используйте учетные данные GPUStack.
+2. Используйте учетные данные TokenOrigin.
 
    ![](../assets/integrations/n8n-06.png)
    ![](../assets/integrations/n8n-07.png)

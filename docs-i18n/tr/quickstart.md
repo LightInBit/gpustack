@@ -4,18 +4,18 @@ translation_status: translated
 
 # Hızlı Başlangıç { #quickstart }
 
-Bu kılavuz, GPUStack'i kendi kendine barındırılan GPU sunucularında çalıştırma konusunda size yol gösterir. [bulut GPU'larını](./tutorials/adding-gpucluster-using-digitalocean.md) kullanmak veya [mevcut bir Kubernetes kümesiyle](./tutorials/adding-gpucluster-using-kubernetes.md) entegre etmek için ilgili eğitimlere bakın.
+Bu kılavuz, TokenOrigin'i kendi kendine barındırılan GPU sunucularında çalıştırma konusunda size yol gösterir. [bulut GPU'larını](./tutorials/adding-gpucluster-using-digitalocean.md) kullanmak veya [mevcut bir Kubernetes kümesiyle](./tutorials/adding-gpucluster-using-kubernetes.md) entegre etmek için ilgili eğitimlere bakın.
 
 !!! info "Önkoşullar"
 
-    1. En az bir NVIDIA GPU'ya sahip bir düğüm. Diğer GPU türleri için lütfen bir çalışan eklerken GPUStack kullanıcı arayüzündeki yönergeleri kontrol edin veya daha fazla ayrıntı için [Kurulum belgelerine](./installation/requirements.md) bakın.
+    1. En az bir NVIDIA GPU'ya sahip bir düğüm. Diğer GPU türleri için lütfen bir çalışan eklerken TokenOrigin kullanıcı arayüzündeki yönergeleri kontrol edin veya daha fazla ayrıntı için [Kurulum belgelerine](./installation/requirements.md) bakın.
     2. NVIDIA sürücüsünün, [Docker](https://docs.docker.com/engine/install/) ve [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html)'in çalışan düğümde yüklü olduğundan emin olun.
-    3. **(İsteğe bağlı)** GPUStack sunucusunu barındırmak için bir CPU düğümü. GPUStack sunucusu GPU gerektirmez ve yalnızca CPU içeren bir makinede çalışabilir. [Docker](https://docs.docker.com/engine/install/) kurulu olmalıdır. Docker Desktop (Windows ve macOS için) de desteklenmektedir. Özel bir CPU düğümü yoksa GPUStack sunucusu, GPU çalışan düğümüyle aynı makineye kurulabilir.
-    4. GPUStack çalışan düğümleri için yalnızca Linux desteklenir. Windows kullanıyorsanız WSL2 kullanmayı düşünün ve Docker Desktop'ı kullanmaktan kaçının. macOS, GPUStack çalışan düğümleri için desteklenmez.
+    3. **(İsteğe bağlı)** TokenOrigin sunucusunu barındırmak için bir CPU düğümü. TokenOrigin sunucusu GPU gerektirmez ve yalnızca CPU içeren bir makinede çalışabilir. [Docker](https://docs.docker.com/engine/install/) kurulu olmalıdır. Docker Desktop (Windows ve macOS için) de desteklenmektedir. Özel bir CPU düğümü yoksa TokenOrigin sunucusu, GPU çalışan düğümüyle aynı makineye kurulabilir.
+    4. TokenOrigin çalışan düğümleri için yalnızca Linux desteklenir. Windows kullanıyorsanız WSL2 kullanmayı düşünün ve Docker Desktop'ı kullanmaktan kaçının. macOS, TokenOrigin çalışan düğümleri için desteklenmez.
 
-## GPUStack'i yükleyin { #install-gpustack }
+## TokenOrigin'i yükleyin { #install-gpustack }
 
-[Docker](https://docs.docker.com/engine/install/) kullanarak GPUStack sunucusunu kurmak ve başlatmak için aşağıdaki komutu çalıştırın:
+[Docker](https://docs.docker.com/engine/install/) kullanarak TokenOrigin sunucusunu kurmak ve başlatmak için aşağıdaki komutu çalıştırın:
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -38,23 +38,23 @@ sudo docker run -d --name gpustack \
         --system-default-container-registry quay.io
     ```
 
-GPUStack başlangıç günlüklerini kontrol edin:
+TokenOrigin başlangıç günlüklerini kontrol edin:
 
 ```bash
 sudo docker logs -f gpustack
 ```
 
-GPUStack başladıktan sonra varsayılan yönetici şifresini almak için aşağıdaki komutu çalıştırın:
+TokenOrigin başladıktan sonra varsayılan yönetici şifresini almak için aşağıdaki komutu çalıştırın:
 
 ```bash
 sudo docker exec gpustack cat /var/lib/gpustack/initial_admin_password
 ```
 
-Tarayıcınızı açın ve GPUStack kullanıcı arayüzüne erişmek için `http://your_host_ip` seçeneğine gidin. Giriş yapmak için varsayılan kullanıcı adı olan `admin`'i ve yukarıda aldığınız şifreyi kullanın.
+Tarayıcınızı açın ve TokenOrigin kullanıcı arayüzüne erişmek için `http://your_host_ip` seçeneğine gidin. Giriş yapmak için varsayılan kullanıcı adı olan `admin`'i ve yukarıda aldığınız şifreyi kullanın.
 
 ## GPU Kümesi Kurma { #set-up-a-gpu-cluster }
 
-1. GPUStack kullanıcı arayüzünde `Clusters` sayfasına gidin.
+1. TokenOrigin kullanıcı arayüzünde `Clusters` sayfasına gidin.
 
 2. `Add Cluster` düğmesine tıklayın.
 
@@ -78,13 +78,13 @@ sudo docker run -d --name gpustack-worker \
       --advertise-address 192.168.1.2
 ```
 
-6. Çalışan düğümü GPUStack sunucusuna bağlamak için komutu çalıştırın.
+6. Çalışan düğümü TokenOrigin sunucusuna bağlamak için komutu çalıştırın.
 
-7. Çalışan düğüm başarıyla bağlandıktan sonra GPUStack kullanıcı arayüzündeki `Workers` sayfasında görünecektir.
+7. Çalışan düğüm başarıyla bağlandıktan sonra TokenOrigin kullanıcı arayüzündeki `Workers` sayfasında görünecektir.
 
 ## Bir Model Dağıtın { #deploy-a-model }
 
-1. GPUStack kullanıcı arayüzünde `Catalog` sayfasına gidin.
+1. TokenOrigin kullanıcı arayüzünde `Catalog` sayfasına gidin.
 
 2. Mevcut modeller listesinden `Qwen3.5-0.8B` modelini seçin.
 
@@ -92,11 +92,11 @@ sudo docker run -d --name gpustack-worker \
 
 ![katalogdan qwen3'ü dağıtın](assets/quick-start/quick-start-qwen3.png)
 
-4. GPUStack model dosyalarını indirmeye ve modeli dağıtmaya başlayacaktır. Dağıtım durumu `Running` gösterdiğinde model başarıyla dağıtılmıştır.
+4. TokenOrigin model dosyalarını indirmeye ve modeli dağıtmaya başlayacaktır. Dağıtım durumu `Running` gösterdiğinde model başarıyla dağıtılmıştır.
 
 !!! note
 
-    GPUStack, modelleri çalıştırmak için konteynerleri kullanır. İlk kez model dağıtımında, model dosyalarının ve kapsayıcı görüntülerinin indirilmesi biraz zaman alabilir. Dağıtım ilerlemesini izlemek için kullanıcı arayüzünde `View Logs` seçeneğine tıklayabilirsiniz.
+    TokenOrigin, modelleri çalıştırmak için konteynerleri kullanır. İlk kez model dağıtımında, model dosyalarının ve kapsayıcı görüntülerinin indirilmesi biraz zaman alabilir. Dağıtım ilerlemesini izlemek için kullanıcı arayüzünde `View Logs` seçeneğine tıklayabilirsiniz.
 
 ![model çalışıyor](assets/quick-start/model-running.png)
 
@@ -112,11 +112,11 @@ sudo docker run -d --name gpustack-worker \
 
 3. Oluşturulan API anahtarını kopyalayın ve güvenli bir yere kaydedin. Oluşturulduğunda yalnızca bir kez görebileceğinizi lütfen unutmayın.
 
-4. Artık GPUStack tarafından sağlanan OpenAI uyumlu API uç noktalarına erişmek için API anahtarını kullanabilirsiniz. Örneğin, curl'u aşağıdaki gibi kullanın:
+4. Artık TokenOrigin tarafından sağlanan OpenAI uyumlu API uç noktalarına erişmek için API anahtarını kullanabilirsiniz. Örneğin, curl'u aşağıdaki gibi kullanın:
 
 ```bash
 # Replace `your_api_key` and `your_gpustack_server_url`
-# with your actual API key and GPUStack server URL.
+# with your actual API key and TokenOrigin server URL.
 export GPUSTACK_API_KEY=your_api_key
 curl http://your_gpustack_server_url/v1/chat/completions \
   -H "Content-Type: application/json" \
@@ -139,4 +139,4 @@ curl http://your_gpustack_server_url/v1/chat/completions \
 
 ## Temizleme { #cleanup }
 
-Dağıtılan modeli kullanmayı tamamladıktan sonra, GPUStack kullanıcı arayüzünde `Deployments` sayfasına gidebilir ve kaynakları boşaltmak için modeli silebilirsiniz.
+Dağıtılan modeli kullanmayı tamamladıktan sonra, TokenOrigin kullanıcı arayüzünde `Deployments` sayfasına gidebilir ve kaynakları boşaltmak için modeli silebilirsiniz.

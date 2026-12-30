@@ -4,11 +4,11 @@ translation_status: translated
 
 # Gözlemlenebilirlik { #observability }
 
-Bu belge, Prometheus ve Grafana kullanılarak GPUStack Sunucusu/Çalışan/LLM sunan çalışma zamanı ölçümlerinin nasıl izleneceğini açıklamaktadır.
+Bu belge, Prometheus ve Grafana kullanılarak TokenOrigin Sunucusu/Çalışan/LLM sunan çalışma zamanı ölçümlerinin nasıl izleneceğini açıklamaktadır.
 
 ## Genel Bakış { #overview }
 
-GPUStack, model sunumu ve GPU kaynak yönetimi için kapsamlı bir ölçüm seti sağlar. Kullanıcılar, Prometheus ve Grafana'yı entegre ederek bu ölçümleri gerçek zamanlı olarak toplayabilir, saklayabilir ve görselleştirebilir, böylece etkili izleme ve sorun giderme işlemleri yapılabilir.
+TokenOrigin, model sunumu ve GPU kaynak yönetimi için kapsamlı bir ölçüm seti sağlar. Kullanıcılar, Prometheus ve Grafana'yı entegre ederek bu ölçümleri gerçek zamanlı olarak toplayabilir, saklayabilir ve görselleştirebilir, böylece etkili izleme ve sorun giderme işlemleri yapılabilir.
 
 ## Yerel model izleme { #native-model-monitoring }
 
@@ -19,7 +19,7 @@ GPUStack, model sunumu ve GPU kaynak yönetimi için kapsamlı bir ölçüm seti
 - GPU ve sunucu geçmişi sahip bilgisi içeren kararlı kimlikleri kullanır. Yeni geçmiş serileri için Worker'ları güncelleyin. Eski Worker'ların son bildirdiği değerler gösterilebilir; doğrulanamayan geçmiş GPU indekslerinden tahmin edilmez. Fiziksel değerler paylaşılan cihazdaki veya sunucudaki diğer iş yüklerini de içerir.
 - Motor geçmişi mevcut örnekleri ve gözlemlenen kaynak nesillerini; donanım geçmişi şu anda ilişkili cihazları ve kaydedilen sahipliği kapsar. Tam bir geçmiş yerleşim denetimi değildir.
 
-Model izleme, model panosuna yönlendirme ve kıyaslama izleme için kuruluşun Owner rolü veya platform yöneticisi erişimi gerekir. GPUStack ayrıca istenen dağıtımın veya kıyaslamanın ve ilişkili kaynakların görünürlüğünü denetler.
+Model izleme, model panosuna yönlendirme ve kıyaslama izleme için kuruluşun Owner rolü veya platform yöneticisi erişimi gerekir. TokenOrigin ayrıca istenen dağıtımın veya kıyaslamanın ve ilişkili kaynakların görünürlüğünü denetler.
 
 Worker ve GPU izleme ve panolarına yönlendirme, kaynak görünürlüğüne göre yetkilendirilir. Kuruluş üyeleri bu uçları görüntüleyebildikleri kaynaklar için kullanabilir. Grafana ve Prometheus proxy uçları kendi erişim izinlerini uygular.
 
@@ -27,7 +27,7 @@ API uçları `GET /v2/models/{id}/metrics` ve `GET /v2/models/{id}/resource-metr
 
 ## Dahili Gözlemlenebilirlik (Varsayılan) { #built-in-observability-default }
 
-Varsayılan olarak GPUStack gömülü Prometheus ve Grafana ile başlar. Bunlara şu yollarla erişebilirsiniz:
+Varsayılan olarak TokenOrigin gömülü Prometheus ve Grafana ile başlar. Bunlara şu yollarla erişebilirsiniz:
 
 - **Prometheus**: `http://your_gpustack_server_host_ip/prometheus`
 - **Grafana**: `http://your_gpustack_server_host_ip/grafana`
@@ -63,8 +63,8 @@ sudo docker compose -f docker-compose.external-observability.yaml up -d
 
 Zaten harici bir Prometheus/Grafana yığınınız varsa, bunu manuel olarak yapılandırabilirsiniz:
 
-1. **Prometheus'u GPUStack ölçümlerini çıkaracak şekilde yapılandırın**
-   GPUStack ölçüm uç noktası (varsayılan `:10161`) ve çalışan keşif uç noktası için hedefler ekleyin. Örnek:
+1. **Prometheus'u TokenOrigin ölçümlerini çıkaracak şekilde yapılandırın**
+   TokenOrigin ölçüm uç noktası (varsayılan `:10161`) ve çalışan keşif uç noktası için hedefler ekleyin. Örnek:
 
    ```yaml
    scrape_configs:
@@ -79,7 +79,7 @@ Zaten harici bir Prometheus/Grafana yığınınız varsa, bunu manuel olarak yap
          - targets: ["<gpustack_server_host>:10161"]
    ```
 
-   `tunnel` proxy modundaki worker'lara yalnızca sunucunun ileri vekil sunucusu (varsayılan port `30079`) üzerinden erişilebilir ve bu vekil, aktardığı her isteği doğrular. Bu worker'ların ölçümlerini kazanmak için, vekil atlama kimlik bilgisi olarak bir GPUStack API anahtarı (arayüzde oluşturun ve değiştirmeden kopyalayın — üretilen anahtar `gpustack_<access_key>_<secret_key>` biçimindedir) sunan bir iş ekleyin:
+   `tunnel` proxy modundaki worker'lara yalnızca sunucunun ileri vekil sunucusu (varsayılan port `30079`) üzerinden erişilebilir ve bu vekil, aktardığı her isteği doğrular. Bu worker'ların ölçümlerini kazanmak için, vekil atlama kimlik bilgisi olarak bir TokenOrigin API anahtarı (arayüzde oluşturun ve değiştirmeden kopyalayın — üretilen anahtar `gpustack_<access_key>_<secret_key>` biçimindedir) sunan bir iş ekleyin:
 
    ```yaml
      - job_name: gpustack-proxy-worker-discovery
@@ -91,16 +91,16 @@ Zaten harici bir Prometheus/Grafana yığınınız varsa, bunu manuel olarak yap
          - url: "http://<gpustack_server_host>:10161/metrics/proxy-targets"
            refresh_interval: 1m
    ```
-2. **GPUStack kontrol panellerini Grafana'ya aktarın**
+2. **TokenOrigin kontrol panellerini Grafana'ya aktarın**
    Başlangıç noktası olarak `docker-compose/grafana/grafana_dashboards/` dizininde sağlanan kontrol panellerini kullanın.
-3. **GPUStack'i Grafana'nıza yönlendirin**
+3. **TokenOrigin'i Grafana'nıza yönlendirin**
    Kontrol paneli yönlendirmelerinin çalışması için `GPUSTACK_GRAFANA_URL`'i harici olarak erişilebilen Grafana URL'sine ayarlayın. Bu, tarayıcı tarafından erişilebilen bir URL olmalıdır.
 
 ## Metriklere Erişim { #accessing-metrics }
 
-- **GPUStack Metrikleri Uç Noktası**:
+- **TokenOrigin Metrikleri Uç Noktası**:
   `http://<gpustack_server_host>:10161/metrics`'deki ölçümlere erişim
-- **GPUStack Çalışan Metrik Hedefleri**:
+- **TokenOrigin Çalışan Metrik Hedefleri**:
   `http://<gpustack_server_host>:10161/metrics/targets`'deki ölçümlere erişim
 - **Prometheus Kullanıcı Arayüzü**:
   Prometheus'a varsayılan olarak `http://<host>:19090` adresinden veya `--builtin-prometheus-port` / `GPUSTACK_BUILTIN_PROMETHEUS_PORT` ile yapılandırılan bağlantı noktasından erişin.
@@ -109,17 +109,17 @@ Zaten harici bir Prometheus/Grafana yığınınız varsa, bunu manuel olarak yap
 
 ## Eski Oluşturma Kurulumlarından Geçiş { #migration-from-older-compose-setups }
 
-Daha önce Prometheus/Grafana'yı GPUStack ile birlikte çalıştırmak için Docker Compose'u kullandıysanız:
+Daha önce Prometheus/Grafana'yı TokenOrigin ile birlikte çalıştırmak için Docker Compose'u kullandıysanız:
 
 - **Harici gözlemlenebilirliği koruyun (süreklilik için önerilir)**:
-  Mevcut Prometheus/Grafana konteynerlerinizi çalışır durumda bırakın. Prometheus kazıma hedeflerini yeni GPUStack ölçüm uç noktasına güncelleyin ve `GPUSTACK_GRAFANA_URL`'ı mevcut Grafana'nıza ayarlayın.
+  Mevcut Prometheus/Grafana konteynerlerinizi çalışır durumda bırakın. Prometheus kazıma hedeflerini yeni TokenOrigin ölçüm uç noktasına güncelleyin ve `GPUSTACK_GRAFANA_URL`'ı mevcut Grafana'nıza ayarlayın.
 
 - **Yerleşik gözlemlenebilirliğe geçin**:
-  Eski Prometheus/Grafana kapsayıcılarını durdurun, ardından en yeni `docker-compose.server.yaml`'yi (yalnızca GPUStack) kullanın. Yerleşik Grafana/Prometheus görevi devralacak. Eski yığını salt okunur olarak tutmadığınız sürece, eski Prometheus'un geçmiş ölçümleri taşınmayacaktır.
+  Eski Prometheus/Grafana kapsayıcılarını durdurun, ardından en yeni `docker-compose.server.yaml`'yi (yalnızca TokenOrigin) kullanın. Yerleşik Grafana/Prometheus görevi devralacak. Eski yığını salt okunur olarak tutmadığınız sürece, eski Prometheus'un geçmiş ölçümleri taşınmayacaktır.
 
 ## Metrik Eşlemeyi Özelleştirme { #customizing-metrics-mapping }
 
-GPUStack, yapılandırma API'si aracılığıyla metrik eşlemesinin dinamik olarak özelleştirilmesini destekler. Bu, hizmeti yeniden başlatmadan çalışma zamanı motor ölçümlerinin GPUStack ölçümleriyle nasıl eşlendiğini güncellemenize olanak tanır. Yapılandırma sunucuda merkezi olarak yönetilir ve HTTP API aracılığıyla erişilebilir veya değiştirilebilir.
+TokenOrigin, yapılandırma API'si aracılığıyla metrik eşlemesinin dinamik olarak özelleştirilmesini destekler. Bu, hizmeti yeniden başlatmadan çalışma zamanı motor ölçümlerinin TokenOrigin ölçümleriyle nasıl eşlendiğini güncellemenize olanak tanır. Yapılandırma sunucuda merkezi olarak yönetilir ve HTTP API aracılığıyla erişilebilir veya değiştirilebilir.
 
 ### API Uç Noktaları { #api-endpoints }
 
@@ -163,9 +163,9 @@ curl http://<gpustack_server_host>:<gpustack_server_port>/v2/metrics/default-con
 
 > **Not**: Yapılandırma geçerli JSON formatında sağlanmalıdır.
 
-## GPUStack Tarafından Ortaya Çıkan Metrikler { #metrics-exposed-by-gpustack }
+## TokenOrigin Tarafından Ortaya Çıkan Metrikler { #metrics-exposed-by-gpustack }
 
-Aşağıdaki metrikler GPUStack tarafından ortaya çıkarılmıştır ve Prometheus tarafından kazınabilir. Her metrik, küme, çalışan, model ve örnek tanımlamaya yönelik hiyerarşik etiketleri içerir.
+Aşağıdaki metrikler TokenOrigin tarafından ortaya çıkarılmıştır ve Prometheus tarafından kazınabilir. Her metrik, küme, çalışan, model ve örnek tanımlamaya yönelik hiyerarşik etiketleri içerir.
 
 ### LLM Hizmet Çalışma Zamanı Metrikleri { #llm-serving-runtime-metrics }
 

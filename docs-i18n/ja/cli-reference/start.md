@@ -6,7 +6,7 @@ hide:
 
 # gpustack start { #gpustack-start }
 
-GPUStackのサーバーまたはワーカーを起動します。
+TokenOriginのサーバーまたはワーカーを起動します。
 
 ```bash
 gpustack start [OPTIONS]
@@ -43,18 +43,18 @@ gpustack start [OPTIONS]
 | `--data-dir` 値                          | （空）                                | データを保存するディレクトリー。デフォルトはOSによって異なります。 |
 | `--cache-dir` 値                         | （空）                                | キャッシュ（モデルファイルなど）を保存するディレクトリー。デフォルトは<data-dir>/cacheです。 |
 | `--huggingface-token` 値                 | （空）                                | Hugging Face Hubへの認証に使用するユーザーアクセストークン。`HF_TOKEN`環境変数でも設定できます。 |
-| `--insecure-tls`                            | `False`                                | GPUStack自身のHTTPS接続（ワーカーからサーバー、サーバーから外部認証IdP）のTLS検証を省略します。他の方法でサーバー証明書を検証できない、信頼済みネットワーク向けです。 |
+| `--insecure-tls`                            | `False`                                | TokenOrigin自身のHTTPS接続（ワーカーからサーバー、サーバーから外部認証IdP）のTLS検証を省略します。他の方法でサーバー証明書を検証できない、信頼済みネットワーク向けです。 |
 | `--bin-dir` 値                           | （空）                                | 追加バイナリー（バージョン別のバックエンド実行ファイルなど）を保存するディレクトリー。 |
 | `--pipx-path` 値                         | （空）                                | バージョン別のバックエンドをインストールするためのpipx実行ファイルのパス。 |
-| `--system-default-container-registry` 値 | `docker.io`                            | GPUStackがシステム用および推論用イメージを取得するデフォルトのコンテナーレジストリー。<br/>GPUStackの業務用イメージはすべて`gpustack`名前空間に配置してください。多階層の名前空間が必要な場合も、`awesome.com/amazing-group/amazing-subgroup/gpustack`のように最終階層を`gpustack`にします。このフラグ（またはサーバー/ワーカーの設定キー`system_default_container_registry`、環境変数`GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY`）には、`awesome.com/amazing-group/amazing-subgroup`のように親のパスを指定してください。<br/>デフォルトのGPUStackワーカー、ランナー、ランタイムイメージを別の名前空間に移すには、サーバー/ワーカーの設定キー`container_namespace`を設定してください。`--image-repo`と`--benchmark-image-repo`は、リポジトリー個別の上書きに使用します。 |
-| `--container-namespace` 値               | （空）                                | GPUStack のワーカー、ランナー、ランタイム、ベンチマーク、キャッシュサービスイメージのデフォルト名前空間。`container_namespace` 設定キーまたは `GPUSTACK_CONTAINER_NAMESPACE` 環境変数でも設定できます。 |
-| `--image-repo` 値                        | `gpustack/gpustack`                    | GPUStackコンテナーのデフォルトのイメージリポジトリーを上書きします。値にタグを含めないでください。GPUStackがバージョンタグを自動で付加します。<br/>イメージ`gpustack/gpustack:<tag>`が`gpustack`名前空間の外（例：`awesome.com/amazing-group/amazing-subgroup/gpustack-ai/gpustack:<tag>`）にある場合、まず`--system-default-container-registry=awesome.com/amazing-group/amazing-subgroup`で親の名前空間を含むレジストリーを指定し、次にこのフラグ（またはサーバー/ワーカーの設定キー`image_repo`、環境変数`GPUSTACK_IMAGE_REPO`）を`gpustack-ai/gpustack`に設定してください。 |
+| `--system-default-container-registry` 値 | `docker.io`                            | TokenOriginがシステム用および推論用イメージを取得するデフォルトのコンテナーレジストリー。<br/>TokenOriginの業務用イメージはすべて`gpustack`名前空間に配置してください。多階層の名前空間が必要な場合も、`awesome.com/amazing-group/amazing-subgroup/gpustack`のように最終階層を`gpustack`にします。このフラグ（またはサーバー/ワーカーの設定キー`system_default_container_registry`、環境変数`GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY`）には、`awesome.com/amazing-group/amazing-subgroup`のように親のパスを指定してください。<br/>デフォルトのTokenOriginワーカー、ランナー、ランタイムイメージを別の名前空間に移すには、サーバー/ワーカーの設定キー`container_namespace`を設定してください。`--image-repo`と`--benchmark-image-repo`は、リポジトリー個別の上書きに使用します。 |
+| `--container-namespace` 値               | （空）                                | TokenOrigin のワーカー、ランナー、ランタイム、ベンチマーク、キャッシュサービスイメージのデフォルト名前空間。`container_namespace` 設定キーまたは `GPUSTACK_CONTAINER_NAMESPACE` 環境変数でも設定できます。 |
+| `--image-repo` 値                        | `gpustack/gpustack`                    | TokenOriginコンテナーのデフォルトのイメージリポジトリーを上書きします。値にタグを含めないでください。TokenOriginがバージョンタグを自動で付加します。<br/>イメージ`gpustack/gpustack:<tag>`が`gpustack`名前空間の外（例：`awesome.com/amazing-group/amazing-subgroup/gpustack-ai/gpustack:<tag>`）にある場合、まず`--system-default-container-registry=awesome.com/amazing-group/amazing-subgroup`で親の名前空間を含むレジストリーを指定し、次にこのフラグ（またはサーバー/ワーカーの設定キー`image_repo`、環境変数`GPUSTACK_IMAGE_REPO`）を`gpustack-ai/gpustack`に設定してください。 |
 | `--gateway-mode` 値                      | `auto`                                 | ゲートウェイの動作モード。選択肢はembedded、in-cluster、external、disabled、auto（デフォルト）です。 |
 | `--gateway-kubeconfig` 値                | （空）                                | ゲートウェイ用kubeconfigファイルのパス。gateway-modeがexternalの場合のみ有効です。 |
 | `--gateway-namespace` 値                 | `higress-system`                       | ゲートウェイコンポーネントをデプロイする名前空間。 |
 | `--trusted-proxy-cidrs` 値               | (empty)                                | ゲートウェイ前方にデプロイされたプロキシの CIDR ネットワーク(複数回指定可)。クライアント IP の解決では、これらのプロキシを通じて `X-Forwarded-For` を右からたどります。未設定の場合はゲートウェイ自身が観測したアドレスのみが使用され、クライアントが送る転送ヘッダーで送信元アドレスを偽装することはできません。前方のプロキシが自身で `X-Forwarded-For` を追加する場合にのみ設定してください。 |
 | `--service-discovery-name` 値            | （空）                                | DNS上のサービスディスカバリーサービス名。サービスディスカバリーを使用してKubernetesにデプロイする場合のみ有効です。 |
-| `--namespace` 値                         | （空）                                | GPUStackがゲートウェイのルーティングルールとモデルインスタンスをデプロイするKubernetes名前空間。 |
+| `--namespace` 値                         | （空）                                | TokenOriginがゲートウェイのルーティングルールとモデルインスタンスをデプロイするKubernetes名前空間。 |
 
 ### サーバーオプション { #server-options }
 
@@ -63,19 +63,19 @@ gpustack start [OPTIONS]
 | `--port` 値                                   | `80`                                             | サーバーがバインドするポート。 |
 | `-t` 値, `--token` 値                          | （空）                                              | サーバーのみの新規インストールでは、トークンを指定すると組み込みの `Default Cluster` が作成されます。`--enable-worker` 使用時にトークンを省略すると、サーバーが生成し、組み込みワーカーも同じトークンを使います。既存のトークンは保持され、有効な値が `<data-dir>/token` に書き込まれます。 |
 | `--tls-port` 値                               | `443`                                            | TLSサーバーがバインドするポート。 |
-| `--api-port` 値                               | `30080`                                          | GPUStack APIサーバーがバインドするポート。 |
-| `--proxy-port` 値                             | `30079`                                          | GPUStackプロキシサーバーがバインドするポート。 |
+| `--api-port` 値                               | `30080`                                          | TokenOrigin APIサーバーがバインドするポート。 |
+| `--proxy-port` 値                             | `30079`                                          | TokenOriginプロキシサーバーがバインドするポート。 |
 | `--database-port` 値                          | `5432`                                           | 組み込みPostgresSQLデータベースのポート。 |
 | `--metrics-port` 値                           | `10161`                                          | サーバーメトリクスを公開するポート。 |
 | `--disable-metrics`                              | `False`                                          | サーバーメトリクスを無効にします。 |
-| `--disable-worker`                               | （空）                                          | （非推奨）GPUStackサーバーの組み込みワーカーを無効にします。新規インストールでは、デフォルトで組み込みワーカーは存在しません。必要な場合は'--enable-worker'で有効にしてください。どちらのフラグも設定されていない場合、後方互換性のため、v2.0.1より前の既存インストールでは組み込みワーカーがデフォルトで有効になります。 |
-| `--enable-worker`                                | `False`                                          | GPUStackサーバーの組み込みワーカーを有効にします。 |
+| `--disable-worker`                               | （空）                                          | （非推奨）TokenOriginサーバーの組み込みワーカーを無効にします。新規インストールでは、デフォルトで組み込みワーカーは存在しません。必要な場合は'--enable-worker'で有効にしてください。どちらのフラグも設定されていない場合、後方互換性のため、v2.0.1より前の既存インストールでは組み込みワーカーがデフォルトで有効になります。 |
+| `--enable-worker`                                | `False`                                          | TokenOriginサーバーの組み込みワーカーを有効にします。 |
 | `--bootstrap-password` 値                     | 自動生成。                                  | デフォルトの管理者ユーザーの初期パスワード。 |
 | `--database-url` 値                           | 組み込みPostgreSQL。                             | データベースのURL。PostgreSQL 13.0+、MySQL 8.0.36+、およびopenGauss（postgresql://スキーム）やOceanBase（mysql://スキーム）などの互換データベースをサポートします。例：postgresql://username:password@host:port/dbnameまたはmysql://username:password@host:port/dbname |
 | `--redis-url` 値                              | None                                             | 共有された高速な状態を必要とする機能（LBプラグインの共有状態バックエンド）で使用する外部RedisのURL。形式：`redis://host[:port][/db]`。認証情報はゲートウェイCRに保存されてしまうため受け付けません。TLS（`rediss://`）はサポートしていません。 |
 | `--ssl-keyfile` 値                            | （空）                                          | SSLキーファイルのパス。 |
 | `--ssl-certfile` 値                           | （空）                                          | SSL証明書ファイルのパス。 |
-| `--ssl-ca-certfile` 値                        | （空）                                          | ワーカーがGPUStackサーバーを検証するために使用するPEM形式のCAバンドルのパス。サーバー証明書がプライベートCAで署名されている場合に必要です。 |
+| `--ssl-ca-certfile` 値                        | （空）                                          | ワーカーがTokenOriginサーバーを検証するために使用するPEM形式のCAバンドルのパス。サーバー証明書がプライベートCAで署名されている場合に必要です。 |
 | `--force-auth-localhost`                         | （未設定）                                          | （非推奨、効果なし）localhostからの呼び出しも常に認証されます。後方互換性のために残されており、将来のリリースで削除されます。 |
 | `--disable-update-check`                         | `False`                                          | 更新チェックを無効にします。 |
 | `--ota-server-url` 値                         | （空）                                          | 公式コンテンツソースを読み込むOTAサーバーのURL。インデックスとファイルは、そのURLの直下に配置します（例：https://ota.example.com/gpustack）。デフォルトは公開OTAサーバーです。ネットワークから到達できない場合は自分で用意したコピーを指定でき、独自リポジトリーから内部環境に配信する場合にも使用できます。3種類のコンテンツすべてに適用され、`Official`の状態と自動更新は維持されます。UIの`Reset to Official Source`でもこのURLに戻ります。[OTAコンテンツの更新](../user-guide/ota-content-updates.md)を参照してください。 |
@@ -106,7 +106,7 @@ gpustack start [OPTIONS]
 | `--cas-server-url` 値                         | （空）                                          | CAS（Central Authentication Service）サーバーのベースURL（例：`https://cas.example.com/cas`）。これを設定するとCASログインが有効になります。 |
 | `--cas-callback-url` 値                       | （空）                                          | CASサーバーに登録したCASコールバックURL。未設定の場合は`<server-url>/auth/cas/callback`を使用します。 |
 | `--cas-validate-endpoint` 値                  | `/p3/serviceValidate`                            | `--cas-server-url`を基準とするCASチケット検証エンドポイント。CAS 3.0より前のサーバーでは`/serviceValidate`を使用してください（属性はサポートされません）。 |
-| `--cas-username-attribute` 値                 | （空）                                          | GPUStackのユーザー名に使用するCAS XML属性名。未設定の場合はCASの`cas:user`要素を使用します。 |
+| `--cas-username-attribute` 値                 | （空）                                          | TokenOriginのユーザー名に使用するCAS XML属性名。未設定の場合はCASの`cas:user`要素を使用します。 |
 | `--cas-full-name-attribute` 値                | （空）                                          | ユーザーの氏名に使用するCAS XML属性名。 |
 | `--cas-avatar-attribute` 値                   | （空）                                          | ユーザーのアバターURLに使用するCAS XML属性名。 |
 | `--external-auth-provider-name` 値            | （空）                                          | ログインページのSSOボタンに表示するIDプロバイダー名（例：`Okta`）。未設定の場合はプロトコル名（OIDC/SAML/CAS）を使用します。 |
@@ -155,7 +155,7 @@ gpustack start [OPTIONS]
 | `--worker-ifname` 値                  | （空）                                | ワーカーノードのネットワークインターフェース名。デフォルトでは自動検出します。 |
 | `--kv-transfer-ifname` 値                      | （空）                                | 組み込みの vLLM NIXL と SGLang NIXL のデプロイで KV 転送に使用するインターフェースです。設定例には、Linux インターフェース `ens5f0`、RDMA HCA ポート `mlx5_2:1`、カンマ区切りのデバイス一覧 `ens5f0,ens6f0` があります。[KV 転送のインターフェース](../user-guide/pd-disaggregation.md#the-kv-transfer-interface)を参照してください。 |
 | `--proxy-mode` 値                     | （空）                                | モデルインスタンスへのアクセスに使用するプロキシーモード：`direct`、`worker`、`tunnel`（ワーカーがサーバーへ接続する方式。ファイアウォール/NAT配下のワーカー向け）。組み込みワーカーのデフォルトは`direct`、スタンドアロンワーカーは`worker`です。 |
-| `--benchmark-image-repo` 値           | `gpustack/benchmark-runner`            | GPUStackベンチマークコンテナーのデフォルトのイメージリポジトリーを上書きします。`--image-repo`と異なり、この値はそのまま使用されるためタグを含めてください。<br/>イメージ`gpustack/benchmark-runner:<tag>`が`gpustack`名前空間の外（例：`awesome.com/amazing-group/amazing-subgroup/gpustack-ai/benchmark-runner:<tag>`）にある場合、まず`--system-default-container-registry=awesome.com/amazing-group/amazing-subgroup`で親の名前空間を含むレジストリーを指定し、次にこのフラグ（またはワーカーの設定キー`benchmark_image_repo`、環境変数`GPUSTACK_BENCHMARK_IMAGE_REPO`）を`gpustack-ai/benchmark-runner:<tag>`に設定してください。 |
+| `--benchmark-image-repo` 値           | `gpustack/benchmark-runner`            | TokenOriginベンチマークコンテナーのデフォルトのイメージリポジトリーを上書きします。`--image-repo`と異なり、この値はそのまま使用されるためタグを含めてください。<br/>イメージ`gpustack/benchmark-runner:<tag>`が`gpustack`名前空間の外（例：`awesome.com/amazing-group/amazing-subgroup/gpustack-ai/benchmark-runner:<tag>`）にある場合、まず`--system-default-container-registry=awesome.com/amazing-group/amazing-subgroup`で親の名前空間を含むレジストリーを指定し、次にこのフラグ（またはワーカーの設定キー`benchmark_image_repo`、環境変数`GPUSTACK_BENCHMARK_IMAGE_REPO`）を`gpustack-ai/benchmark-runner:<tag>`に設定してください。 |
 | `--benchmark-dir` 値                  | `<data-dir>/benchmarks`                | ベンチマーク結果を保存するディレクトリー。 |
 | `--benchmark-max-duration-seconds` 値 | （空）                                | ベンチマークがタイムアウトするまでの最大時間。空の場合は無効です。 |
 
@@ -169,7 +169,7 @@ gpustack start [OPTIONS]
 
 ## 設定ファイル { #config-file }
 
-GPUStackのサーバーまたはワーカーの起動時に、YAML形式の設定ファイルで起動オプションを指定できます。
+TokenOriginのサーバーまたはワーカーの起動時に、YAML形式の設定ファイルで起動オプションを指定できます。
 以下は完全な設定例です。
 
 ```yaml

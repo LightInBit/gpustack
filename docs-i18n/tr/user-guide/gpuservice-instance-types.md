@@ -6,7 +6,7 @@ translation_status: translated
 
 GPU Hizmet Örnek Türleri, [GPU Hizmet Örneklerinin](gpuservice-instances.md) oluşturulduğu hesaplama şekillerini (yalnızca CPU veya hızlandırıcı destekli) tanımlar.
 
-[GPUStack Operatörü](https://github.com/gpustack/gpustack-operator) birden fazla üreticinin hızlandırıcılarını destekler — AMD, Ascend, Cambricon, Hygon, Iluvatar, MetaX, Moore Threads, NVIDIA ve T-Head. Her üretici için bir hızlandırıcı **münhasıran** (tüm cihaz), **paylaşılan** veya **mantıksal olarak dilimlenmiş** (bağımsız VRAM ve hesaplama bütçeleriyle yazılım bölünmesi) tahsis edilebilir. NVIDIA, T-Head ve Hygon ayrıca cihazın donanıma göre bölündüğü **fiziksel bölümlemeyi** (MIG) destekler. Üreticiye özel ayrıntılar için operatörün [hızlandırıcı destek matrisine](https://github.com/gpustack/gpustack-operator#accelerator-support) bakın.
+[TokenOrigin Operatörü](https://github.com/gpustack/gpustack-operator) birden fazla üreticinin hızlandırıcılarını destekler — AMD, Ascend, Cambricon, Hygon, Iluvatar, MetaX, Moore Threads, NVIDIA ve T-Head. Her üretici için bir hızlandırıcı **münhasıran** (tüm cihaz), **paylaşılan** veya **mantıksal olarak dilimlenmiş** (bağımsız VRAM ve hesaplama bütçeleriyle yazılım bölünmesi) tahsis edilebilir. NVIDIA, T-Head ve Hygon ayrıca cihazın donanıma göre bölündüğü **fiziksel bölümlemeyi** (MIG) destekler. Üreticiye özel ayrıntılar için operatörün [hızlandırıcı destek matrisine](https://github.com/gpustack/gpustack-operator#accelerator-support) bakın.
 
 ## Örnek Türlerine Göz Atma { #browsing-instance-types }
 

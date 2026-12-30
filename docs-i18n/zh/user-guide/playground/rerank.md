@@ -26,7 +26,7 @@ Rerank Playground 用于测试重排序模型，根据多条文本与查询的�
 
 ## 选择模型 { #select-model }
 
-单击 Playground 界面右上角的模型下拉菜单，选择 GPUStack 中可用的重排序模型。
+单击 Playground 界面右上角的模型下拉菜单，选择乾元中可用的重排序模型。
 
 ## 自定义参数 { #customize-parameters }
 

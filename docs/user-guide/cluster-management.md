@@ -1,6 +1,6 @@
 # Cluster Management
 
-GPUStack supports cluster-based worker management and provides multiple cluster types. You can provision a cluster through a `Cloud Provider` such as `DigitalOcean`, or create a self-hosted cluster and add workers using `Docker` run commands. Alternatively, you can register all nodes in a self-hosted `Kubernetes` cluster as GPUStack workers.
+TokenOrigin supports cluster-based worker management and provides multiple cluster types. You can provision a cluster through a `Cloud Provider` such as `DigitalOcean`, or create a self-hosted cluster and add workers using `Docker` run commands. Alternatively, you can register all nodes in a self-hosted `Kubernetes` cluster as TokenOrigin workers.
 
 ## Create Cluster
 
@@ -60,16 +60,16 @@ The `Advanced` settings expose the following Kubernetes deployment options:
     - `Host Path` — a path on the node, with a `Path Type` (e.g. `Directory`, `Directory (create if not exists)`, `File`, `Socket`, `Character Device`, `Block Device`).
     - `Persistent Volume Claim (PVC)` — an existing `PVC Name`, optionally read-only.
     - `ConfigMap` — a `ConfigMap Name`, optionally marked optional.
-- `Image Credentials` — image pull secrets used to pull GPUStack images from a private registry. For each entry, specify a `Registry`, `Username`, and `Password`.
-- `Node Selector` — confines this cluster's GPUStack workloads to nodes whose labels match. It is passed as the chart's `global.nodeSelector`, which each component falls back to, so it reaches the worker DaemonSets and the operator, and the components the operator deploys (Kueue, Node Feature Discovery's control plane, the CSI controllers) from the operator release that honours it. Two kinds of workload are left out on purpose: the ones that have to cover the nodes they serve (Node Feature Discovery's labeller, the CSI node plugins), because confining those would leave every other node unlabelled — including with the labels the workers themselves select on — and the chart's install hooks, which run before the release exists and so cannot wait on a label the release itself applies. A worker DaemonSet keeps its GPU vendor label as well as these; a node has to match both.
-- `Default Container Registry` — the default registry used to resolve GPUStack images for this cluster. Falls back to the server default when unset (placeholder `docker.io`).
-- `Operator Image` — override for the GPUStack Operator container image. Leave empty to use the server default.
+- `Image Credentials` — image pull secrets used to pull TokenOrigin images from a private registry. For each entry, specify a `Registry`, `Username`, and `Password`.
+- `Node Selector` — confines this cluster's TokenOrigin workloads to nodes whose labels match. It is passed as the chart's `global.nodeSelector`, which each component falls back to, so it reaches the worker DaemonSets and the operator, and the components the operator deploys (Kueue, Node Feature Discovery's control plane, the CSI controllers) from the operator release that honours it. Two kinds of workload are left out on purpose: the ones that have to cover the nodes they serve (Node Feature Discovery's labeller, the CSI node plugins), because confining those would leave every other node unlabelled — including with the labels the workers themselves select on — and the chart's install hooks, which run before the release exists and so cannot wait on a label the release itself applies. A worker DaemonSet keeps its GPU vendor label as well as these; a node has to match both.
+- `Default Container Registry` — the default registry used to resolve TokenOrigin images for this cluster. Falls back to the server default when unset (placeholder `docker.io`).
+- `Operator Image` — override for the TokenOrigin Operator container image. Leave empty to use the server default.
 - `GPU Service Static Access Address` — only shown when `Cluster Type` is `GPU Service`. The static address the operator uses to access GPU instances in this cluster (e.g. a LoadBalancer VIP). Optional.
 - `Worker Configuration YAML` — see [Worker Configuration YAML](#worker-configuration-yaml) below.
 
 #### Namespaces and Pod Security Admission
 
-GPUStack creates the namespaces it owns — `gpustack-system` (or whatever
+TokenOrigin creates the namespaces it owns — `gpustack-system` (or whatever
 `Namespace` is set to) and one `gpustack-<org>` per organization using the
 cluster — and labels each of them for
 [Pod Security Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/)
@@ -102,12 +102,12 @@ That is noise in a namespace where the exemption is expected, and it hides the
 warnings that matter elsewhere.
 
 **Blast radius.** `privileged` means every Pod in those namespaces is exempt
-from Pod Security Admission. That is a reason they are namespaces GPUStack
+from Pod Security Admission. That is a reason they are namespaces TokenOrigin
 creates and owns rather than ones shared with your own workloads: nothing else
 should be scheduled into them. The labels also do nothing about Kyverno,
 Gatekeeper or OPA — those are separate admission webhooks, and a policy of
 theirs that forbids host networking or device mounts will still reject these
-Pods. If your cluster runs one, allow the GPUStack namespaces there as well.
+Pods. If your cluster runs one, allow the TokenOrigin namespaces there as well.
 
 **Checking what a stricter level would refuse.** Against your own running
 workloads, without changing anything:
@@ -122,7 +122,7 @@ warns about each one that would be rejected, naming the controls it violates.
 
 #### Chart Values
 
-Registering a `Kubernetes` cluster installs the GPUStack Helm chart into it, and the options above are turned into values for that chart. `helmValues` reaches the same chart directly, for what those options do not cover: the keys are the chart's own, taken verbatim, so anything the chart or its sub-charts offer is configurable without waiting for an option of its own here.
+Registering a `Kubernetes` cluster installs the TokenOrigin Helm chart into it, and the options above are turned into values for that chart. `helmValues` reaches the same chart directly, for what those options do not cover: the keys are the chart's own, taken verbatim, so anything the chart or its sub-charts offer is configurable without waiting for an option of its own here.
 
 It has no field in the UI yet, so set it through the API. `PUT` replaces the whole cluster, so read the cluster first and send it back with `helmValues` added under `k8sOptions`:
 
@@ -143,7 +143,7 @@ curl -sS -X PUT -H "Authorization: Bearer <api-key>" \
   http://<server>/v2/clusters/<id>
 ```
 
-The values are merged over the ones derived from the cluster, per key and depth-first; a list replaces rather than extends, as it does in Helm itself. Keys are documented by the charts: the GPUStack chart's `values.yaml`, and for anything under `gpustack-operator`, the [GPUStack Operator chart](https://github.com/gpustack/gpustack-operator).
+The values are merged over the ones derived from the cluster, per key and depth-first; a list replaces rather than extends, as it does in Helm itself. Keys are documented by the charts: the TokenOrigin chart's `values.yaml`, and for anything under `gpustack-operator`, the [TokenOrigin Operator chart](https://github.com/gpustack/gpustack-operator).
 
 Some paths are refused rather than merged: the ones the server derives from this cluster's registration, which decide that the release matches the cluster it was issued for — where its workers report, which image they run, which registry that image comes from, which Secret carries the token. The API names the path it refused, and the `helmValues` field description carries the current list; this page does not repeat it, so the two cannot drift.
 
@@ -255,7 +255,7 @@ The same strip applies to cluster-scoped leftovers — an `instancetype.worker.g
 
 ### Creating DigitalOcean Cluster
 
-1. In the `Basic Configuration` step, the `Name` field is required and `Description` is optional. Create or select a Cloud Credential for communicating with the DigitalOcean API. Select a Region that supports GPU Droplets. You must also configure the `GPUStack Server URL`, which will be accessible from the newly created DigitalOcean Droplets.
+1. In the `Basic Configuration` step, the `Name` field is required and `Description` is optional. Create or select a Cloud Credential for communicating with the DigitalOcean API. Select a Region that supports GPU Droplets. You must also configure the `TokenOrigin Server URL`, which will be accessible from the newly created DigitalOcean Droplets.
 2. Click `Next`.
 3. Adding one or more `Worker Pools`. For each pool, `Name`, `Instance Type`, `OS Image`, `Replicas`, `Batch Size`, `Labels` and `Volumes` can be specified.
 4. Click `Save` after the worker pools are configured.
@@ -269,7 +269,7 @@ Additional worker pools can be added after the cluster is created.
 
 ### Creating SHUIHUA FUTURE Cluster
 
-1. In the `Basic Configuration` step, the `Name` field is required and `Description` is optional. Create or select a Cloud Credential for communicating with the Shuihua API. Shuihua has no regions, so there is none to select. You must also configure the `GPUStack Server URL`, which will be accessible from the newly created instances.
+1. In the `Basic Configuration` step, the `Name` field is required and `Description` is optional. Create or select a Cloud Credential for communicating with the Shuihua API. Shuihua has no regions, so there is none to select. You must also configure the `TokenOrigin Server URL`, which will be accessible from the newly created instances.
 2. `Default Container Registry` is required for this provider: Shuihua instances cannot reach Docker Hub, so a registry that resolves to one is rejected. The field suggests `quay.io` and `swr.cn-south-1.myhuaweicloud.com`, and accepts any other registry you can reach, such as your own Harbor or mirror.
 3. Click `Next`.
 4. Adding one or more `Worker Pools`. For each pool, `Name`, `Instance Type`, `OS Image`, `Replicas`, `Batch Size` and `Labels` can be specified. An `Instance Type` is a Shuihua spec template, listed with its GPU model, hourly price and remaining stock; a sold-out template cannot be selected. Volumes are not offered — Shuihua has no block storage API.
@@ -344,9 +344,9 @@ insecure_tls: false
 
 `kv_transfer_ifname` sets the cluster default for KV transfer in built-in vLLM NIXL and SGLang NIXL deployments. Use **Edit Worker** to select a local device on nodes with different interface names. See [KV interface selection](pd-disaggregation.md#the-kv-transfer-interface).
 
-The above YAML lists all currently supported options for the `Worker Configuration YAML`. For the meaning of each option, refer to the full GPUStack [config file documentation](../cli-reference/start.md#config-file). The `proxy_mode` option controls how the server reaches the worker — see [Worker Connection Modes](#worker-connection-modes).
+The above YAML lists all currently supported options for the `Worker Configuration YAML`. For the meaning of each option, refer to the full TokenOrigin [config file documentation](../cli-reference/start.md#config-file). The `proxy_mode` option controls how the server reaches the worker — see [Worker Connection Modes](#worker-connection-modes).
 
-`container_namespace` replaces the default `gpustack` namespace for GPUStack's default worker, runner, and runtime images. For example, with the cluster's `Default Container Registry` set to `registry.example.com` and `container_namespace: gpustack-ai`, the default worker image resolves to `registry.example.com/gpustack-ai/gpustack:<version>`, while runner and runtime images resolve under `registry.example.com/gpustack-ai/runner` and `registry.example.com/gpustack-ai/runtime`. An explicit `image_name_override` takes precedence over this setting. An explicit cluster `image_repo` overrides it for the worker image only; runner and runtime images continue to use `container_namespace`.
+`container_namespace` replaces the default `gpustack` namespace for TokenOrigin's default worker, runner, and runtime images. For example, with the cluster's `Default Container Registry` set to `registry.example.com` and `container_namespace: gpustack-ai`, the default worker image resolves to `registry.example.com/gpustack-ai/gpustack:<version>`, while runner and runtime images resolve under `registry.example.com/gpustack-ai/runner` and `registry.example.com/gpustack-ai/runtime`. An explicit `image_name_override` takes precedence over this setting. An explicit cluster `image_repo` overrides it for the worker image only; runner and runtime images continue to use `container_namespace`.
 
 The default container registry is not set in this YAML for either `Docker` or `Kubernetes` clusters; configure it through the cluster-level `Default Container Registry` option in the `Advanced` settings instead. For `Kubernetes` clusters, the `Namespace` option controls the Kubernetes resource namespace, not the container image namespace (see [Kubernetes Cluster Options](#kubernetes-cluster-options)).
 

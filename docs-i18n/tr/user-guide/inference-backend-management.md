@@ -4,7 +4,7 @@ translation_status: translated
 
 # Çıkarım Arka Uç Yönetimi { #inference-backend-management }
 
-GPUStack, yöneticilerin çıkarım arka uçlarını ve arka uç sürümlerini yapılandırmasına olanak tanır.
+TokenOrigin, yöneticilerin çıkarım arka uçlarını ve arka uç sürümlerini yapılandırmasına olanak tanır.
 
 Bu makale, Çıkarım Arka Uç sayfası için operasyonel bir kılavuz görevi görmektedir. Desteklenen yerleşik arka uçlar ve bunların yetenekleri için bkz. [Yerleşik Çıkarım Arka Uçları](built-in-inference-backends.md).
 
@@ -12,13 +12,13 @@ Bu makale, Çıkarım Arka Uç sayfası için operasyonel bir kılavuz görevi g
 
 ## Arka Uç Kaynakları { #backend-sources }
 
-GPUStack üç tür çıkarım arka ucunu destekler:
+TokenOrigin üç tür çıkarım arka ucunu destekler:
 
-- **Yerleşik**: GPUStack tarafından sağlanan önceden yapılandırılmış arka uçlar (ör. vLLM, MindIE, VoxBox). Bunlar silinemez.
+- **Yerleşik**: TokenOrigin tarafından sağlanan önceden yapılandırılmış arka uçlar (ör. vLLM, MindIE, VoxBox). Bunlar silinemez.
 - **Topluluk**: Topluluk Arka Uç Pazarı tarafından paylaşılan arka uçlar. Gerektiğinde bunları etkinleştirebilirsiniz.
 - **Custom**: Kendi konfigürasyonlarınızla oluşturduğunuz arka uçlar. Bunlar serbestçe eklenebilir, düzenlenebilir ve silinebilir.
 
-Yerleşik ve Topluluk listeleri GPUStack'i yükseltmeden kablosuz olarak güncellenir. Ayrıca her iki listeyi de kendi belgenize yönlendirebilirsiniz. Bkz. [OTA İçerik Güncellemeleri](ota-content-updates.md).
+Yerleşik ve Topluluk listeleri TokenOrigin'i yükseltmeden kablosuz olarak güncellenir. Ayrıca her iki listeyi de kendi belgenize yönlendirebilirsiniz. Bkz. [OTA İçerik Güncellemeleri](ota-content-updates.md).
 
 ## Parametre Açıklaması { #parameter-description }
 
@@ -81,7 +81,7 @@ Sürüm Yapılandırmaları parametre açıklaması:
 
 ## Bayrak Formatı { #flag-format }
 
-`Flag Format`, arka ucun başlatma komutunu birleştirirken GPUStack'in her `--key value` çiftini nasıl oluşturacağını kontrol eder. Arka uç seviyesinde yapılandırılır, bu arka ucu kullanan tüm model dağıtımları için geçerlidir ve çalışan konteyner başlatma komutunu birleştirdiğinde etkili olur.
+`Flag Format`, arka ucun başlatma komutunu birleştirirken TokenOrigin'in her `--key value` çiftini nasıl oluşturacağını kontrol eder. Arka uç seviyesinde yapılandırılır, bu arka ucu kullanan tüm model dağıtımları için geçerlidir ve çalışan konteyner başlatma komutunu birleştirdiğinde etkili olur.
 
 Mevcut değerler:
 

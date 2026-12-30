@@ -1,12 +1,12 @@
 # Upgrade via Helm
 
-You can upgrade a Kubernetes-based GPUStack installation with `helm upgrade`.
+You can upgrade a Kubernetes-based TokenOrigin installation with `helm upgrade`.
 
-The following upgrade instructions apply only to GPUStack v2.2.0 and later, which is the first version deployable via Helm.
+The following upgrade instructions apply only to TokenOrigin v2.2.0 and later, which is the first version deployable via Helm.
 
 !!! note
 
-    Deploying and upgrading GPUStack on Kubernetes with Higress is currently considered **experimental**.
+    Deploying and upgrading TokenOrigin on Kubernetes with Higress is currently considered **experimental**.
 
 !!! warning
 
@@ -18,14 +18,14 @@ The following upgrade instructions apply only to GPUStack v2.2.0 and later, whic
 
 ## Upgrade the Release
 
-Always pin the target version with `--version <chart-version>` so the upgrade lands on a known, reproducible release (the chart version matches the GPUStack release, e.g. `2.2.0`), and reuse the values you supplied at install time by passing the same `-f values.yaml` (and/or `--set`) flags you used originally, or `--reuse-values` to keep the previously applied values. The release name depends on the documentation you followed at install time — older instructions used `gpustack`, current ones use `gpustack-server` — so the snippet below derives it from the `meta.helm.sh/release-name` annotations on the namespace's StatefulSets (worker-only releases registered through GPUStack clusters own no StatefulSet and are excluded by the pattern) and only runs the upgrade when exactly one matching release is found:
+Always pin the target version with `--version <chart-version>` so the upgrade lands on a known, reproducible release (the chart version matches the TokenOrigin release, e.g. `2.2.0`), and reuse the values you supplied at install time by passing the same `-f values.yaml` (and/or `--set`) flags you used originally, or `--reuse-values` to keep the previously applied values. The release name depends on the documentation you followed at install time — older instructions used `gpustack`, current ones use `gpustack-server` — so the snippet below derives it from the `meta.helm.sh/release-name` annotations on the namespace's StatefulSets (worker-only releases registered through TokenOrigin clusters own no StatefulSet and are excluded by the pattern) and only runs the upgrade when exactly one matching release is found:
 
 ```bash
 RELEASE_NAME=$(kubectl get statefulset -n gpustack-system \
   -o jsonpath='{range .items[*]}{.metadata.annotations.meta\.helm\.sh/release-name}{"\n"}{end}' \
   | grep -E '^gpustack(-server)?$' | sort -u)
 [ "$(printf '%s\n' "$RELEASE_NAME" | grep -c .)" -eq 1 ] \
-  || { echo "expected one GPUStack server release in gpustack-system, got: '$RELEASE_NAME'" >&2; false; } \
+  || { echo "expected one TokenOrigin server release in gpustack-system, got: '$RELEASE_NAME'" >&2; false; } \
   && helm upgrade "$RELEASE_NAME" oci://registry-1.docker.io/gpustack/gpustack-chart \
     --namespace gpustack-system \
     --version <chart-version> \
@@ -38,10 +38,10 @@ RELEASE_NAME=$(kubectl get statefulset -n gpustack-system \
 
 ## Server and Worker Ordering
 
-The GPUStack server is deployed as a `StatefulSet` and chart-managed workers as `DaemonSet`s, so both are rolled to the new image as part of the release upgrade. Because the server and workers belong to the **same release**, the "server first, then workers" ordering cannot be enforced by a single `helm upgrade`. If strict ordering matters in your environment, wait for the server pod to become ready before allowing the worker pods to roll:
+The TokenOrigin server is deployed as a `StatefulSet` and chart-managed workers as `DaemonSet`s, so both are rolled to the new image as part of the release upgrade. Because the server and workers belong to the **same release**, the "server first, then workers" ordering cannot be enforced by a single `helm upgrade`. If strict ordering matters in your environment, wait for the server pod to become ready before allowing the worker pods to roll:
 
 ```bash
 kubectl rollout status statefulset/${RELEASE_NAME}-server -n gpustack-system
 ```
 
-Workers that were registered outside the chart through GPUStack clusters (for example, Docker or Kubernetes clusters added through the UI) are not managed by this Helm release and must be upgraded following the [Upgrade a Cluster Deployment](cluster.md) steps.
+Workers that were registered outside the chart through TokenOrigin clusters (for example, Docker or Kubernetes clusters added through the UI) are not managed by this Helm release and must be upgraded following the [Upgrade a Cluster Deployment](cluster.md) steps.

@@ -10,11 +10,11 @@ Bu size öğrenme, çıkarım, test etme ve ince ayar yapma gibi görevler için
 
 Temel olarak, her bir GPU Hizmet Örneği bir Kubernetes Pod tarafından desteklenir, dolayısıyla GPU örnekleri ile yalnızca CPU örneklerinin karıştırılması tüm makinenin (VM veya çıplak donanım) kaynak kullanımını iyileştirir.
 
-GPUStack birden fazla Kubernetes kümesini yönetir ve bunlardan herhangi birinde GPU Hizmet Örneklerini başlatmak için birleşik bir arayüz sağlar.
+TokenOrigin birden fazla Kubernetes kümesini yönetir ve bunlardan herhangi birinde GPU Hizmet Örneklerini başlatmak için birleşik bir arayüz sağlar.
 
-!!! note "GPUStack 2.2'den yükseltme mi yapıyorsunuz?"
+!!! note "TokenOrigin 2.2'den yükseltme mi yapıyorsunuz?"
 
-    GPUStack 2.3, yerinde yükseltmeyi kendisi tamamlayan güncel GPUStack Operator sürümünü içerir: çalışanın Deployment'ı eskisiyle yenisi aynı anda çalıştırılmadan değiştirilir (`Recreate`), çalışana 900 saniyelik başlangıç süresi tanınır ve v0.5.x'ten kalan uygulama başına eski Helm sürümleri çalışanın yönetimine alınır.
+    TokenOrigin 2.3, yerinde yükseltmeyi kendisi tamamlayan güncel TokenOrigin Operator sürümünü içerir: çalışanın Deployment'ı eskisiyle yenisi aynı anda çalıştırılmadan değiştirilir (`Recreate`), çalışana 900 saniyelik başlangıç süresi tanınır ve v0.5.x'ten kalan uygulama başına eski Helm sürümleri çalışanın yönetimine alınır.
 
     Yükseltilen çalışan sağlıklı olduktan sonra, operatörün temizleme komut dosyasıyla artık kalan v0.5.x planlama nesnelerini kaldırın:
 
@@ -79,21 +79,21 @@ Bu durumda, GPU Hizmet Örneklerine erişilebilmesi için `GPU Service Static Ac
 
 ![Ekran görüntüsü: GPU Hizmeti statik erişim adresini yapılandırma](../assets/gpuservice/instances/cluster-access-address-configure.png)
 
-#### GPUStack Çalışanının Ulaşılabilir Olduğundan Emin Olun { #ensure-the-gpustack-worker-is-reachable }
+#### TokenOrigin Çalışanının Ulaşılabilir Olduğundan Emin Olun { #ensure-the-gpustack-worker-is-reachable }
 
 Çoğu zaman, GPU Hizmetinin örnekleri yönetmek, oluşturmak, silmek ve izlemek için Kubernetes kümesine (tersine) ulaşması gerekir.
 
-GPUStack sunucusu Kubernetes kümesinin dışında konuşlandırılmışsa, GPUStack Worker **Tunnel** modunu etkinleştirmek için `Worker Configuration`'de `proxy_mode=tunnel`'i ayarlayın. Bu, çalışandan GPUStack sunucusuna uzun ömürlü bir bağlantı sağlar ve GPU Hizmetinin kümeye ulaşması için bir tünel sağlar.
+TokenOrigin sunucusu Kubernetes kümesinin dışında konuşlandırılmışsa, TokenOrigin Worker **Tunnel** modunu etkinleştirmek için `Worker Configuration`'de `proxy_mode=tunnel`'i ayarlayın. Bu, çalışandan TokenOrigin sunucusuna uzun ömürlü bir bağlantı sağlar ve GPU Hizmetinin kümeye ulaşması için bir tünel sağlar.
 
 ![Ekran görüntüsü: Çalışan Yapılandırmasında proxy_mode'u tünel olarak ayarlama](../assets/gpuservice/instances/cluster-worker-proxy-mode-configure.png)
 
-GPUStack sunucusu ile çalışan arasındaki bağlantıyı `Resources` > `Workers` sayfasında çalışanın `Status` sütununu kontrol ederek doğrulayabilirsiniz.
+TokenOrigin sunucusu ile çalışan arasındaki bağlantıyı `Resources` > `Workers` sayfasında çalışanın `Status` sütununu kontrol ederek doğrulayabilirsiniz.
 
 ![Ekran görüntüsü: Çalışan bağlantı durumu kontrol ediliyor](../assets/gpuservice/instances/cluster-worker-connectivity-state-check.png)
 
 ## Örnek Türlerinin Otomatik Keşfi { #automatic-discovery-of-instance-types }
 
-`GPU Service` özellikli bir Kubernetes kümesi ekledikten sonra, [GPUStack Operator](https://github.com/gpustack/gpustack-operator) otomatik olarak kümedeki GPU cihazlarını keşfeder, bilgilerini toplar ve GPU Hizmeti için karşılık gelen örnek türlerini oluşturur.
+`GPU Service` özellikli bir Kubernetes kümesi ekledikten sonra, [TokenOrigin Operator](https://github.com/gpustack/gpustack-operator) otomatik olarak kümedeki GPU cihazlarını keşfeder, bilgilerini toplar ve GPU Hizmeti için karşılık gelen örnek türlerini oluşturur.
 
 Bulut sunucusu türlerini yönetmek için bkz. [GPU Hizmet Bulut Sunucusu Türleri](gpuservice-instance-types.md). Bu sayfanın geri kalanında örneklerin dağıtılması ve yönetilmesi ele alınmaktadır.
 
@@ -139,7 +139,7 @@ Hızlandırıcı türü için `Configuration` paneli üç adede kadar tahsis mod
 
 Genel kaynak kullanımını iyileştirmek için GPU Hizmeti ayrıca yalnızca CPU örnek türlerini de destekler.
 
-Başlangıçta, GPUStack Operatörü yalnızca CPU örnek türü için sabit bir profil sağlar: `1 CPU + 2 GB RAM`. Özelleştirmek için [GPU Hizmet Örnek Türleri](gpuservice-instance-types.md)'ye bakın.
+Başlangıçta, TokenOrigin Operatörü yalnızca CPU örnek türü için sabit bir profil sağlar: `1 CPU + 2 GB RAM`. Özelleştirmek için [GPU Hizmet Örnek Türleri](gpuservice-instance-types.md)'ye bakın.
 
 ### Örnek Şablonu Seçimi { #instance-template-selection }
 

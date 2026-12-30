@@ -6,11 +6,11 @@ translation_status: translated
 
 ## OpenAI 互換 API { #openai-compatible-apis }
 
-GPUStack は `/v1` エンドポイントで [OpenAI 互換 API](https://platform.openai.com/docs/api-reference) を提供します。
+TokenOrigin は `/v1` エンドポイントで [OpenAI 互換 API](https://platform.openai.com/docs/api-reference) を提供します。
 
-OpenAI 互換 API をサポートするアプリケーションやフレームワークで、接続先を GPUStack の OpenAI 互換エンドポイントに指定するだけで、デプロイしたモデルを統合・利用できます。
+OpenAI 互換 API をサポートするアプリケーションやフレームワークで、接続先を TokenOrigin の OpenAI 互換エンドポイントに指定するだけで、デプロイしたモデルを統合・利用できます。
 
-GPUStack Server が音声の文字起こしや画像編集などの multipart 推論リクエストをプロキシする際、共通パーサーはテキストのみのフォームも multipart のまま扱い、同じ名前のフィールドを保持します。
+TokenOrigin Server が音声の文字起こしや画像編集などの multipart 推論リクエストをプロキシする際、共通パーサーはテキストのみのフォームも multipart のまま扱い、同じ名前のフィールドを保持します。
 
 ### 対応エンドポイント { #supported-endpoints }
 
@@ -69,9 +69,9 @@ SGLang Diffusion や vLLM-Omni など、OpenAI 動画プロトコルを実装し
 
 カテゴリー自体は参照画像や参照動画への対応を示しません。入力への対応は選択したモデルに依存します。
 
-非同期動画エンドポイント（`/v1/videos`、`/v1/videos/{video_id}`、`/v1/videos/{video_id}/content`）と同期エンドポイント（`/v1/videos/sync`）は、いずれも Higress のモデル Ingress 経由でルーティングされます。利用するには Higress ゲートウェイモードを有効にする必要があります。GPUStack 管理インスタンスと OpenAI 動画プロトコルに対応する外部プロバイダーの双方をモデルルート経由で提供できます。
+非同期動画エンドポイント（`/v1/videos`、`/v1/videos/{video_id}`、`/v1/videos/{video_id}/content`）と同期エンドポイント（`/v1/videos/sync`）は、いずれも Higress のモデル Ingress 経由でルーティングされます。利用するには Higress ゲートウェイモードを有効にする必要があります。TokenOrigin 管理インスタンスと OpenAI 動画プロトコルに対応する外部プロバイダーの双方をモデルルート経由で提供できます。
 
-状態確認、コンテンツのダウンロード、タスクの削除には、GPUStack が返した完全な動画 ID を使用します。作成レスポンスが Higress を通過する際、ゲートウェイはエンジンのネイティブタスク ID を自己ルーティング ID としてラップします（管理インスタンスは `gpustack_<route_id>-<instance_id>_<origin_video_id>`、外部プロバイダーは `gpustack_<route_id>-provider-<provider_id>_<origin_video_id>`）。後続リクエストはルートを解決し、ゲートウェイの `ext-auth` で認証・認可したうえで作成元のインスタンスまたはプロバイダーへ固定転送します。インスタンスが削除された場合や上流エンジンがタスクを失った場合は、HTTP 404 が返ることがあります。
+状態確認、コンテンツのダウンロード、タスクの削除には、TokenOrigin が返した完全な動画 ID を使用します。作成レスポンスが Higress を通過する際、ゲートウェイはエンジンのネイティブタスク ID を自己ルーティング ID としてラップします（管理インスタンスは `gpustack_<route_id>-<instance_id>_<origin_video_id>`、外部プロバイダーは `gpustack_<route_id>-provider-<provider_id>_<origin_video_id>`）。後続リクエストはルートを解決し、ゲートウェイの `ext-auth` で認証・認可したうえで作成元のインスタンスまたはプロバイダーへ固定転送します。インスタンスが削除された場合や上流エンジンがタスクを失った場合は、HTTP 404 が返ることがあります。
 
 MiniMax H3 のデプロイでは、API 呼び出し元は対象エンジンのネイティブパラメーターを直接送信します。SGLang Diffusion は `task`、`conditions`、`target` を使用し、vLLM-Omni は `extra_params` とエンジン固有の参照フィールド（`image_reference`、`video_reference`、`audio_reference`、`frame_indices`）を使用します。Video Playground は `POST /v1/videos` を送信する前に、画面の入力内容を選択したエンジンのネイティブパラメーターへ変換します。
 
@@ -79,7 +79,7 @@ Video Playground のクライアント側アップロード上限は、画像 1 
 
 ## Anthropic 互換 API { #anthropic-compatible-apis }
 
-GPUStack は Anthropic 互換の [`/v1/messages` API](https://platform.claude.com/docs/en/api/messages/create) を提供します。
+TokenOrigin は Anthropic 互換の [`/v1/messages` API](https://platform.claude.com/docs/en/api/messages/create) を提供します。
 
 ### 使用方法 { #usage_1 }
 
@@ -104,7 +104,7 @@ curl http://your_gpustack_server_url/v1/messages \
 
 検索拡張生成（RAG）におけるリランキングとは、検索した文書や知識ソースから、ユーザーへの提示や回答生成に利用する前に、最も関連性の高い情報を選ぶ処理です。
 
-OpenAI 互換 API は `rerank` エンドポイントを**提供しません**。GPUStack はこれを補うため、`/v1/rerank` で [Jina 互換 Rerank API](https://jina.ai/reranker/) を提供します。
+OpenAI 互換 API は `rerank` エンドポイントを**提供しません**。TokenOrigin はこれを補うため、`/v1/rerank` で [Jina 互換 Rerank API](https://jina.ai/reranker/) を提供します。
 
 ### 使用方法 { #usage_2 }
 
@@ -165,9 +165,9 @@ curl http://your_gpustack_server_url/v1/rerank \
 
 ## System One 判定 API { #system-one-decision-api }
 
-判定モデル（`decision` カテゴリのデプロイ）は、テキストを生成する代わりに System One（Jev）判定契約に応答します。state と一連の questions を渡すと、補完ではなく型付きの回答を返します。GPUStack はこの契約を `/v1/systemone` パスで提供します。
+判定モデル（`decision` カテゴリのデプロイ）は、テキストを生成する代わりに System One（Jev）判定契約に応答します。state と一連の questions を渡すと、補完ではなく型付きの回答を返します。TokenOrigin はこの契約を `/v1/systemone` パスで提供します。
 
-`model` フィールドは必須で、`/v1/chat/completions` とまったく同じくモデルルート名を指定します。GPUStack はモデルを解決し、リクエスト本文の残りとレスポンス全体を判定エンジンへそのまま透過します。
+`model` フィールドは必須で、`/v1/chat/completions` とまったく同じくモデルルート名を指定します。TokenOrigin はモデルを解決し、リクエスト本文の残りとレスポンス全体を判定エンジンへそのまま透過します。
 
 ### 使用方法 { #usage_3 }
 
@@ -229,7 +229,7 @@ curl http://your_gpustack_server_url/v1/systemone \
 | `score` | 順序付きレベルで state を評価 | レベル説明の順序付きリスト | `score`——レベルのインデックス |
 | `noul` | 二値（はい/いいえ）の質問 | `true` / `false` 両側の任意の説明 | `noul`——真偽値 |
 
-質問への回答は同じ ID で `answers` に返り、判定結果とともに `confidence` と `probabilities` が付きます。契約上の質問セットはオープンで、エンジンはさらに多くのフィールドを受け付けます。GPUStack が検証するのは `model` のみで、残りはそのまま転送します。判定モデルのデプロイについては、[判定モデルの利用](../using-models/using-decision-models.md)を参照してください。
+質問への回答は同じ ID で `answers` に返り、判定結果とともに `confidence` と `probabilities` が付きます。契約上の質問セットはオープンで、エンジンはさらに多くのフィールドを受け付けます。TokenOrigin が検証するのは `model` のみで、残りはそのまま転送します。判定モデルのデプロイについては、[判定モデルの利用](../using-models/using-decision-models.md)を参照してください。
 
 ## その他の API { #other-apis }
 

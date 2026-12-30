@@ -4,7 +4,7 @@ translation_status: translated
 
 # 环境变量 { #environment-variables }
 
-GPUStack 支持通过多种环境变量进行配置。
+乾元支持通过多种环境变量进行配置。
 
 大多数命令行参数也可通过带有 `GPUSTACK_` 前缀的全大写环境变量设置（例如，可通过 `GPUSTACK_DATA_DIR` 设置 `--data-dir`）。
 
@@ -21,14 +21,14 @@ GPUStack 支持通过多种环境变量进行配置。
 
 这意味着命令行参数始终覆盖环境变量，环境变量则覆盖配置文件中的值。
 
-## GPUStack 核心环境变量 { #gpustack-core-environment-variables }
+## 乾元核心环境变量 { #gpustack-core-environment-variables }
 
 这些环境变量通常用于集成第三方服务。
 
 **适用对象**列表示应在何处设置环境变量：
 
-- **Server** - 适用于 GPUStack Server。
-- **Worker** - 适用于 GPUStack Worker。
+- **Server** - 适用于乾元 Server。
+- **Worker** - 适用于乾元 Worker。
 - **模型** - 适用于模型部署配置。
 
 ### 代理配置 { #proxy-configuration }
@@ -50,7 +50,7 @@ GPUStack 支持通过多种环境变量进行配置。
 
 | 变量 | 说明 | 默认值 | 适用范围 |
 | --- | --- | --- | --- |
-| `GPUSTACK_DEBUG_ENABLE_TRACEMALLOC` | 启动时启用 Python 内存分配追踪。独立于 `--debug`；追踪会增加 CPU 和内存开销。修改后需要重启 GPUStack。 | `false` | Server 和 Worker |
+| `GPUSTACK_DEBUG_ENABLE_TRACEMALLOC` | 启动时启用 Python 内存分配追踪。独立于 `--debug`；追踪会增加 CPU 和内存开销。修改后需要重启乾元。 | `false` | Server 和 Worker |
 
 ### 数据库配置 { #database-configuration }
 
@@ -89,15 +89,15 @@ GPUStack 支持通过多种环境变量进行配置。
 
 | 变量                                           | 说明                                                                                                                                                                                                                | 默认值   | 适用对象 |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---------- |
-| `GPUSTACK_GATEWAY_PORT_CHECK_INTERVAL`             | GPUStack Server 检查内置网关监听端口的间隔，单位为秒。                                                                                                                                        | `2`       | Server     |
-| `GPUSTACK_GATEWAY_PORT_CHECK_RETRY_COUNT`          | GPUStack Server 检查内置网关监听端口的重试次数。                                                                                                                                                | `300`     | Server     |
+| `GPUSTACK_GATEWAY_PORT_CHECK_INTERVAL`             | 乾元 Server 检查内置网关监听端口的间隔，单位为秒。                                                                                                                                        | `2`       | Server     |
+| `GPUSTACK_GATEWAY_PORT_CHECK_RETRY_COUNT`          | 乾元 Server 检查内置网关监听端口的重试次数。                                                                                                                                                | `300`     | Server     |
 | `GPUSTACK_GATEWAY_AUTH_RECONCILE_INTERVAL_SECONDS` | Server 根据数据库重新计算网关本地认证 API key 的频率。绕过 ORM 的删除不会发出事件，因此在公共路由上，此值表示这类已删除 key 最长可能继续生效的时间。 | `30`      | Server     |
 | `GPUSTACK_GATEWAY_AUTH_ALLOW_CUSTOM_KEYS`          | 是否允许网关认证自定义 API key（用户自行提供密钥值的 key）。关闭时，key 仍可使用，但每次请求都由 Server 认证。开启时，key 会发布到网关配置中，并以密钥本身的无盐快速哈希作为索引；该哈希在不同部署间一致，因此弱密钥可被预计算表破解。`custom` 不要求密钥熵，因此允许用户自行选择密钥的环境应关闭此选项。每次协调时都会重新读取此值，所以关闭后会撤回开启期间已发布的自定义 key，而不只是影响新 key。 | `true`    | Server     |
 | `GPUSTACK_GATEWAY_AUTH_MAX_CR_BYTES`               | Server 写入网关认证插件的 key 表和公共路由规则的字节预算。应低于 etcd 约 1.5 MiB 的对象上限；超出预算的 key 会在每次请求时通过 Server 认证。                | `1100000` | Server     |
 | `GPUSTACK_GATEWAY_TLS_MIN_PROTOCOL_VERSION`        | 网关 HTTPS 监听器接受的最低 TLS 协议版本。可选值为 `TLSv1.0`、`TLSv1.1`、`TLSv1.2`、`TLSv1.3`，其他值会在启动时被拒绝。为空时，Higress 使用默认值，接受 TLS 1.0 和 1.1。在 `incluster` 模式下忽略此设置，详见下文。 | (empty)   | Server     |
 | `GPUSTACK_GATEWAY_TLS_MAX_PROTOCOL_VERSION`        | 上述监听器接受的最高 TLS 协议版本。可选值和适用范围相同，通常无需设置。                                                                                                                                         | (empty)   | Server     |
 
-TLS 协议版本配置会写入 `GPUSTACK_GATEWAY_MIRROR_INGRESS_NAME` 指定的 Ingress，GPUStack 为 LLM 路由生成的每个 Ingress 都从中复制版本上下限。
+TLS 协议版本配置会写入 `GPUSTACK_GATEWAY_MIRROR_INGRESS_NAME` 指定的 Ingress，乾元为 LLM 路由生成的每个 Ingress 都从中复制版本上下限。
 在 `incluster` 模式下，该 Ingress 由 Helm chart 管理，应在 chart 中设置 `server.ingress.tls.minProtocolVersion` / `maxProtocolVersion`。
 上述环境变量会被忽略，设置时会输出警告。变更会立即应用到该 Ingress，并在下次协调时应用到已有 LLM 路由；重启 Server 可立即传播。
 
@@ -217,7 +217,7 @@ TLS 协议版本配置会写入 `GPUSTACK_GATEWAY_MIRROR_INGRESS_NAME` 指定的
 
 !!! note
 
-    这些环境变量**不应**在启动 GPUStack 时设置，而应在部署模型时，在**高级选项 > 环境变量**中配置，用于自定义模型推理服务行为。
+    这些环境变量**不应**在启动乾元时设置，而应在部署模型时，在**高级选项 > 环境变量**中配置，用于自定义模型推理服务行为。
 
 | <div style="width:180px">变量</div>                   | 说明                                                                                                                                                                                                                                                                                                                 | 默认值 | 适用对象     |
 |-----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------|----------------|
@@ -227,14 +227,14 @@ TLS 协议版本配置会写入 `GPUSTACK_GATEWAY_MIRROR_INGRESS_NAME` 指定的
 | `GPUSTACK_MODEL_VRAM_CLAIM`                               | 用户声明的模型 VRAM 需求（单位为 Byte），供调度器进行容量规划。                                                                                                                                                                                                                        | (empty) | 模型          |
 | `GPUSTACK_APPLY_QWEN3_RERANKER_TEMPLATES`                 | 向请求体应用 Qwen3 reranker 模板。使用方法请参阅 https://huggingface.co/Qwen/Qwen3-Reranker-0.6B。                                                                                                                                                                                                    | (empty) | 模型          |
 | `GPUSTACK_SKIP_MODEL_EVALUATION`                          | 在部署顶层 `env` 中设置非空值（例如 `1`），模型元数据评估出错时仍可继续预检。模型目录的规格可以提供该变量的默认值。预检照常校验输入，并在条件允许时估算资源需求。对于 PD，此设置还会跳过 P/D 配对检查和早期卡型检查。实际调度和启动时的检查照常执行。 | (empty) | 模型          |
-| `GPUSTACK_MANUAL_DP` | GPUStack 2.3.1 之后新增。设为 `1`，可在新版 vLLM MP 部署中保留通过多个独立部署手动部署 DP 的方式。 | `0` | 模型 |
+| `GPUSTACK_MANUAL_DP` | 乾元 2.3.1 之后新增。设为 `1`，可在新版 vLLM MP 部署中保留通过多个独立部署手动部署 DP 的方式。 | `0` | 模型 |
 | `GPUSTACK_SKIP_GPU_COUNT_CHECK`                           | 跳过“手动选择的 GPU 数量必须等于并行 world size（tp×pp×dp）”的验证。仅在手动选择 GPU 时生效，不影响自动调度。适用于并行参数有意不同于所选 GPU 数量的手动单节点部署。 | (empty) | 模型          |
 | `GPUSTACK_DISABLE_METRICS`                                | 禁用模型指标的暴露和采集。                                                                                                                                                                                                                                                                        | (empty) | 模型          |
 | `GPUSTACK_MODEL_HEALTH_CHECK_PATH`                        | 指定模型暴露的 HTTP 健康检查路径。                                                                                                                                                                                                                                                                  | (empty) | 模型          |
 | `GPUSTACK_MODEL_RUNTIME_UID`                              | 控制容器内运行进程的用户权限。                                                                                                                                                                                                                                                     | (empty) | 模型          |
 | `GPUSTACK_MODEL_RUNTIME_GID`                              | 控制容器内运行进程的用户组权限。                                                                                                                                                                                                                                                    | (empty) | 模型          |
 | `GPUSTACK_MODEL_RUNTIME_SHM_SIZE_GIB`                     | 容器共享内存大小，单位为 GiB。                                                                                                                                                                                                                                                                                | `10.0`  | 模型          |
-| `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_ENABLED`           | 为此模型启用推理健康检查。启用后，GPUStack 定期发送最小推理请求，验证模型是否正确响应。                                                                                                                                                             | `false` | 模型          |
+| `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_ENABLED`           | 为此模型启用推理健康检查。启用后，乾元定期发送最小推理请求，验证模型是否正确响应。                                                                                                                                                             | `false` | 模型          |
 | `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_INTERVAL`          | 推理健康检查间隔，单位为秒（最小值 `60`）。如果在此间隔内观察到近期成功的推理流量，则跳过主动检查。                                                                                                                                                            | `300`   | 模型          |
 | `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_TIMEOUT`           | 每次定期推理健康检查请求的超时时间，单位为秒。SGLang PD 引擎角色默认为 25，其他情况默认为 15；显式设置的值优先。                                                                                                                                                        | `15/25` | 模型          |
 | `GPUSTACK_MODEL_INFERENCE_HEALTH_CHECK_FAILURE_THRESHOLD` | 将实例标记为不健康前，允许的连续推理健康检查失败次数。                                                                                                                                                                                                                             | `3`     | 模型          |
@@ -258,9 +258,9 @@ GPUSTACK_MODEL_SERVING_COMMAND_SCRIPT_DISABLED=1
 - 同时支持使用 `uv pip` 和 `pip` 安装软件包
 - 通过 `PIP_INDEX_URL` 和 `PIP_EXTRA_INDEX_URL` 处理自定义 PyPI 索引
 
-## GPUStack Runtime 环境变量 { #gpustack-runtime-environment-variables }
+## 乾元 Runtime 环境变量 { #gpustack-runtime-environment-variables }
 
-这些环境变量由 GPUStack Runtime 使用，通常用于调整运行在 Docker/Kubernetes 中的推理后端行为。
+这些环境变量由乾元 Runtime 使用，通常用于调整运行在 Docker/Kubernetes 中的推理后端行为。
 
 它们仅在 Worker 中有效。请在 Worker 容器内设置环境变量，以确保正确生效。
 
@@ -301,15 +301,15 @@ GPUSTACK_MODEL_SERVING_COMMAND_SCRIPT_DISABLED=1
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `GPUSTACK_RUNTIME_DEPLOY`                                          | 使用的部署器。可选值：Auto、Docker、Kubernetes、Podman（实验性）。                                                                                                                                                                                                                                                                                 | `Auto`                                          |
 | `GPUSTACK_RUNTIME_DEPLOY_API_CALL_ERROR_DETAIL`                    | 在部署时输出 API 调用错误详情。                                                                                                                                                                                                                                                                                                    | `1`                                             |
-| `GPUSTACK_RUNTIME_DEPLOY_PRINT_CONVERSION`                         | 在部署时输出转换结果。GPUStack Runtime 提供统一的 Workload 定义 API，并将其转换为具体容器运行时 API 调用（例如 Docker SDK、Kubernetes API、Podman SDK）。启用此选项后，在 INFO 日志中输出最终转换的 API 调用，便于调试。                       | `0`                                             |
+| `GPUSTACK_RUNTIME_DEPLOY_PRINT_CONVERSION`                         | 在部署时输出转换结果。乾元 Runtime 提供统一的 Workload 定义 API，并将其转换为具体容器运行时 API 调用（例如 Docker SDK、Kubernetes API、Podman SDK）。启用此选项后，在 INFO 日志中输出最终转换的 API 调用，便于调试。                       | `0`                                             |
 | `GPUSTACK_RUNTIME_DEPLOY_ASYNC`                                    | 启用异步部署。                                                                                                                                                                                                                                                                                                                           | `1`                                             |
 | `GPUSTACK_RUNTIME_DEPLOY_ASYNC_THREADS`                            | 线程池中的线程数。                                                                                                                                                                                                                                                                                                                  | (empty)                                         |
 | `GPUSTACK_RUNTIME_DEPLOY_MIRRORED_NAME`                            | 部署器名称。                                                                                                                                                                                                                                                                                                                                 | (empty)                                         |
 | `GPUSTACK_RUNTIME_DEPLOY_MIRRORED_DEPLOYMENT_IGNORE_ENVIRONMENTS`  | 镜像部署时忽略的环境变量名称。                                                                                                                                                                                                                                                                                          | (empty)                                         |
 | `GPUSTACK_RUNTIME_DEPLOY_MIRRORED_DEPLOYMENT_IGNORE_VOLUMES`       | 镜像部署时忽略的卷挂载目标。                                                                                                                                                                                                                                                                                           | (empty)                                         |
-| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_REGISTRY_USERNAME`      | 默认容器镜像仓库的用户名。如果 GPUStack runner 镜像托管在需要身份认证的仓库中，请在每个 GPUStack Worker（或包含 Worker 的 GPUStack Server）启动时，将此变量设为访问用户名。实际使用中，建议直接在容器运行时中配置访问用户名。 | (empty) |
-| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_REGISTRY_PASSWORD`      | 默认容器镜像仓库的密码。如果 GPUStack runner 镜像托管在需要身份认证的仓库中，请在每个 GPUStack Worker（或包含 Worker 的 GPUStack Server）启动时，将此变量设为访问密码。实际使用中，建议直接在容器运行时中配置访问密码。 | (empty) |
-| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_NAMESPACE`              | 默认 runner 容器镜像的命名空间。如果 GPUStack runner 镜像位于 `gpustack` 命名空间之外，例如 `gpustack-ai`，请将此变量设置为 `gpustack-ai`。对于多级命名空间，例如 `awesome.com/amazing-group/amazing-subgroup/gpustack-ai`，请通过 `--system-default-container-registry`（或 Worker 的 `system_default_container_registry` 配置键，或 `GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY` 环境变量）声明包含父命名空间的镜像仓库，例如 `--system-default-container-registry=awesome.com/amazing-group/amazing-subgroup`。 | `gpustack` |
+| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_REGISTRY_USERNAME`      | 默认容器镜像仓库的用户名。如果乾元 runner 镜像托管在需要身份认证的仓库中，请在每个乾元 Worker（或包含 Worker 的乾元 Server）启动时，将此变量设为访问用户名。实际使用中，建议直接在容器运行时中配置访问用户名。 | (empty) |
+| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_REGISTRY_PASSWORD`      | 默认容器镜像仓库的密码。如果乾元 runner 镜像托管在需要身份认证的仓库中，请在每个乾元 Worker（或包含 Worker 的乾元 Server）启动时，将此变量设为访问密码。实际使用中，建议直接在容器运行时中配置访问密码。 | (empty) |
+| `GPUSTACK_RUNTIME_DEPLOY_DEFAULT_CONTAINER_NAMESPACE`              | 默认 runner 容器镜像的命名空间。如果乾元 runner 镜像位于 `gpustack` 命名空间之外，例如 `gpustack-ai`，请将此变量设置为 `gpustack-ai`。对于多级命名空间，例如 `awesome.com/amazing-group/amazing-subgroup/gpustack-ai`，请通过 `--system-default-container-registry`（或 Worker 的 `system_default_container_registry` 配置键，或 `GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY` 环境变量）声明包含父命名空间的镜像仓库，例如 `--system-default-container-registry=awesome.com/amazing-group/amazing-subgroup`。 | `gpustack` |
 | `GPUSTACK_RUNTIME_DEPLOY_IMAGE_PULL_POLICY`                        | 部署器的镜像拉取策略（例如 Always、IfNotPresent、Never）。                                                                                                                                                                                                                                                                                   | `IfNotPresent`                                  |
 | `GPUSTACK_RUNTIME_DEPLOY_CDI_SPECS_DIRECTORY`                      | 部署时包含 Container Device Interface（CDI）规范的目录路径，或生成 CDI 规范的目标目录。                                                                                                                                                                                                    | `/var/run/cdi`                                  |
 | `GPUSTACK_RUNTIME_DEPLOY_RESOURCE_KEY_MAP_CDI`                     | 手动配置容器设备接口映射，告诉容器运行时应将哪些设备注入容器。例如 `nvidia.com/devices=nvidia.com/gpu;amd.com/devices=amd.com/gpu`。键为资源键，值为 Container Device Interface（CDI）键。                                                      | The default values named by each vendor         |

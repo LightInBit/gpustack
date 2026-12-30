@@ -8,7 +8,7 @@ translation_status: translated
 
 ### 異種混在クラスターへの対応 { #hybrid-cluster-support }
 
-GPUStack は NVIDIA、AMD、Ascend NPU、Hygon DCU、Moore Threads、Iluvatar、MetaX、Cambricon、T-head PPU が混在するクラスターに対応し、AMD64 と ARM64 の両アーキテクチャで動作します。
+TokenOrigin は NVIDIA、AMD、Ascend NPU、Hygon DCU、Moore Threads、Iluvatar、MetaX、Cambricon、T-head PPU が混在するクラスターに対応し、AMD64 と ARM64 の両アーキテクチャで動作します。
 
 ### 分散推論への対応 { #distributed-inference-support }
 
@@ -38,7 +38,7 @@ GPUStack は NVIDIA、AMD、Ascend NPU、Hygon DCU、Moore Threads、Iluvatar、
 
 ### 登録済みワーカーの名前を変更するには？ { #how-can-i-change-the-registered-worker-name }
 
-GPUStack の実行時に `--worker-name` フラグでカスタム名を指定できます。
+TokenOrigin の実行時に `--worker-name` フラグでカスタム名を指定できます。
 
 ```diff
 sudo docker run -d --name gpustack \
@@ -49,7 +49,7 @@ sudo docker run -d --name gpustack \
 
 ### 登録済みワーカーの IP を変更するには？ { #how-can-i-change-the-registered-worker-ip }
 
-GPUStack の実行時に `--worker-ip` フラグでカスタム IP を指定できます。
+TokenOrigin の実行時に `--worker-ip` フラグでカスタム IP を指定できます。
 
 ```diff
 sudo docker run -d --name gpustack \
@@ -58,9 +58,9 @@ sudo docker run -d --name gpustack \
 +    --worker-ip xx.xx.xx.xx
 ```
 
-### GPUStack のデータはどこに保存されますか？ { #where-are-gpustacks-data-stored }
+### TokenOrigin のデータはどこに保存されますか？ { #where-are-gpustacks-data-stored }
 
-GPUStack コンテナーの実行時は、`--volume/-v` パラメーターで Docker ボリュームをマウントします。デフォルトのデータは Docker データディレクトリの volumes サブディレクトリにあり、デフォルトパスは次のとおりです。
+TokenOrigin コンテナーの実行時は、`--volume/-v` パラメーターで Docker ボリュームをマウントします。デフォルトのデータは Docker データディレクトリの volumes サブディレクトリにあり、デフォルトパスは次のとおりです。
 
 ```bash
 /var/lib/docker/volumes/gpustack-data/_data
@@ -87,7 +87,7 @@ sudo docker run -d --name gpustack \
 
 ### モデルファイルはどこに保存されますか？ { #where-are-model-files-stored }
 
-GPUStack コンテナーの実行時は、`--volume/-v` パラメーターで Docker ボリュームをマウントします。デフォルトのキャッシュは Docker データディレクトリの volumes サブディレクトリにあり、デフォルトパスは次のとおりです。
+TokenOrigin コンテナーの実行時は、`--volume/-v` パラメーターで Docker ボリュームをマウントします。デフォルトのキャッシュは Docker データディレクトリの volumes サブディレクトリにあり、デフォルトパスは次のとおりです。
 
 ```bash
 /var/lib/docker/volumes/gpustack-data/_data/cache
@@ -168,7 +168,7 @@ GPU Memory (GB) = Model weight size (GB) * 1.2 + 2
 
 **注意：** 実行後にエラーになり、ログに `CUDA: out of memory` がある場合は、割り当てた GPU メモリーが不足しています。`--gpu-memory-utilization` をさらに調整する、リソースを追加する、より小さいモデルをデプロイするなどの対応が必要です。
 
-モデルのコンテキストサイズも、必要な GPU メモリーに影響します。`--max-model-len` を調整してコンテキストを小さくできます。GPUStack で指定しない場合のデフォルトは 8192 です。バックエンドパラメーターに指定した場合は、その設定が適用されます。
+モデルのコンテキストサイズも、必要な GPU メモリーに影響します。`--max-model-len` を調整してコンテキストを小さくできます。TokenOrigin で指定しない場合のデフォルトは 8192 です。バックエンドパラメーターに指定した場合は、その設定が適用されます。
 
 必要に応じて、`--max-model-len=2048` のように小さくできます。ただし、各推論リクエストの最大トークン数は `--max-model-len` を超えられません。小さすぎるコンテキストは、推論の打ち切りを招くことがあります。
 
@@ -180,7 +180,7 @@ GPU Memory (GB) = Model weight size (GB) * 1.2 + 2
 
 ### モデルが `Scheduled` のままになる場合は？ { #what-should-i-do-if-the-model-is-stuck-in-scheduled-state }
 
-モデルが配置された GPUStack コンテナーを再起動してみてください。問題が続く場合は、[ワーカーログ](troubleshooting.md#view-gpustack-logs)で原因を調べてください。
+モデルが配置された TokenOrigin コンテナーを再起動してみてください。問題が続く場合は、[ワーカーログ](troubleshooting.md#view-gpustack-logs)で原因を調べてください。
 
 ### モデルが `Error` のままになる場合は？ { #what-should-i-do-if-the-model-is-stuck-in-error-state }
 
@@ -218,13 +218,13 @@ vllm serve
 
 ---
 
-## GPUStack の管理 { #managing-gpustack }
+## TokenOrigin の管理 { #managing-gpustack }
 
-### プロキシ経由で GPUStack を使用するには？ { #how-do-i-use-gpustack-behind-a-proxy }
+### プロキシ経由で TokenOrigin を使用するには？ { #how-do-i-use-gpustack-behind-a-proxy }
 
-GPUStack の実行時に標準のプロキシ環境変数を渡すことを推奨します。
+TokenOrigin の実行時に標準のプロキシ環境変数を渡すことを推奨します。
 
-次の例では、NO_PROXY 環境変数に指定したアドレス以外のすべてのリクエストを、指定したプロキシに転送するよう GPUStack を設定します。
+次の例では、NO_PROXY 環境変数に指定したアドレス以外のすべてのリクエストを、指定したプロキシに転送するよう TokenOrigin を設定します。
 
 ```bash
 docker run -d --name gpustack \

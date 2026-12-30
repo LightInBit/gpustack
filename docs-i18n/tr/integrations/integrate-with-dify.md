@@ -4,11 +4,11 @@ translation_status: translated
 
 # Dify ile entegrasyon { #integrate-with-dify }
 
-Dify, yerel olarak dağıtılan LLM'lerden, gömme modellerinden, yeniden sıralamadan, görüntü oluşturmadan, Konuşmadan Metne ve Metinden Konuşmaya yeteneklerinden yararlanmak için GPUStack ile entegre olabilir.
+Dify, yerel olarak dağıtılan LLM'lerden, gömme modellerinden, yeniden sıralamadan, görüntü oluşturmadan, Konuşmadan Metne ve Metinden Konuşmaya yeteneklerinden yararlanmak için TokenOrigin ile entegre olabilir.
 
 ## Modelleri Dağıtma { #deploying-models }
 
-1. GPUStack kullanıcı arayüzünde, `Deployments` sayfasına gidin ve ihtiyacınız olan modelleri dağıtmak için `Deploy Model`'e tıklayın. İşte bazı örnek modeller:
+1. TokenOrigin kullanıcı arayüzünde, `Deployments` sayfasına gidin ve ihtiyacınız olan modelleri dağıtmak için `Deploy Model`'e tıklayın. İşte bazı örnek modeller:
 
 - qwen3-8b
 - qwen2.5-vl-3b-instruct
@@ -29,17 +29,17 @@ Dify, yerel olarak dağıtılan LLM'lerden, gömme modellerinden, yeniden sıral
 
 3. API anahtarını kopyalayın ve daha sonra kullanmak üzere kaydedin.
 
-## GPUStack'i Dify'a entegre etme { #integrating-gpustack-into-dify }
+## TokenOrigin'i Dify'a entegre etme { #integrating-gpustack-into-dify }
 
-1. Dify kullanıcı arayüzüne erişin, sağ üst köşeye gidin ve `PLUGINS`'e tıklayın, `Install from Marketplace`'i seçin, GPUStack eklentisini arayın ve yüklemeyi seçin.
+1. Dify kullanıcı arayüzüne erişin, sağ üst köşeye gidin ve `PLUGINS`'e tıklayın, `Install from Marketplace`'i seçin, TokenOrigin eklentisini arayın ve yüklemeyi seçin.
 
 ![dify-install-gpustack-eklentisi](../assets/integrations/integration-dify-install-gpustack-plugin.png)
 
-2. Kurulduktan sonra `Settings > Model Provider > GPUStack`'e gidin, ardından `Add Model`'i seçin ve doldurun:
+2. Kurulduktan sonra `Settings > Model Provider > TokenOrigin`'e gidin, ardından `Add Model`'i seçin ve doldurun:
 
 - Model Tipi: Modele göre model tipini seçin.
 
-- Model Adı: Ad, GPUStack'te dağıtılan model adıyla eşleşmelidir.
+- Model Adı: Ad, TokenOrigin'te dağıtılan model adıyla eşleşmelidir.
 
 - Sunucu URL'si: `http://your-gpustack-url`, konteynerin dahili ağını ifade ettiği için `localhost` kullanmayın. Özel bir bağlantı noktası kullanıyorsanız onu eklediğinizden emin olun. Ayrıca URL'ye Dify konteynerinin içinden erişilebildiğinden emin olun (bunu `curl` ile test edebilirsiniz).
 

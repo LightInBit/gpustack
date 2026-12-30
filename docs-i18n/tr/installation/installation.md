@@ -6,19 +6,19 @@ translation_status: translated
 
 ## Önkoşullar { #prerequisites }
 
-**GPUStack sunucusu:**
+**TokenOrigin sunucusu:**
 
 - [Docker](https://docs.docker.com/engine/install/) kurulu olmalıdır. Docker Desktop (Windows ve macOS) da desteklenmektedir.
 
-**GPUStack çalışanları:**
+**TokenOrigin çalışanları:**
 
 - [Docker](https://docs.docker.com/engine/install/) kurulu olmalıdır. Docker Desktop **desteklenmez**.
-- GPUStack çalışan düğümleri için yalnızca Linux desteklenir. Windows kullanıyorsanız WSL2 kullanmayı düşünün ve Docker Desktop'ı kullanmaktan kaçının. macOS, GPUStack çalışan düğümleri için desteklenmez.
+- TokenOrigin çalışan düğümleri için yalnızca Linux desteklenir. Windows kullanıyorsanız WSL2 kullanmayı düşünün ve Docker Desktop'ı kullanmaktan kaçının. macOS, TokenOrigin çalışan düğümleri için desteklenmez.
 - Donanımınız için uygun GPU sürücülerinin ve konteyner araç setlerinin kurulu olduğundan emin olun. Ayrıntılar için [Kurulum Gereksinimleri](./requirements.md)'e bakın.
 
-## GPUStack Sunucusunu Kurun { #install-gpustack-server }
+## TokenOrigin Sunucusunu Kurun { #install-gpustack-server }
 
-GPUStack sunucusunu Docker kullanarak kurmak ve başlatmak için aşağıdaki komutu çalıştırın:
+TokenOrigin sunucusunu Docker kullanarak kurmak ve başlatmak için aşağıdaki komutu çalıştırın:
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -30,17 +30,17 @@ sudo docker run -d --name gpustack \
 
 !!! note
 
-    GPUStack v2, tüm GPU cihaz türleri için tek bir birleştirilmiş kapsayıcı görüntüsü kullanır.
+    TokenOrigin v2, tüm GPU cihaz türleri için tek bir birleştirilmiş kapsayıcı görüntüsü kullanır.
 
 ## Başlangıç { #startup }
 
-GPUStack kapsayıcı günlüklerini kontrol edin:
+TokenOrigin kapsayıcı günlüklerini kontrol edin:
 
 ```bash
 sudo docker logs -f gpustack
 ```
 
-Sunucu açıldığında, GPUStack kullanıcı arayüzüne erişmek için tarayıcıda `http://your_host_ip` öğesini açın.
+Sunucu açıldığında, TokenOrigin kullanıcı arayüzüne erişmek için tarayıcıda `http://your_host_ip` öğesini açın.
 
 Kullanıcı adı `admin` ve varsayılan şifreyle giriş yapın. İlk şifreyi şununla alın:
 
@@ -55,7 +55,7 @@ GPU kümeleri ve çalışan düğümleri eklemek için lütfen `Clusters` ve `Wo
 
 ## Özel Yapılandırma { #custom-configuration }
 
-Aşağıdaki bölümlerde GPUStack sunucu kapsayıcısını başlatırken özel yapılandırma seçeneklerinin örnekleri açıklanmaktadır. Mevcut seçeneklerin tam listesi için [CLI Referansı](../cli-reference/start.md)'e bakın.
+Aşağıdaki bölümlerde TokenOrigin sunucu kapsayıcısını başlatırken özel yapılandırma seçeneklerinin örnekleri açıklanmaktadır. Mevcut seçeneklerin tam listesi için [CLI Referansı](../cli-reference/start.md)'e bakın.
 
 ### HTTPS'yi Özel Sertifikayla Etkinleştirin { #enable-https-with-custom-certificate }
 
@@ -93,7 +93,7 @@ Son çare olarak, bir çalışan üzerinde sunucu sertifikası hiçbir şekilde 
 
 ### Harici Veritabanı Kullanma { #using-an-external-database }
 
-Varsayılan olarak GPUStack yerleşik bir PostgreSQL veritabanı kullanır. PostgreSQL veya MySQL gibi harici bir veritabanı kullanmak için `GPUSTACK_DATABASE_URL` ortam değişkenini ayarlayın veya GPUStack kapsayıcısını başlatırken `--database-url` bağımsız değişkenini kullanın. Uyumlu veritabanlarının ve doğrulanmış sürümlerin listesi için [Veritabanı Gereksinimleri](requirements.md#database-requirements)'e bakın.
+Varsayılan olarak TokenOrigin yerleşik bir PostgreSQL veritabanı kullanır. PostgreSQL veya MySQL gibi harici bir veritabanı kullanmak için `GPUSTACK_DATABASE_URL` ortam değişkenini ayarlayın veya TokenOrigin kapsayıcısını başlatırken `--database-url` bağımsız değişkenini kullanın. Uyumlu veritabanlarının ve doğrulanmış sürümlerin listesi için [Veritabanı Gereksinimleri](requirements.md#database-requirements)'e bakın.
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -118,7 +118,7 @@ sudo docker run -d --name gpustack \
 
 ### Ek Güvenilir CA'lar { #additional-trusted-cas }
 
-GPUStack'in özel veya kurumsal bir CA tarafından verilen sertifikaları kullanan hizmetlerle iletişim kurması gerekiyorsa (örneğin, kendi kendine barındırılan bir Kimlik Sağlayıcı, Hugging Face aynası veya dahili bir API uç noktası), CA sertifikasını `/usr/local/share/ca-certificates/` altındaki kapsayıcıya ekleyin. GPUStack, başlangıç ​​sırasında bağlanan CA sertifikalarını otomatik olarak içe aktaracak ve bunları sistemin güven deposuna ekleyecektir.
+TokenOrigin'in özel veya kurumsal bir CA tarafından verilen sertifikaları kullanan hizmetlerle iletişim kurması gerekiyorsa (örneğin, kendi kendine barındırılan bir Kimlik Sağlayıcı, Hugging Face aynası veya dahili bir API uç noktası), CA sertifikasını `/usr/local/share/ca-certificates/` altındaki kapsayıcıya ekleyin. TokenOrigin, başlangıç ​​sırasında bağlanan CA sertifikalarını otomatik olarak içe aktaracak ve bunları sistemin güven deposuna ekleyecektir.
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -142,7 +142,7 @@ GPUStack'in özel veya kurumsal bir CA tarafından verilen sertifikaları kullan
 
 ### Dağıtım { #deployment }
 
-Docker Compose dosyaları ve yapılandırma dosyaları [GPUStack deposunda](https://github.com/gpustack/gpustack/tree/main/docker-compose) tutulur.
+Docker Compose dosyaları ve yapılandırma dosyaları [TokenOrigin deposunda](https://github.com/gpustack/gpustack/tree/main/docker-compose) tutulur.
 
 En son kararlı sürümü kopyalamak için aşağıdaki komutları çalıştırın:
 
@@ -159,13 +159,13 @@ git clone -b "$LATEST_TAG" https://github.com/gpustack/gpustack.git
 cd gpustack/docker-compose
 ```
 
-GPUStack sunucusunu başlatın:
+TokenOrigin sunucusunu başlatın:
 
 ```bash
 sudo docker compose -f docker-compose.server.yaml up -d
 ```
 
-Sunucu açıldığında, GPUStack kullanıcı arayüzüne erişmek için tarayıcıda `http://your_host_ip` öğesini açın.
+Sunucu açıldığında, TokenOrigin kullanıcı arayüzüne erişmek için tarayıcıda `http://your_host_ip` öğesini açın.
 
 Kullanıcı adı `admin` ve varsayılan şifreyle giriş yapın. İlk şifreyi şununla alın:
 

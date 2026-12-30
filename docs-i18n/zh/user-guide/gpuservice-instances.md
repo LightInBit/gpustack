@@ -10,11 +10,11 @@ GPU 服务实例让你能在几分钟内启动可通过 SSH 访问的 GPU 实例
 
 底层每个 GPU 服务实例都由 Kubernetes Pod 支撑，因此混合使用 GPU 实例和纯 CPU 实例，有助于提高整台机器（虚拟机或裸金属）的资源利用率。
 
-GPUStack 可管理多个 Kubernetes 集群，并提供统一界面，在其中任意集群上启动 GPU 服务实例。
+乾元可管理多个 Kubernetes 集群，并提供统一界面，在其中任意集群上启动 GPU 服务实例。
 
-!!! note "从 GPUStack 2.2 升级？"
+!!! note "从乾元 2.2 升级？"
 
-    GPUStack 2.3 搭载最新 GPUStack Operator，可自行完成原地升级的状态收敛：Worker Deployment 采用替换而非重叠运行的方式（`Recreate`），Worker 的启动时间预算为 900s，并会接管 v0.5.x 遗留的按应用划分的 Helm release。
+    乾元 2.3 搭载最新乾元 Operator，可自行完成原地升级的状态收敛：Worker Deployment 采用替换而非重叠运行的方式（`Recreate`），Worker 的启动时间预算为 900s，并会接管 v0.5.x 遗留的按应用划分的 Helm release。
 
     升级后的 Worker 状态正常后，请使用 Operator 的清理脚本移除孤立的 v0.5.x 调度对象：
 
@@ -79,21 +79,21 @@ computeinstance-e00prd70dh2mne0ajb   Ready    <none>   2h    v1.33.7   10.0.0.57
 
 ![截图：配置 GPU 服务静态访问地址](../assets/gpuservice/instances/cluster-access-address-configure.png)
 
-#### 确保 GPUStack Worker 可达 { #ensure-the-gpustack-worker-is-reachable }
+#### 确保乾元 Worker 可达 { #ensure-the-gpustack-worker-is-reachable }
 
 大多数情况下，GPU 服务需要（反向）访问 Kubernetes 集群，才能创建、删除和监控实例。
 
-如果 GPUStack Server 部署在 Kubernetes 集群之外，请在 `Worker Configuration` 中设置 `proxy_mode=tunnel`，启用 GPUStack Worker 的 **Tunnel** 模式。该模式会保持从 Worker 到 GPUStack Server 的长连接，并为 GPU 服务提供访问集群的隧道。
+如果乾元 Server 部署在 Kubernetes 集群之外，请在 `Worker Configuration` 中设置 `proxy_mode=tunnel`，启用乾元 Worker 的 **Tunnel** 模式。该模式会保持从 Worker 到乾元 Server 的长连接，并为 GPU 服务提供访问集群的隧道。
 
 ![截图：在 Worker 配置中将 proxy_mode 设置为 tunnel](../assets/gpuservice/instances/cluster-worker-proxy-mode-configure.png)
 
-可以在 `Resources` > `Workers` 页面查看 Worker 的 `Status` 列，验证 GPUStack Server 与 Worker 之间的连接。
+可以在 `Resources` > `Workers` 页面查看 Worker 的 `Status` 列，验证乾元 Server 与 Worker 之间的连接。
 
 ![截图：检查 Worker 连接状态](../assets/gpuservice/instances/cluster-worker-connectivity-state-check.png)
 
 ## 自动发现实例类型 { #automatic-discovery-of-instance-types }
 
-添加启用 `GPU Service` 的 Kubernetes 集群后，[GPUStack Operator](https://github.com/gpustack/gpustack-operator) 会自动发现集群中的 GPU 设备，收集其信息，并生成相应的 GPU 服务实例类型。
+添加启用 `GPU Service` 的 Kubernetes 集群后，[乾元 Operator](https://github.com/gpustack/gpustack-operator) 会自动发现集群中的 GPU 设备，收集其信息，并生成相应的 GPU 服务实例类型。
 
 实例类型管理参见 [GPU 服务实例类型](gpuservice-instance-types.md)。本页其余部分介绍实例的部署和管理。
 
@@ -139,7 +139,7 @@ computeinstance-e00prd70dh2mne0ajb   Ready    <none>   2h    v1.33.7   10.0.0.57
 
 为提高整体资源利用率，GPU 服务也支持纯 CPU 实例类型。
 
-初始情况下，GPUStack Operator 为纯 CPU 实例类型提供固定规格：`1 CPU + 2 GB RAM`。自定义方法参见 [GPU 服务实例类型](gpuservice-instance-types.md)。
+初始情况下，乾元 Operator 为纯 CPU 实例类型提供固定规格：`1 CPU + 2 GB RAM`。自定义方法参见 [GPU 服务实例类型](gpuservice-instance-types.md)。
 
 ### 选择实例模板 { #instance-template-selection }
 

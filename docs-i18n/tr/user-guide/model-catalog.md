@@ -4,7 +4,7 @@ translation_status: translated
 
 # Model Kataloğu { #model-catalog }
 
-Model Kataloğu, GPUStack ayarlı modellerin bir indeksidir.
+Model Kataloğu, TokenOrigin ayarlı modellerin bir indeksidir.
 
 ## Modellere Göz Atın { #browse-models }
 
@@ -18,7 +18,7 @@ Model kartına tıklayarak Model Kataloğundan bir modeli dağıtabilirsiniz. Bi
 
 ## Model Kataloğunu Özelleştir { #customize-model-catalog }
 
-`--model-catalog-file` işaretini kullanarak GPUStack sunucu yapılandırması aracılığıyla bir YAML dosyası sağlayarak Model Kataloğunu özelleştirebilirsiniz. Yerel bir dosya yolunu veya bir URL'yi kabul eder. Şema için yerleşik model kataloğu dosyasına [buradan](https://github.com/gpustack/gpustack/blob/main/gpustack/assets/model-catalog.yaml) başvurabilirsiniz.
+`--model-catalog-file` işaretini kullanarak TokenOrigin sunucu yapılandırması aracılığıyla bir YAML dosyası sağlayarak Model Kataloğunu özelleştirebilirsiniz. Yerel bir dosya yolunu veya bir URL'yi kabul eder. Şema için yerleşik model kataloğu dosyasına [buradan](https://github.com/gpustack/gpustack/blob/main/gpustack/assets/model-catalog.yaml) başvurabilirsiniz.
 
 Sunucuyu yeniden başlatmadan kataloğu özelleştirmek için bunun yerine bir katalog kaynağı yapılandırın; belgeniz paketlenmiş kataloğun yerini alır ve çekmece, başlamanız için size o kataloğu verir. Bkz. [OTA İçerik Güncellemeleri](ota-content-updates.md).
 
@@ -66,7 +66,7 @@ model_sets:
 
 ### Model Kataloğunun Hava Boşluklu Ortamlarda Kullanımı { #using-model-catalog-in-air-gapped-environments }
 
-Yerleşik model kataloğu, modelleri Hugging Face veya ModelScope'tan alır. GPUStack'i internet erişimi olmayan, hava boşluklu bir ortamda kullanıyorsanız, model kataloğunu yerel yol model kaynağı kullanacak şekilde özelleştirebilirsiniz. İşte bir örnek:
+Yerleşik model kataloğu, modelleri Hugging Face veya ModelScope'tan alır. TokenOrigin'i internet erişimi olmayan, hava boşluklu bir ortamda kullanıyorsanız, model kataloğunu yerel yol model kaynağı kullanacak şekilde özelleştirebilirsiniz. İşte bir örnek:
 
 ```yaml
 model_sets:
@@ -142,7 +142,7 @@ Her dağıtım özelliği aşağıdaki alanlara sahiptir:
 
 | Alan | Tür | Açıklama |
 |---------------------|---------------|-------------------------------------------------------------------------------------------------|
-| mode                | string        | GPUStack, üretim, gecikme ve standart senaryolar dahil olmak üzere farklı kullanım durumları için hem geleneksel hem de optimize edilmiş modlar sağlar. Kullanıcılar ayrıca gerektiği gibi özel modları da tanımlayabilir. |
+| mode                | string        | TokenOrigin, üretim, gecikme ve standart senaryolar dahil olmak üzere farklı kullanım durumları için hem geleneksel hem de optimize edilmiş modlar sağlar. Kullanıcılar ayrıca gerektiği gibi özel modları da tanımlayabilir. |
 | quantization        | string        | Niceleme türü (örn. FP16, FP8, INT8).                                               |
 | gpu_filters         | dict          | Uyumlu GPU'ları belirtmek için GPU filtreleri.                                                  |
 

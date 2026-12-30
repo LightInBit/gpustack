@@ -1,6 +1,6 @@
 # Benchmarking
 
-GPUStack can run benchmarks against running model instances. Benchmarks are executed by workers in a dedicated benchmark container image, with results and logs stored on the worker.
+TokenOrigin can run benchmarks against running model instances. Benchmarks are executed by workers in a dedicated benchmark container image, with results and logs stored on the worker.
 
 ## Prerequisites
 
@@ -41,7 +41,7 @@ use a changed URL. Progress reporting keeps the worker's management address.
 ### ShareGPT workload lengths
 
 For the built-in ShareGPT dataset, optionally set a minimum input token length,
-a maximum, or both. GPUStack keeps first-turn prompts whose tokenizer counts
+a maximum, or both. TokenOrigin keeps first-turn prompts whose tokenizer counts
 meet the supplied limits. The output token length is optional: when set,
 the same maximum is requested for every retained prompt; when omitted, each
 prompt uses its reference answer length from the dataset. If the range matches
@@ -55,9 +55,9 @@ no prompts, the run fails before sending benchmark requests.
 
 ## Saved monitoring
 
-GPUStack saves monitoring for new benchmarks in its server database. This is the embedded PostgreSQL database by default, or the database configured with `--database-url`. The **Stages and Monitoring** view can replay the available curves for the full benchmark and individual measured phases after deployment resources are gone. An archive can be partial if source metrics were incomplete. Viewers authorized to access the archived hardware details can see the compressed size alongside the save status. Benchmark results remain available without an archive.
+TokenOrigin saves monitoring for new benchmarks in its server database. This is the embedded PostgreSQL database by default, or the database configured with `--database-url`. The **Stages and Monitoring** view can replay the available curves for the full benchmark and individual measured phases after deployment resources are gone. An archive can be partial if source metrics were incomplete. Viewers authorized to access the archived hardware details can see the compressed size alongside the save status. Benchmark results remain available without an archive.
 
-A route benchmark records the running replicas of the selected deployment when the benchmark is created. If GPUStack detects that a recorded replica was restarted, reallocated, or removed, live monitoring for that benchmark becomes unavailable. The archive preserves eligible observations from before the change and marks their coverage as partial.
+A route benchmark records the running replicas of the selected deployment when the benchmark is created. If TokenOrigin detects that a recorded replica was restarted, reallocated, or removed, live monitoring for that benchmark becomes unavailable. The archive preserves eligible observations from before the change and marks their coverage as partial.
 
 Archives are compressed, and the per-run limit applies to both compressed and uncompressed data (256 MiB by default). A sizing test compressed data from two roughly six-minute benchmarks to about 177 KiB for one regular deployment and 528 KiB for one PD deployment. Larger runs can produce larger archives. Include archive storage in your database sizing and backups.
 

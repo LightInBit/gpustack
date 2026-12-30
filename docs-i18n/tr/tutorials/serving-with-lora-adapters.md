@@ -6,7 +6,7 @@ translation_status: translated
 
 LoRA (Düşük Sıralı Uyarlama), tüm ağırlıkları yeniden eğitmek yerine küçük bağdaştırıcı dosyaları yükleyerek temel modeli belirli bir alana uyarlayan, parametre açısından verimli bir ince ayar yöntemidir.
 
-GPUStack, birden fazla LoRA bağdaştırıcısını konuşlandırılmış bir temel LLM'ye bağlamanıza olanak tanır ve bağdaştırıcı başına otomatik olarak bir Model Rotası oluşturur; arayanlar, OpenAI uyumlu `model` alanını ilgili rota adına ayarlayarak, her ince ayar için ayrı bir GPU ayırmadan, istek başına adaptörleri değiştirir.
+TokenOrigin, birden fazla LoRA bağdaştırıcısını konuşlandırılmış bir temel LLM'ye bağlamanıza olanak tanır ve bağdaştırıcı başına otomatik olarak bir Model Rotası oluşturur; arayanlar, OpenAI uyumlu `model` alanını ilgili rota adına ayarlayarak, her ince ayar için ayrı bir GPU ayırmadan, istek başına adaptörleri değiştirir.
 
 Bu eğitimde, birden fazla LoRA bağdaştırıcısının vLLM, SGLang veya Ascend MindIE arka ucundaki tek bir temel modele nasıl ekleneceği ve OpenAI uyumlu API aracılığıyla belirli bir bağdaştırıcının nasıl çağrılacağı gösterilir.
 
@@ -18,7 +18,7 @@ Bu eğitimde, birden fazla LoRA bağdaştırıcısının vLLM, SGLang veya Ascen
 
 Devam etmeden önce aşağıdakilerden emin olun:
 
-- GPUStack kurulu ve çalışıyor.
+- TokenOrigin kurulu ve çalışıyor.
 - GPU'lu bir Linux çalışan düğümü mevcuttur. Burada kullanılan temel model `Qwen3-8B`'dir, dolayısıyla GPU'nun 8B modeline hizmet vermek için yeterli belleğe ihtiyacı vardır (örneğin, 24 GB veya daha fazlası). İki bağdaştırıcı aynı örneği paylaşır ve yalnızca küçük miktarda ekstra bellek ekler.
 - Model ve adaptör dosyalarını indirmek için Hugging Face'e erişim.
 
@@ -59,7 +59,7 @@ Her iki adaptör de `Qwen/Qwen3-8B`'ı temel model olarak bildirir. Bu kesin bir
 
 !!! note
 
-    Temel model öneki olmadan yalnızca çıplak adaptör adını (`devops`, `medical`) girin. GPUStack, aynı zamanda her bağdaştırıcıyı çağırmak için kullandığınız Model Rota adı olan tam tanımlayıcıyı (`qwen3-8b:devops`, `qwen3-8b:medical`) otomatik olarak türetir (bkz. [Adım 2](#step-2-invoke-a-lora-adapter)).
+    Temel model öneki olmadan yalnızca çıplak adaptör adını (`devops`, `medical`) girin. TokenOrigin, aynı zamanda her bağdaştırıcıyı çağırmak için kullandığınız Model Rota adı olan tam tanımlayıcıyı (`qwen3-8b:devops`, `qwen3-8b:medical`) otomatik olarak türetir (bkz. [Adım 2](#step-2-invoke-a-lora-adapter)).
 
 !!! tip
 
@@ -67,7 +67,7 @@ Her iki adaptör de `Qwen/Qwen3-8B`'ı temel model olarak bildirir. Bu kesin bir
 
 ## Adım 2: Bir LoRA Adaptörünü Çağırın { #step-2-invoke-a-lora-adapter }
 
-Dağıtımdan sonra GPUStack, her LoRA bağdaştırıcısı için otomatik olarak `<base-model-name>:<adapter-name>` adlı bir Model Rota oluşturur. Bu eğitimde üç rota elde ediliyor: `qwen3-8b` tabanı, artı `qwen3-8b:devops` ve `qwen3-8b:medical`. Her LoRA rotası, `Model Routes` sayfasında temel modelin kendi Model Rotasının yanında görünür ve kolay tanımlama için `LoRA` rozetiyle etiketlenir.
+Dağıtımdan sonra TokenOrigin, her LoRA bağdaştırıcısı için otomatik olarak `<base-model-name>:<adapter-name>` adlı bir Model Rota oluşturur. Bu eğitimde üç rota elde ediliyor: `qwen3-8b` tabanı, artı `qwen3-8b:devops` ve `qwen3-8b:medical`. Her LoRA rotası, `Model Routes` sayfasında temel modelin kendi Model Rotasının yanında görünür ve kolay tanımlama için `LoRA` rozetiyle etiketlenir.
 
 ![Ekran görüntüsü: Temel rotayı ve her iki LoRA adaptör rotasını listeleyen Model Rotalar sayfası](../assets/tutorials/serving-with-lora-adapters/3-model-routes-list.png)
 
@@ -106,7 +106,7 @@ curl http://<your-gpustack-server>/v1/chat/completions \
 Dağıtım oluşturulduktan sonra LoRA yapılandırmasını ayarlayabilirsiniz:
 
 - **Bağdaştırıcı ekleyin**: Dağıtılan modeli düzenleyin ve kaydedin. Yeni eklenen bağdaştırıcının takılıp sunulmasından önce zaten `Running` durumunda olan örneklerin yeniden başlatılması gerekir.
-- **Bir bağdaştırıcıyı kaldırın**: Dağıtılan modelden ilgili girişi silin. GPUStack, hiçbir `Running` örneği hala bağdaştırıcıyı kullanmadığında eşleşen Model Rotasını otomatik olarak kaldırır.
+- **Bir bağdaştırıcıyı kaldırın**: Dağıtılan modelden ilgili girişi silin. TokenOrigin, hiçbir `Running` örneği hala bağdaştırıcıyı kullanmadığında eşleşen Model Rotasını otomatik olarak kaldırır.
 - **Ad çakışmaları**: İki farklı temel model, adları aynı Model Rotasına çözümlenen bağdaştırıcılar eklerse gönderim bir çakışma hatasıyla reddedilir. Kurtarmak için bağdaştırıcılardan birini yeniden adlandırın.
 
 
@@ -120,7 +120,7 @@ LoRA desteği, çıkarım arka uçlarına göre değişiklik gösterir:
 | `SGLang` | `--enable-lora`, `--lora-paths name=path`, `--max-loras-per-batch` | Bir grupta aynı anda etkinleştirilen LoRA'ların sayısı `--max-loras-per-batch` ile sınırlıdır. |
 | `Ascend MindIE` | `maxLoras` / `maxLoraRank` / `LoraModules` yapılandırma dosyasında | `maxLoraRank` varsayılan olarak 64'tür; Daha yüksek dereceli adaptörler başlatılamıyor. `maxLoras=0` otomatik olarak takılan adaptör sayısına eşittir. |
 
-GPUStack bu parametreleri otomatik olarak enjekte eder; genellikle bunları `Backend Parameters` altında tekrarlamanıza gerek yoktur. Yalnızca `Advanced` → `Backend Parameters` altına bayrak ekleyerek varsayılanları geçersiz kılın (örneğin, `maxLoraRank`'i yükseltmek).
+TokenOrigin bu parametreleri otomatik olarak enjekte eder; genellikle bunları `Backend Parameters` altında tekrarlamanıza gerek yoktur. Yalnızca `Advanced` → `Backend Parameters` altına bayrak ekleyerek varsayılanları geçersiz kılın (örneğin, `maxLoraRank`'i yükseltmek).
 
 Tüm ayrıntılar ve sınırlamalar için her bir arka ucun resmi belgelerine bakın:
 

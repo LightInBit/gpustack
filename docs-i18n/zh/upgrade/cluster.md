@@ -1,12 +1,12 @@
 # 升级集群部署 { #upgrade-a-cluster-deployment }
 
-GPUStack 将 Worker 组织为[集群](../user-guide/cluster-management.md)。本页介绍在 GPUStack Server 升级后，如何升级集群中的 Worker 部署。
+乾元将 Worker 组织为[集群](../user-guide/cluster-management.md)。本页介绍在乾元 Server 升级后，如何升级集群中的 Worker 部署。
 
 !!! note
 
-    1. 先升级 GPUStack **Server**，见[通过 Docker 升级](docker.md)或[通过 Helm 升级](helm.md)，再升级集群部署。
+    1. 先升级乾元 **Server**，见[通过 Docker 升级](docker.md)或[通过 Helm 升级](helm.md)，再升级集群部署。
 
-    2. 将 Worker 升级为与 GPUStack Server **相同的版本**。请勿将 `main`（dev）或候选发布（rc）Worker 镜像与稳定版 GPUStack Server 混用。
+    2. 将 Worker 升级为与乾元 Server **相同的版本**。请勿将 `main`（dev）或候选发布（rc）Worker 镜像与稳定版乾元 Server 混用。
 
 升级流程与集群最初的部署方式一致，参见[集群管理](../user-guide/cluster-management.md)：对于 Docker 集群，使用新镜像重新运行部署命令；对于 Kubernetes 集群，使用新镜像重新应用清单。
 
@@ -30,11 +30,11 @@ docker run -d --name gpustack-worker \
 
 !!! tip
 
-    可以从 GPUStack UI 获取目标版本的最新 `docker run` 命令：在 `Clusters` 页面打开集群的 `Add Worker` 步骤，复制生成的 `Run command`。
+    可以从乾元 UI 获取目标版本的最新 `docker run` 命令：在 `Clusters` 页面打开集群的 `Add Worker` 步骤，复制生成的 `Run command`。
 
 ## Kubernetes 集群 { #kubernetes-cluster }
 
-Kubernetes 集群中的 Worker 部署为 DaemonSet，由 GPUStack Operator 管理，来自集群注册时应用的清单。如需升级，请重新应用为新版本生成的清单：
+Kubernetes 集群中的 Worker 部署为 DaemonSet，由乾元 Operator 管理，来自集群注册时应用的清单。如需升级，请重新应用为新版本生成的清单：
 
 1. 进入 `Clusters` 页面，找到要升级的 Kubernetes 集群。
 2. 单击操作列的省略号按钮，然后选择 `Register Cluster`。

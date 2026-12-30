@@ -1,4 +1,4 @@
-# The documentation as GPUStack serves it itself, at /help/ on the server.
+# The documentation as TokenOrigin serves it itself, at /help/ on the server.
 #
 # An air-gapped deployment is the only reason this build exists, so anything the
 # page fetches over the network has to be gone. What is overridden below is only

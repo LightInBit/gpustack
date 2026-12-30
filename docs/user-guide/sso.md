@@ -1,6 +1,6 @@
 # Single Sign-On (SSO) Authentication
 
-GPUStack supports Single Sign-On (SSO) authentication methods such as OIDC, SAML, and CAS. This allows users to log in using their existing credentials from an external identity provider.
+TokenOrigin supports Single Sign-On (SSO) authentication methods such as OIDC, SAML, and CAS. This allows users to log in using their existing credentials from an external identity provider.
 
 One SSO method is active at a time, and the login page labels its SSO button with the protocol in use, e.g. `Log in with OIDC`. To name the identity provider instead, e.g. `Log in with Okta`, set `--external-auth-provider-name`.
 
@@ -8,7 +8,7 @@ One SSO method is active at a time, and the login page labels its SSO button wit
 
 Any authentication provider that supports OIDC can be configured. The `email`, `name`, and `picture` claims are used if available. The allowed redirect URI should include `<server-url>/auth/oidc/callback`.
 
-If your OIDC provider uses a certificate issued by a private or corporate CA, see [Additional Trusted CAs](../installation/installation.md#additional-trusted-cas) for how to mount CA certificates into the GPUStack container.
+If your OIDC provider uses a certificate issued by a private or corporate CA, see [Additional Trusted CAs](../installation/installation.md#additional-trusted-cas) for how to mount CA certificates into the TokenOrigin container.
 
 The following CLI flags are available for OIDC configuration:
 
@@ -43,7 +43,7 @@ GPUSTACK_EXTERNAL_AUTH_POST_LOGOUT_REDIRECT_KEY="returnTo"  # e.g., for Auth0
 
 ### Example: Integrate with Auth0 OIDC
 
-To configure GPUStack with Auth0 as the OIDC provider:
+To configure TokenOrigin with Auth0 as the OIDC provider:
 
 1. Go to [auth0](https://auth0.com) and create a new application with type `Regular Web Applications`.
 
@@ -59,7 +59,7 @@ To configure GPUStack with Auth0 as the OIDC provider:
 
 ![auth0-callback](../assets/sso/auth0-callback.png)
 
-Then, run GPUStack with relevant OIDC configuration. The following example uses Docker with CUDA:
+Then, run TokenOrigin with relevant OIDC configuration. The following example uses Docker with CUDA:
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -83,7 +83,7 @@ sudo docker run -d --name gpustack \
 
 ## SAML
 
-GPUStack supports SAML authentication for Single Sign-On (SSO). This allows users to log in using their existing credentials from an external identity provider that supports SAML.
+TokenOrigin supports SAML authentication for Single Sign-On (SSO). This allows users to log in using their existing credentials from an external identity provider that supports SAML.
 
 The following CLI flags are available for SAML configuration:
 
@@ -131,7 +131,7 @@ GPUSTACK_EXTERNAL_AUTH_POST_LOGOUT_REDIRECT_KEY="returnTo"  # optional, adds a p
 
 ### Example: Integrate with Auth0 SAML
 
-To configure GPUStack with Auth0 as the SAML provider:
+To configure TokenOrigin with Auth0 as the SAML provider:
 
 1. Go to [auth0](https://auth0.com) and create a new application with type `Regular Web Applications`.
 
@@ -159,7 +159,7 @@ openssl req -x509 -newkey rsa:2048 -keyout myservice.key -out myservice.cert -da
 
     myservice.cert and myservice.key will be used for the SP configuration.
 
-6. Run GPUStack with relevant SAML configuration. The following example uses Docker with CUDA:
+6. Run TokenOrigin with relevant SAML configuration. The following example uses Docker with CUDA:
 
 ```bash
 SP_CERT="$(cat myservice.cert)"
@@ -189,7 +189,7 @@ sudo docker run -d --name gpustack \
 
 !!! note
 
-    Not all IdPs provide standard SAML Single Logout (SLO). Auth0 SAML connections commonly do not expose `singleLogoutService`. If unavailable, GPUStack will still clear local sessions on logout; for full browser sign-out with Auth0, consider using its OIDC `v2/logout` with `client_id` and `returnTo` allowed.
+    Not all IdPs provide standard SAML Single Logout (SLO). Auth0 SAML connections commonly do not expose `singleLogoutService`. If unavailable, TokenOrigin will still clear local sessions on logout; for full browser sign-out with Auth0, consider using its OIDC `v2/logout` with `client_id` and `returnTo` allowed.
 
 ## CAS
 
@@ -197,7 +197,7 @@ sudo docker run -d --name gpustack \
 
     Modern Apereo CAS servers ship modules for OIDC and SAML2 alongside the native CAS protocol. If your CAS server has either enabled, you can also wire it up via the [OIDC](#oidc) or [SAML](#saml) section above — capability is the same; pick whichever matches what your server actually exposes. The native CAS protocol below is the right choice when only CAS is available (common in older Apereo / education / government deployments) or when you want the smallest integration surface.
 
-GPUStack supports CAS (Central Authentication Service) protocol versions 2.0 and 3.0. The login flow redirects the browser to `<cas-server-url>/login?service=<gpustack-callback>`; on success, GPUStack exchanges the returned service ticket via the standard `/serviceValidate` endpoint and provisions the user from the XML response. The callback URL registered with the CAS server should point to `<server-url>/auth/cas/callback`.
+TokenOrigin supports CAS (Central Authentication Service) protocol versions 2.0 and 3.0. The login flow redirects the browser to `<cas-server-url>/login?service=<gpustack-callback>`; on success, TokenOrigin exchanges the returned service ticket via the standard `/serviceValidate` endpoint and provisions the user from the XML response. The callback URL registered with the CAS server should point to `<server-url>/auth/cas/callback`.
 
 CAS responses are parsed with or without the `cas:` XML namespace, so most servers in the wild work without extra tuning. CAS Single Sign-Out is wired into `/auth/logout` and sends the browser to `<cas-server-url>/logout?service=<server-external-url>` when the active session originated from CAS.
 
@@ -208,7 +208,7 @@ The following CLI flags are available for CAS configuration:
 | `--cas-server-url`                            | CAS server base URL, e.g., `https://cas.example.com/cas`. Setting this enables CAS login.                                                                                                  |
 | `--cas-callback-url` (Optional)               | CAS callback URL registered with the CAS server. Defaults to `<server-url>/auth/cas/callback` at request time when unset.                                                                  |
 | `--cas-validate-endpoint` (Optional)          | CAS ticket validation endpoint, relative to `--cas-server-url`. Default: `/p3/serviceValidate` (CAS 3.0, returns user attributes). Use `/serviceValidate` only when targeting a pre-CAS-3.0 server. |
-| `--cas-username-attribute` (Optional)         | CAS XML attribute name to use as the GPUStack username. Defaults to the CAS `cas:user` element when unset.                                                                                 |
+| `--cas-username-attribute` (Optional)         | CAS XML attribute name to use as the TokenOrigin username. Defaults to the CAS `cas:user` element when unset.                                                                                 |
 | `--cas-full-name-attribute` (Optional)        | CAS XML attribute name to use as the user's full name, e.g., `displayName`. Falls back to a `displayName` attribute if present, otherwise the username.                                    |
 | `--cas-avatar-attribute` (Optional)           | CAS XML attribute name to use as the user's avatar URL.                                                                                                                                    |
 | `--external-auth-provider-name` (Optional)    | Name of the identity provider shown on the login page's SSO button, e.g., `Campus SSO`. Defaults to `CAS` when unset.                                                                       |
@@ -230,9 +230,9 @@ GPUSTACK_EXTERNAL_AUTH_DEFAULT_INACTIVE="true"
 
 ### Example: Integrate with an Apereo CAS server
 
-1. Register GPUStack as a service on the CAS server with `serviceId` matching `<your-server-url>/auth/cas/callback`. Allow the attributes you intend to map (e.g., `uid`, `displayName`).
+1. Register TokenOrigin as a service on the CAS server with `serviceId` matching `<your-server-url>/auth/cas/callback`. Allow the attributes you intend to map (e.g., `uid`, `displayName`).
 
-2. Run GPUStack with the CAS configuration. The following example uses Docker with CUDA:
+2. Run TokenOrigin with the CAS configuration. The following example uses Docker with CUDA:
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -251,4 +251,4 @@ sudo docker run -d --name gpustack \
 
 !!! note
 
-    If your CAS server uses a certificate issued by a private or corporate CA, see [Additional Trusted CAs](../installation/installation.md#additional-trusted-cas) for how to mount CA certificates into the GPUStack container.
+    If your CAS server uses a certificate issued by a private or corporate CA, see [Additional Trusted CAs](../installation/installation.md#additional-trusted-cas) for how to mount CA certificates into the TokenOrigin container.

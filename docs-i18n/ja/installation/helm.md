@@ -4,11 +4,11 @@ translation_status: translated
 
 # Helm によるインストール { #installation-via-helm }
 
-v2.2.0 以降、公式 Helm チャートを使用し、クラスター内の [Higress](https://higress.io/) API ゲートウェイとともに Kubernetes 上へ GPUStack をデプロイできます。
+v2.2.0 以降、公式 Helm チャートを使用し、クラスター内の [Higress](https://higress.io/) API ゲートウェイとともに Kubernetes 上へ TokenOrigin をデプロイできます。
 
 !!! note
 
-    Higress を使用した Kubernetes 上での GPUStack のデプロイは、現在**実験的機能**です。実行前に[制限事項](#limitations)を確認してください。
+    Higress を使用した Kubernetes 上での TokenOrigin のデプロイは、現在**実験的機能**です。実行前に[制限事項](#limitations)を確認してください。
 
 ## 前提条件 { #prerequisites }
 
@@ -16,7 +16,7 @@ v2.2.0 以降、公式 Helm チャートを使用し、クラスター内の [Hi
 | ---------- | ---------- |
 | Helm       | >= v3.18.4 |
 | Kubernetes | >= v1.30.0 |
-| GPUStack   | >= v2.2.0  |
+| TokenOrigin   | >= v2.2.0  |
 
 さらに、次の条件が必要です。
 
@@ -25,9 +25,9 @@ v2.2.0 以降、公式 Helm チャートを使用し、クラスター内の [Hi
 
 ## 制限事項 { #limitations }
 
-- GPUStack サーバーは `StatefulSet` としてデプロイされ、現在は複数のレプリカに**対応していません**。
+- TokenOrigin サーバーは `StatefulSet` としてデプロイされ、現在は複数のレプリカに**対応していません**。
 - デフォルトでは、同梱の組み込み `PostgreSQL` データベースを使用します。本番環境では、`server.externalDatabaseURL` で外部データベースを指定することを推奨します。
-- Higress プラグインは、GPUStack とともにインストールされる専用 Deployment から配信されます。デフォルトでは GPUStack サーバーイメージ上で動作し、プラグインモジュールのバージョンはサーバーと一致します。Higress ゲートウェイは再起動時にこのサービスからプラグインを取得します。サービスを利用できない場合は、取得できるまでゲートウェイの起動がブロックされます。
+- Higress プラグインは、TokenOrigin とともにインストールされる専用 Deployment から配信されます。デフォルトでは TokenOrigin サーバーイメージ上で動作し、プラグインモジュールのバージョンはサーバーと一致します。Higress ゲートウェイは再起動時にこのサービスからプラグインを取得します。サービスを利用できない場合は、取得できるまでゲートウェイの起動がブロックされます。
 - 同梱の `higress-core` サブチャートは、Higress をクラスターの Ingress コントローラーとしてデプロイします。別の Ingress コントローラーが稼働している場合は、`higress-core.enabled=false` とし、`gateway.ingressClassname` に既存の Higress インスタンスを指定します。
 
 ## k3s のインストール（任意） { #install-k3s-optional }
@@ -46,9 +46,9 @@ curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.30.11+k3s1 INSTALL_K3S_EXE
 kubectl version
 ```
 
-## Helm による GPUStack のインストール { #install-gpustack-with-helm }
+## Helm による TokenOrigin のインストール { #install-gpustack-with-helm }
 
-チャートは Docker Hub 上の `oci://registry-1.docker.io/gpustack/gpustack-chart` に OCI アーティファクトとして公開されています。チャートのバージョンは GPUStack のリリースに対応します（例：チャート `2.2.0` は GPUStack `v2.2.0` を含みます）。
+チャートは Docker Hub 上の `oci://registry-1.docker.io/gpustack/gpustack-chart` に OCI アーティファクトとして公開されています。チャートのバージョンは TokenOrigin のリリースに対応します（例：チャート `2.2.0` は TokenOrigin `v2.2.0` を含みます）。
 
 最新の安定版をインストールします。`--version` を省略すると、Helm は開発版やプレリリースを除く最新の安定版チャートを自動的に選択します。
 
@@ -63,7 +63,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
     これはデフォルトの `worker.enabled=false` を前提とします。サーバーリリースでチャート管理のワーカーを有効にした場合（`worker.enabled=true`）、サーバーリリースも固定名のオブジェクト（`worker-config` ConfigMap、`worker` Service、`registration-token` Secret）をレンダリングし、同じ名前空間への登録は bootstrap の事前チェックで拒否されます（その前に登録 manifest が、サーバー Pod が読み取る `registration-token` Secret を置き換えてしまいます）。この場合は、クラスターを別の名前空間に登録してください。
 
-バージョンを固定するには、`--version <chart-version>` を追加します（チャートのバージョンは GPUStack のリリースに対応し、例として `2.2.0` があります）。
+バージョンを固定するには、`--version <chart-version>` を追加します（チャートのバージョンは TokenOrigin のリリースに対応し、例として `2.2.0` があります）。
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -71,7 +71,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
   --version <chart-version>
 ```
 
-デフォルトでは `higress-core` サブチャートが有効で、GPUStack とともにデプロイされます。既存の Higress を使用する場合は、同梱の Higress を無効にし、既存インスタンスを GPUStack に指定します。
+デフォルトでは `higress-core` サブチャートが有効で、TokenOrigin とともにデプロイされます。既存の Higress を使用する場合は、同梱の Higress を無効にし、既存インスタンスを TokenOrigin に指定します。
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -96,13 +96,13 @@ helm install gpustack-server ./gpustack-chart \
 
 ### Higress の個別インストール { #installing-higress-separately }
 
-`higress-core.enabled=false` にする場合は、GPUStack のデプロイ前に互換性のある Higress をインストールします。
+`higress-core.enabled=false` にする場合は、TokenOrigin のデプロイ前に互換性のある Higress をインストールします。
 
 ```bash
 # Add the Higress Helm repository
 helm repo add higress.io https://higress.io/helm-charts
 
-# Install higress-core (match the version pinned by the GPUStack chart)
+# Install higress-core (match the version pinned by the TokenOrigin chart)
 helm install higress higress.io/higress-core \
   --namespace higress-system --create-namespace \
   --version 2.1.9
@@ -118,7 +118,7 @@ kubectl get ingressclass higress
 
 Higress のカスタマイズについては、[Higress ドキュメント](https://higress.cn/en/docs/latest/ops/deploy-by-helm)をご覧ください。
 
-## GPUStack へのアクセス { #accessing-gpustack }
+## TokenOrigin へのアクセス { #accessing-gpustack }
 
 サーバー Pod が Ready になるまで待ちます。
 
@@ -133,7 +133,7 @@ kubectl exec -it -n gpustack-system gpustack-server-server-0 -- \
   cat /var/lib/gpustack/initial_admin_password
 ```
 
-`server.ingress.hostname` を設定していない場合は、Ingress から GPUStack UI のアドレスを取得します。Ingress 名はリリース名と同じです（デフォルトは `gpustack-server`）。
+`server.ingress.hostname` を設定していない場合は、Ingress から TokenOrigin UI のアドレスを取得します。Ingress 名はリリース名と同じです（デフォルトは `gpustack-server`）。
 
 ```bash
 kubectl get ingress -n gpustack-system gpustack-server \
@@ -179,7 +179,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
 ### 外部データベースの使用 { #using-an-external-database }
 
-GPUStack はデフォルトで組み込み PostgreSQL を使用します。外部 PostgreSQL または MySQL を使用するには、`server.externalDatabaseURL` を設定します。
+TokenOrigin はデフォルトで組み込み PostgreSQL を使用します。外部 PostgreSQL または MySQL を使用するには、`server.externalDatabaseURL` を設定します。
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -215,7 +215,7 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
 ### Higress ゲートウェイのリソースサイジング { #sizing-the-higress-gateway }
 
-Higress ゲートウェイ（Envoy）はすべてのクライアント推論トラフィックを処理します。そのメモリ使用量はルート/設定の変更頻度と同時接続数に比例して増加し、LLM ワークロードはストリーミング応答のため接続を長時間維持するので、継続的な負荷の下でメモリは上昇し続けます。同梱の `higress-core` サブチャートのデフォルトは requests・limits ともに `2` CPU / `2Gi` で、継続運用には不十分です。そのため GPUStack チャートはゲートウェイの **limits** を `4` CPU / `4096Mi` に引き上げています（requests はサブチャートのデフォルト `2` CPU / `2048Mi` のまま）。
+Higress ゲートウェイ（Envoy）はすべてのクライアント推論トラフィックを処理します。そのメモリ使用量はルート/設定の変更頻度と同時接続数に比例して増加し、LLM ワークロードはストリーミング応答のため接続を長時間維持するので、継続的な負荷の下でメモリは上昇し続けます。同梱の `higress-core` サブチャートのデフォルトは requests・limits ともに `2` CPU / `2Gi` で、継続運用には不十分です。そのため TokenOrigin チャートはゲートウェイの **limits** を `4` CPU / `4096Mi` に引き上げています（requests はサブチャートのデフォルト `2` CPU / `2048Mi` のまま）。
 
 !!! warning
 
@@ -251,7 +251,7 @@ higress-core:
 
 ルートと接続の負荷はメモリ使用量の安定した部分です。スパイクの原因はリクエストサイズです。リクエストを検査・書き換えるゲートウェイプラグインはそれぞれリクエストボディ全体をバッファするため、メモリは処理中のリクエストバイト（同時リクエスト数 × ボディサイズ）に比例して増えます。base64 エンコードされた画像を含むリクエストが、最もよくある到達経路です。JSON 内では画像 1 枚がファイルサイズの 1.33 倍を占めます。
 
-下表は、GPUStack のデフォルト プラグイン チェーンと mock アップストリームを使い、1 つのゲートウェイ Pod（2 CPU / 4Gi）で各ケース 60 秒間のストリーミング負荷を、それぞれ新しい Pod から開始して測定したものです。容量の計算式ではなく、桁を判断するための参考値です:
+下表は、TokenOrigin のデフォルト プラグイン チェーンと mock アップストリームを使い、1 つのゲートウェイ Pod（2 CPU / 4Gi）で各ケース 60 秒間のストリーミング負荷を、それぞれ新しい Pod から開始して測定したものです。容量の計算式ではなく、桁を判断するための参考値です:
 
 | 画像数 | リクエストボディ | 同時数 | 処理中 | アイドル時からの増分 |
 |---|---|---|---|---|
@@ -302,7 +302,7 @@ worker:
 
 ### プライベートレジストリからのイメージ取得 { #pulling-images-from-a-private-registry }
 
-すべてのイメージ（GPUStack サーバー・ワーカー、higress-plugins、同梱の higress-core の gateway/controller/pilot）をプライベートミラーレジストリから取得するには、`global.hub` を上書きします。Helm のグローバル値の伝播により、1 つの設定ですべてのイメージに適用されます。
+すべてのイメージ（TokenOrigin サーバー・ワーカー、higress-plugins、同梱の higress-core の gateway/controller/pilot）をプライベートミラーレジストリから取得するには、`global.hub` を上書きします。Helm のグローバル値の伝播により、1 つの設定ですべてのイメージに適用されます。
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -356,7 +356,7 @@ global:
 | `server.dataVolume.size`               | `100Gi`                  | サーバーデータボリュームのサイズ（PVC）。 |
 | `server.apiPort`                       | `30080`                  | API サービスポート。 |
 | `server.metricsPort`                   | `10161`                  | サーバーメトリクスポート。 |
-| `server.environmentConfig`             | `{}`                     | GPUStack サーバーに渡す追加の環境変数。 |
+| `server.environmentConfig`             | `{}`                     | TokenOrigin サーバーに渡す追加の環境変数。 |
 | `server.nodeSelector`                  | `{}`                     | サーバー Pod の nodeSelector。空でなければ `global.nodeSelector` を置換。 |
 | `gateway.ingressClassname`             | `higress`                | Higress IngressClass の名前。見つかるとクラスター内ゲートウェイモードを有効化。 |
 | `higress-core.enabled`                 | `true`                   | 同梱の Higress ゲートウェイをデプロイ。すでに導入済みなら無効化。 |
@@ -372,7 +372,7 @@ global:
 | `worker.port`                          | `10150`                  | ワーカーのサービスポート。 |
 | `worker.metricsPort`                   | `10151`                  | ワーカーメトリクスポート。 |
 | `worker.dataDir`                       | `/var/lib/gpustack`      | 各ワーカー Pod の `/var/lib/gpustack` にマウントするホストパス。 |
-| `worker.environmentConfig`             | `{}`                     | GPUStack ワーカーに渡す追加の環境変数。 |
+| `worker.environmentConfig`             | `{}`                     | TokenOrigin ワーカーに渡す追加の環境変数。 |
 
 ## アンインストール { #uninstallation }
 
@@ -385,7 +385,7 @@ global:
     kubectl get instances.worker.gpustack.ai -A; kubectl get workloads.kueue.x-k8s.io -A   # both empty before moving on
     ```
 
-    Kueue をほかのアプリケーションと共有している場合は、ここや手順 3 で `--all` を使わず、GPUStack のオブジェクトだけを削除します。Operator が Kueue に作成するものはすべて `gpustack` 接頭辞を持ちます（`clusterqueue/gpustack--…`、`admissioncheck/gpustack-node-devices`）。クラスター全体のリソースは名前だけで選択できますが、名前空間付きのリソースでは名前空間も保持する必要があります。`-o name` では名前空間が省略されるためです。
+    Kueue をほかのアプリケーションと共有している場合は、ここや手順 3 で `--all` を使わず、TokenOrigin のオブジェクトだけを削除します。Operator が Kueue に作成するものはすべて `gpustack` 接頭辞を持ちます（`clusterqueue/gpustack--…`、`admissioncheck/gpustack-node-devices`）。クラスター全体のリソースは名前だけで選択できますが、名前空間付きのリソースでは名前空間も保持する必要があります。`-o name` では名前空間が省略されるためです。
 
     ```bash
     kubectl get clusterqueues.kueue.x-k8s.io -o name | grep '/gpustack' \
@@ -412,7 +412,7 @@ global:
     kubectl delete resourceflavors.kueue.x-k8s.io --all
     ```
 
-4. 名前空間内の**すべての** GPUStack リリースをアンインストールします。本ページが推奨する構成では、サーバーを `gpustack-server` としてデフォルトの `worker.enabled=false` でインストールし、同じクラスターを **Register Cluster** で登録すると、`gpustack-system` に `gpustack` という名前のワーカー専用リリースがインストールされます。operator、Kueue、Node Feature Discovery はすべてワーカー側のリリースに属し、サーバーリリースには含まれないため、サーバーリリースだけをアンインストールするとワーカーリリースとそのコントローラーが残ります。`helm list -n gpustack-system` で確認し、表示された GPUStack リリースをそれぞれアンインストールしてください。クラスターを別の名前空間に登録した場合（例：サーバーリリースで `worker.enabled=true` を有効にした場合。上記の注記を参照）、その名前空間でも同じアンインストールを実行してください。そこにあるワーカー専用リリースにも独自の operator、Kueue、Node Feature Discovery が含まれます。`--wait` は指定しないでください。Node Feature Discovery の post-delete prune フックが `--timeout` より長く削除の待機をブロックし、抜けるために Helm を強制終了すると prune 用 RBAC が所有者なしで残ります（手順 5 で手動削除します。`--wait` を使わなくても手順 5 を実行してください）。
+4. 名前空間内の**すべての** TokenOrigin リリースをアンインストールします。本ページが推奨する構成では、サーバーを `gpustack-server` としてデフォルトの `worker.enabled=false` でインストールし、同じクラスターを **Register Cluster** で登録すると、`gpustack-system` に `gpustack` という名前のワーカー専用リリースがインストールされます。operator、Kueue、Node Feature Discovery はすべてワーカー側のリリースに属し、サーバーリリースには含まれないため、サーバーリリースだけをアンインストールするとワーカーリリースとそのコントローラーが残ります。`helm list -n gpustack-system` で確認し、表示された TokenOrigin リリースをそれぞれアンインストールしてください。クラスターを別の名前空間に登録した場合（例：サーバーリリースで `worker.enabled=true` を有効にした場合。上記の注記を参照）、その名前空間でも同じアンインストールを実行してください。そこにあるワーカー専用リリースにも独自の operator、Kueue、Node Feature Discovery が含まれます。`--wait` は指定しないでください。Node Feature Discovery の post-delete prune フックが `--timeout` より長く削除の待機をブロックし、抜けるために Helm を強制終了すると prune 用 RBAC が所有者なしで残ります（手順 5 で手動削除します。`--wait` を使わなくても手順 5 を実行してください）。
 
     ```bash
     helm list -n gpustack-system -q | grep -E '^gpustack(-server)?$' \
@@ -436,9 +436,9 @@ global:
     kubectl delete clusterrolebinding node-feature-discovery-prune --ignore-not-found
     ```
 
-    `worker.gpustack.ai` グループは常に GPUStack 専用で、ほかのコンポーネントは使用しません。その CRD は無条件に削除できます。
+    `worker.gpustack.ai` グループは常に TokenOrigin 専用で、ほかのコンポーネントは使用しません。その CRD は無条件に削除できます。
 
-6. リリースが残した CRD のうち、**このリリースがインストールしたものだけ**を削除します。CRD を削除すると、クラスター全体のその種類のオブジェクトがすべて削除されます。GPUStack 導入前から Kueue、Node Feature Discovery、Higress が動作しており（上記 `higress-core.enabled` を参照）、ほかでも使用中の場合は、それらのグループの CRD を残し、この手順では対象外にしてください。推測せず、このリリースの所有物を確認します。
+6. リリースが残した CRD のうち、**このリリースがインストールしたものだけ**を削除します。CRD を削除すると、クラスター全体のその種類のオブジェクトがすべて削除されます。TokenOrigin 導入前から Kueue、Node Feature Discovery、Higress が動作しており（上記 `higress-core.enabled` を参照）、ほかでも使用中の場合は、それらのグループの CRD を残し、この手順では対象外にしてください。推測せず、このリリースの所有物を確認します。
 
     ```bash
     kubectl get crd -o json | jq -r '.items[]
@@ -456,7 +456,7 @@ global:
       mcpbridges.networking.higress.io wasmplugins.extensions.higress.io --ignore-not-found
     ```
 
-    クラスタープロバイダー自身の CRD は GPUStack が削除すべきものではありません。たとえば k3s クラスターの `*.k3s.cattle.io` や `helm.cattle.io` はクラスターに属します。
+    クラスタープロバイダー自身の CRD は TokenOrigin が削除すべきものではありません。たとえば k3s クラスターの `*.k3s.cattle.io` や `helm.cattle.io` はクラスターに属します。
 
 7. *（任意）* 名前空間を削除すると、Higress オブジェクト、ブートストラップ ConfigMap、ServiceAccount、登録トークン Secret も削除されます。削除されるデータを把握してください。この名前空間には、ユーザー、モデル、クラスターを格納する組み込み PostgreSQL などのサーバー永続データを持つ PVC（命名規則は `gpustack-data-dir-<release-name>-server-0`、デフォルトの `gpustack-server` リリースでは `gpustack-data-dir-gpustack-server-server-0`）があります。回収ポリシーが `Delete`（`local-path` のデフォルト）の場合、基盤のボリュームも削除されます。再インストール用にデータを残す場合は名前空間を保持し、不要なら名前空間を削除します（回収ポリシーで削除されない場合は、先に PVC も削除します）。
 

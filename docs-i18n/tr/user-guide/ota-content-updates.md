@@ -4,9 +4,9 @@ translation_status: translated
 
 # OTA İçerik Güncellemeleri { #ota-content-updates }
 
-GPUStack, model kataloğunu, Topluluk Arka Uç Pazaryerini ve yerleşik arka uç sürümlerini resmi bir OTA sunucusundan alır, böylece yeni modeller ve arka uç sürümleri, yükseltme veya yeniden başlatma gerekmeden çalışan bir GPUStack hizmetine ulaşır.
+TokenOrigin, model kataloğunu, Topluluk Arka Uç Pazaryerini ve yerleşik arka uç sürümlerini resmi bir OTA sunucusundan alır, böylece yeni modeller ve arka uç sürümleri, yükseltme veya yeniden başlatma gerekmeden çalışan bir TokenOrigin hizmetine ulaşır.
 
-Güncellemeler varsayılan olarak açıktır ve içerik tek bir ana bilgisayardan gelir, `https://ota.gpustack.ai/latest`. GPUStack hizmetiniz kısıtlı bir ağda çalışıyorsa, bu tek ana bilgisayara izin vermek yeterlidir. Ayrıca, kendi bakımını yaptığınız ve o ağdan erişilebilen bir dosyaya da geçebilirsiniz. Üçüncü seçenek, OTA sunucusunun kendi kopyasını barındırmak ve GPUStack'i başlangıçta `--ota-server-url` ile ona yönlendirmektir. Her üç içerik türü de otomatik olarak güncellenmektedir; yalnızca kopyanızdan okunurlar. Bakınız [start](../cli-reference/start.md).
+Güncellemeler varsayılan olarak açıktır ve içerik tek bir ana bilgisayardan gelir, `https://ota.gpustack.ai/latest`. TokenOrigin hizmetiniz kısıtlı bir ağda çalışıyorsa, bu tek ana bilgisayara izin vermek yeterlidir. Ayrıca, kendi bakımını yaptığınız ve o ağdan erişilebilen bir dosyaya da geçebilirsiniz. Üçüncü seçenek, OTA sunucusunun kendi kopyasını barındırmak ve TokenOrigin'i başlangıçta `--ota-server-url` ile ona yönlendirmektir. Her üç içerik türü de otomatik olarak güncellenmektedir; yalnızca kopyanızdan okunurlar. Bakınız [start](../cli-reference/start.md).
 
 Kaynaklar içeriğin sunulduğu sayfada yapılandırılır. Katalog `Model Service > Catalog` sayfasındadır ve her iki tür arka uç içeriği de `Model Service > Inference Backends` sayfasındadır. Her ikisi de yalnızca platform yöneticilerinin görebileceği `Manage Sources` düğmesini kullanır.
 
@@ -90,7 +90,7 @@ Her kaynağın kendi güncelleme ayarları vardır:
 
 !!! note
 
-    Geçici olarak erişilemeyen bir OTA sunucusu hizmeti etkilemez. Halihazırda getirilen içerik sunulmaya devam eder, hata kaydedilir ve bir saat içinde bir sonraki deneme yapılır. OTA sunucusuna hiç ulaşmamış bir küme, gömülü içeriği sunar. Bu içerik tamdır, yalnızca mevcut GPUStack sürümünüzden sonra yayınlanan hiçbir şeyi içermez.
+    Geçici olarak erişilemeyen bir OTA sunucusu hizmeti etkilemez. Halihazırda getirilen içerik sunulmaya devam eder, hata kaydedilir ve bir saat içinde bir sonraki deneme yapılır. OTA sunucusuna hiç ulaşmamış bir küme, gömülü içeriği sunar. Bu içerik tamdır, yalnızca mevcut TokenOrigin sürümünüzden sonra yayınlanan hiçbir şeyi içermez.
 
 ## Güncellemeleri Durdurun ve Gömülü İçerik Sunun { #stop-updates-and-serve-embedded-content }
 

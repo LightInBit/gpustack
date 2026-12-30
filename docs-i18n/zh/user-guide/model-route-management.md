@@ -4,7 +4,7 @@ translation_status: translated
 
 # 模型路由管理 { #model-route-management }
 
-GPUStack 提供模型路由管理能力。通过模型路由，可以实现模型别名、流量分配、容灾，以及公共模型和私有模型的统一入口。
+乾元提供模型路由管理能力。通过模型路由，可以实现模型别名、流量分配、容灾，以及公共模型和私有模型的统一入口。
 
 ## 创建路由 { #create-route }
 
@@ -24,11 +24,11 @@ GPUStack 提供模型路由管理能力。通过模型路由，可以实现模�
 
 ## 负载均衡 { #load-balancing }
 
-模型路由包含多个目标时，GPUStack 网关侧的 LB 插件会决定每个请求由哪个目标处理。路由行为由路由配置推导：目标权重与已启用的策略插件（Session Affinity、Least Inflight Request、Decision Service Routing）共同决定路由上显示的 `Route By` 模式。
+模型路由包含多个目标时，乾元网关侧的 LB 插件会决定每个请求由哪个目标处理。路由行为由路由配置推导：目标权重与已启用的策略插件（Session Affinity、Least Inflight Request、Decision Service Routing）共同决定路由上显示的 `Route By` 模式。
 
 ### Route By { #route-by }
 
-路由列表中的 `Route By` 列显示请求在路由目标间的分配方式。它由 GPUStack 在每次路由变更时，根据配置中的目标权重和已启用策略插件计算得出，绝不是客户端输入。
+路由列表中的 `Route By` 列显示请求在路由目标间的分配方式。它由乾元在每次路由变更时，根据配置中的目标权重和已启用策略插件计算得出，绝不是客户端输入。
 
 | Route By | 配置形式 | 路由行为 |
 | --- | --- | --- |

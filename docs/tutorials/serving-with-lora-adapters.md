@@ -2,7 +2,7 @@
 
 LoRA (Low-Rank Adaptation) is a parameter-efficient fine-tuning method that adapts a base model to a specific domain by loading small adapter files instead of retraining the full weights.
 
-GPUStack lets you mount multiple LoRA adapters on a deployed base LLM and automatically creates one Model Route per adapter; callers switch adapters per request by setting the OpenAI-compatible `model` field to the corresponding route name, without dedicating a separate GPU to each fine-tune.
+TokenOrigin lets you mount multiple LoRA adapters on a deployed base LLM and automatically creates one Model Route per adapter; callers switch adapters per request by setting the OpenAI-compatible `model` field to the corresponding route name, without dedicating a separate GPU to each fine-tune.
 
 This tutorial shows how to attach multiple LoRA adapters to a single base model on the vLLM, SGLang, or Ascend MindIE backend, and how to invoke a specific adapter through the OpenAI-compatible API.
 
@@ -14,7 +14,7 @@ This tutorial shows how to attach multiple LoRA adapters to a single base model 
 
 Before proceeding, ensure the following:
 
-- GPUStack is installed and running.
+- TokenOrigin is installed and running.
 - A Linux worker node with a GPU is available. The base model used here is `Qwen3-8B`, so the GPU needs enough memory to serve an 8B model (for example, 24 GB or more). The two adapters share this same instance and add only a small amount of extra memory.
 - Access to Hugging Face for downloading the model and adapter files.
 
@@ -55,7 +55,7 @@ Both adapters declare `Qwen/Qwen3-8B` as their base model. This is a hard requir
 
 !!! note
 
-    Enter only the bare adapter name (`devops`, `medical`) without the base model prefix. GPUStack automatically derives the full identifier (`qwen3-8b:devops`, `qwen3-8b:medical`), which is also the Model Route name you use to invoke each adapter (see [Step 2](#step-2-invoke-a-lora-adapter)).
+    Enter only the bare adapter name (`devops`, `medical`) without the base model prefix. TokenOrigin automatically derives the full identifier (`qwen3-8b:devops`, `qwen3-8b:medical`), which is also the Model Route name you use to invoke each adapter (see [Step 2](#step-2-invoke-a-lora-adapter)).
 
 !!! tip
 
@@ -63,7 +63,7 @@ Both adapters declare `Qwen/Qwen3-8B` as their base model. This is a hard requir
 
 ## Step 2: Invoke a LoRA Adapter
 
-After deployment, GPUStack automatically creates a Model Route for each LoRA adapter, named `<base-model-name>:<adapter-name>`. In this tutorial that yields three routes — the base `qwen3-8b`, plus `qwen3-8b:devops` and `qwen3-8b:medical`. Each LoRA route appears alongside the base model's own Model Route on the `Model Routes` page and is tagged with a `LoRA` badge for easy identification.
+After deployment, TokenOrigin automatically creates a Model Route for each LoRA adapter, named `<base-model-name>:<adapter-name>`. In this tutorial that yields three routes — the base `qwen3-8b`, plus `qwen3-8b:devops` and `qwen3-8b:medical`. Each LoRA route appears alongside the base model's own Model Route on the `Model Routes` page and is tagged with a `LoRA` badge for easy identification.
 
 ![Screenshot: Model Routes page listing the base route and both LoRA adapter routes](../assets/tutorials/serving-with-lora-adapters/3-model-routes-list.png)
 
@@ -102,7 +102,7 @@ Replace `<your-gpustack-server>` with your server address and `<your-api-key>` w
 You can adjust the LoRA configuration after the deployment is created:
 
 - **Add an adapter**: Edit the deployed model and save. Instances already in the `Running` state must be restarted before the newly added adapter is mounted and served.
-- **Remove an adapter**: Delete the corresponding entry from the deployed model. GPUStack automatically removes the matching Model Route once no `Running` instance is still using the adapter.
+- **Remove an adapter**: Delete the corresponding entry from the deployed model. TokenOrigin automatically removes the matching Model Route once no `Running` instance is still using the adapter.
 - **Name conflicts**: If two different base models add adapters whose names resolve to the same Model Route, submission is rejected with a conflict error. Rename one of the adapters to recover.
 
 
@@ -116,7 +116,7 @@ LoRA support varies across inference backends:
 | `SGLang` | `--enable-lora`, `--lora-paths name=path`, `--max-loras-per-batch` | The number of LoRAs activated simultaneously in one batch is limited by `--max-loras-per-batch`. |
 | `Ascend MindIE` | `maxLoras` / `maxLoraRank` / `LoraModules` in the config file | `maxLoraRank` defaults to 64; adapters with a higher rank fail to start. `maxLoras=0` automatically equals the mounted adapter count. |
 
-GPUStack injects these parameters automatically; you usually do not need to repeat them under `Backend Parameters`. Only override defaults (for example, raising `maxLoraRank`) by adding the flag under `Advanced` → `Backend Parameters`.
+TokenOrigin injects these parameters automatically; you usually do not need to repeat them under `Backend Parameters`. Only override defaults (for example, raising `maxLoraRank`) by adding the flag under `Advanced` → `Backend Parameters`.
 
 For full details and limits, see each backend's official documentation:
 

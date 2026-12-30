@@ -4,7 +4,7 @@ translation_status: translated
 
 # 推理后端管理 { #inference-backend-management }
 
-GPUStack 允许管理员配置推理后端及后端版本。
+乾元允许管理员配置推理后端及后端版本。
 
 本文是 Inference Backend 页面的操作指南。内置后端及其支持的能力，参见[内置推理后端](built-in-inference-backends.md)。
 
@@ -12,13 +12,13 @@ GPUStack 允许管理员配置推理后端及后端版本。
 
 ## 后端来源 { #backend-sources }
 
-GPUStack 支持三类推理后端：
+乾元支持三类推理后端：
 
-- **Built-in**：GPUStack 维护的预配置后端（例如 vLLM、MindIE、VoxBox），不可删除。
+- **Built-in**：乾元维护的预配置后端（例如 vLLM、MindIE、VoxBox），不可删除。
 - **Community**：社区后端市场共享的后端，可按需启用。
 - **Custom**：通过自己的配置创建的后端，可自由添加、编辑和删除。
 
-内置和社区列表可通过 OTA 更新，无需升级 GPUStack。也可以将任一列表指向自己维护的文档。参见 [OTA 内容更新](ota-content-updates.md)。
+内置和社区列表可通过 OTA 更新，无需升级乾元。也可以将任一列表指向自己维护的文档。参见 [OTA 内容更新](ota-content-updates.md)。
 
 ## 参数说明 { #parameter-description }
 
@@ -81,7 +81,7 @@ Version Configs 参数说明：
 
 ## 参数格式 { #flag-format }
 
-`Flag Format` 控制 GPUStack 组装后端启动命令时，各个 `--key value` 参数对的呈现方式。它在后端级配置，适用于使用此后端的所有模型部署，并在 Worker 组装容器启动命令时生效。
+`Flag Format` 控制乾元组装后端启动命令时，各个 `--key value` 参数对的呈现方式。它在后端级配置，适用于使用此后端的所有模型部署，并在 Worker 组装容器启动命令时生效。
 
 可用值：
 

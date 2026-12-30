@@ -4,7 +4,7 @@ translation_status: translated
 
 # Model Sağlayıcı Yönetimi { #model-provider-management }
 
-GPUStack, Genel MaaS entegrasyonu sağlamak için Higress özelliklerinden yararlanır. `Model` - `Provider` sayfasında genel model hizmetlerinin entegrasyonunu yönetebilirsiniz.
+TokenOrigin, Genel MaaS entegrasyonu sağlamak için Higress özelliklerinden yararlanır. `Model` - `Provider` sayfasında genel model hizmetlerinin entegrasyonunu yönetebilirsiniz.
 
 Şu anda desteklenen sağlayıcılar şunlardır:
 
@@ -56,7 +56,7 @@ GPUStack, Genel MaaS entegrasyonu sağlamak için Higress özelliklerinden yarar
 
 `Anthropic Claude` sağlayıcısı varsayılan olarak `api.anthropic.com` adresine bağlanır. Aynı API'yi sunan kendi barındırdığınız veya vekil sunucu üzerinden erişilen bir hizmeti kullanmak için `claudeCustomUrl` alanına portu ve varsa yol önekini içeren mutlak bir `http(s)` URL'si girin; örneğin `http://192.168.50.14:8080` veya `https://gateway.example.com/anthropic`.
 
-API'nin tam taban yolunu **değil**, hizmetin adresini ve altında sunulduğu yol önekini belirtin. Anthropic yolları bu değere eklenir; bu nedenle çoğu uyumlu hizmetin belgelerindeki taban URL'si bu eki içerse bile `claudeCustomUrl` `/v1` ile bitmemelidir. `http://192.168.50.14:8080/v1` ayarı GPUStack'in `/v1/v1/models` ve `/v1/v1/messages` yollarını aramasına neden olur. Genellikle çıkarımın erişebildiği bir uç noktada `Test Model` başarısız olur. Bu, `/v1` içeren tam API tabanı olan `openaiCustomUrl` ayarının tersidir. URL'de kimlik bilgisi, sorgu veya parça kabul edilmez; API anahtarı sağlayıcının ayrı anahtar alanına yazılmalıdır.
+API'nin tam taban yolunu **değil**, hizmetin adresini ve altında sunulduğu yol önekini belirtin. Anthropic yolları bu değere eklenir; bu nedenle çoğu uyumlu hizmetin belgelerindeki taban URL'si bu eki içerse bile `claudeCustomUrl` `/v1` ile bitmemelidir. `http://192.168.50.14:8080/v1` ayarı TokenOrigin'in `/v1/v1/models` ve `/v1/v1/messages` yollarını aramasına neden olur. Genellikle çıkarımın erişebildiği bir uç noktada `Test Model` başarısız olur. Bu, `/v1` içeren tam API tabanı olan `openaiCustomUrl` ayarının tersidir. URL'de kimlik bilgisi, sorgu veya parça kabul edilmez; API anahtarı sağlayıcının ayrı anahtar alanına yazılmalıdır.
 
 Böyle bir sağlayıcı varsayılan olarak yine OpenAI API üzerinden sunulur: uç noktaya giderken istekler Anthropic protokolüne, dönen yanıtlar da ters yönde dönüştürülür. İstekleri değiştirmeden iletmek için sağlayıcı yapılandırmasına `protocol: original` ekleyin. Doğrudan iletim, OpenAI şemasında karşılığı olmayan istem önbellekleme, düşünme blokları ve araç kullanım bloklarını korur. Ancak bu durumda sağlayıcı **yalnızca Anthropic protokolünü** sunar: `/v1/chat/completions` yoluna gelen OpenAI biçimli istekler artık dönüştürülmez. Bunun yerine Anthropic yollarını (`/v1/messages`) kullanın.
 
@@ -71,7 +71,7 @@ Bir `Alibaba Qwen` sağlayıcısı varsayılan olarak `dashscope.aliyuncs.com` a
 
 Görsel üretimi, varsayılan alan adındaki tek istisnadır: DashScope bu API'yi **yalnızca çalışma alanına özel `maas.aliyuncs.com` alan adlarında** sunar; `dashscope.aliyuncs.com` bu isteklere 404 döner. Görsel modelleri kullanmak için `qwenDomain` alanına çalışma alanınızın alan adını yazın (DashScope, yani Bailian, çalışma alanı sayfasında bulabilirsiniz); diğer kategoriler aynı giriş üzerinden çalışmaya devam eder. Self-hosted veya proxy arkasındaki Qwen uyumlu bir hizmet de aynı şekilde yapılandırılır.
 
-`qwenDomain` ana makine adını alır ve 443 değilse portu da, örn. `maas.aliyuncs.com`: değer hem GPUStack'in bağlandığı adres hem de upstream'e gönderilen Host başlığı olur. Şema her zaman https'tir.
+`qwenDomain` ana makine adını alır ve 443 değilse portu da, örn. `maas.aliyuncs.com`: değer hem TokenOrigin'in bağlandığı adres hem de upstream'e gönderilen Host başlığı olur. Şema her zaman https'tir.
 
 Görsel yanıtları satır içi base64 yerine `data[].url` —— 24 saat geçerli imzalı bir OSS bağlantısı —— taşır, bu yüzden görseli bu süre içinde indirin veya aktarın. `usage` nesnesi DashScope'a özgüdür (`width`, `height`, `image_count`), OpenAI token kullanımı değildir.
 

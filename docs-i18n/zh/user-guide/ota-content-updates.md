@@ -4,9 +4,9 @@ translation_status: translated
 
 # OTA 内容更新 { #ota-content-updates }
 
-GPUStack 从官方 OTA 服务器获取模型目录、社区后端市场和内置后端版本，因此新模型和后端版本可以在不升级或重启的情况下提供给运行中的 GPUStack 服务。
+乾元从官方 OTA 服务器获取模型目录、社区后端市场和内置后端版本，因此新模型和后端版本可以在不升级或重启的情况下提供给运行中的乾元服务。
 
-更新默认开启，内容来自单个主机 `https://ota.gpustack.ai/latest`。如果 GPUStack 服务运行在受限网络中，只需允许访问该主机。也可以切换到由你自行维护、在该网络中可访问的文件。第三种方式是部署自己的 OTA 服务器副本，并在启动 GPUStack 时使用 `--ota-server-url` 指向它。这三类内容仍会自动更新，只是改为从你的副本读取。参见 [start](../cli-reference/start.md)。
+更新默认开启，内容来自单个主机 `https://ota.gpustack.ai/latest`。如果乾元服务运行在受限网络中，只需允许访问该主机。也可以切换到由你自行维护、在该网络中可访问的文件。第三种方式是部署自己的 OTA 服务器副本，并在启动乾元时使用 `--ota-server-url` 指向它。这三类内容仍会自动更新，只是改为从你的副本读取。参见 [start](../cli-reference/start.md)。
 
 来源在提供相应内容的页面上配置。模型目录位于 `Model Service > Catalog` 页面，两类后端内容位于 `Model Service > Inference Backends` 页面。它们都使用仅平台管理员可见的 `Manage Sources` 按钮。
 
@@ -22,7 +22,7 @@ GPUStack 从官方 OTA 服务器获取模型目录、社区后端市场和内置
 
 | 来源 | 提供的内容 | 自动更新 |
 | --- | --- | --- |
-| `URL` | GPUStack Server 获取并存储的文件。 | 可选 |
+| `URL` | 乾元 Server 获取并存储的文件。 | 可选 |
 | `Yaml File` | 粘贴的文件，仅模型目录支持。 | 否 |
 | `Embedded` | 仅当前版本随包提供的内容，无需网络访问。 | 否 |
 
@@ -34,7 +34,7 @@ GPUStack 从官方 OTA 服务器获取模型目录、社区后端市场和内置
 - 必须直接指向文件本身，而不是仓库页面。
 - 文件大小不能超过 4 MB，且必须采用 UTF-8 编码。
 
-文件由 GPUStack Server 获取，Worker 无需访问该地址。
+文件由乾元 Server 获取，Worker 无需访问该地址。
 
 ## 配置目录来源 { #configure-the-catalog-source }
 
@@ -90,7 +90,7 @@ GPUStack 从官方 OTA 服务器获取模型目录、社区后端市场和内置
 
 !!! note
 
-    OTA 服务器暂时不可达不会影响服务。已获取的内容会继续提供，错误会被记录，并在一小时内进行下一次尝试。从未访问过 OTA 服务器的集群会提供内置内容。内置内容是完整的，只是不包含当前 GPUStack 版本发布之后新增的内容。
+    OTA 服务器暂时不可达不会影响服务。已获取的内容会继续提供，错误会被记录，并在一小时内进行下一次尝试。从未访问过 OTA 服务器的集群会提供内置内容。内置内容是完整的，只是不包含当前乾元版本发布之后新增的内容。
 
 ## 停止更新并使用内置内容 { #stop-updates-and-serve-embedded-content }
 
@@ -100,7 +100,7 @@ GPUStack 从官方 OTA 服务器获取模型目录、社区后端市场和内置
 
 - **不会丢失配置。** 输入的 URL 和内容都会保留，只是不再使用。再次选择 `URL` 或 `Yaml File` 即可恢复。
 - **无需网络。** 即使不再想使用的文件已经无法访问，也可以切换到 `Embedded`。
-- 它仅影响这一类内容，在每个 GPUStack Server 上立即生效，无需重启。
+- 它仅影响这一类内容，在每个乾元 Server 上立即生效，无需重启。
 - 单击 `Reset to Official Source` 可恢复跟随 OTA 服务器。这会清除你输入的内容。
 
 !!! warning

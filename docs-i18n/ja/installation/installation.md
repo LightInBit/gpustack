@@ -6,19 +6,19 @@ translation_status: translated
 
 ## 前提条件 { #prerequisites }
 
-**GPUStack サーバー：**
+**TokenOrigin サーバー：**
 
 - [Docker](https://docs.docker.com/engine/install/) が必要です。Docker Desktop（Windows、macOS）にも対応しています。
 
-**GPUStack ワーカー：**
+**TokenOrigin ワーカー：**
 
 - [Docker](https://docs.docker.com/engine/install/) が必要です。Docker Desktop には**対応していません**。
-- GPUStack ワーカーノードは Linux のみに対応しています。Windows を使用する場合は WSL2 を検討し、Docker Desktop は使用しないでください。macOS は GPUStack ワーカーノードに対応していません。
+- TokenOrigin ワーカーノードは Linux のみに対応しています。Windows を使用する場合は WSL2 を検討し、Docker Desktop は使用しないでください。macOS は TokenOrigin ワーカーノードに対応していません。
 - ハードウェアに適した GPU ドライバーとコンテナーツールキットがインストールされていることを確認します。詳細は[インストール要件](./requirements.md)をご覧ください。
 
-## GPUStack サーバーのインストール { #install-gpustack-server }
+## TokenOrigin サーバーのインストール { #install-gpustack-server }
 
-次のコマンドを実行して、Docker で GPUStack サーバーをインストール・起動します。
+次のコマンドを実行して、Docker で TokenOrigin サーバーをインストール・起動します。
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -30,17 +30,17 @@ sudo docker run -d --name gpustack \
 
 !!! note
 
-    GPUStack v2 は、すべての GPU デバイスタイプに共通のコンテナーイメージを使用します。
+    TokenOrigin v2 は、すべての GPU デバイスタイプに共通のコンテナーイメージを使用します。
 
 ## 起動 { #startup }
 
-GPUStack コンテナーのログを確認します。
+TokenOrigin コンテナーのログを確認します。
 
 ```bash
 sudo docker logs -f gpustack
 ```
 
-サーバーが起動したら、ブラウザーで `http://your_host_ip` を開き、GPUStack UI にアクセスします。
+サーバーが起動したら、ブラウザーで `http://your_host_ip` を開き、TokenOrigin UI にアクセスします。
 
 ユーザー名 `admin` とデフォルトのパスワードでログインします。初期パスワードは次のコマンドで取得できます。
 
@@ -55,7 +55,7 @@ sudo docker exec -it gpustack \
 
 ## カスタム設定 { #custom-configuration }
 
-以下では、GPUStack サーバーコンテナーの起動時に指定できるカスタム設定の例を説明します。使用可能なオプションの一覧は、[CLI リファレンス](../cli-reference/start.md)をご覧ください。
+以下では、TokenOrigin サーバーコンテナーの起動時に指定できるカスタム設定の例を説明します。使用可能なオプションの一覧は、[CLI リファレンス](../cli-reference/start.md)をご覧ください。
 
 ### カスタム証明書による HTTPS の有効化 { #enable-https-with-custom-certificate }
 
@@ -110,7 +110,7 @@ PEM 形式の CA バンドルも追加すると、ワーカーとベンチマー
 
 ### 外部データベースの使用 { #using-an-external-database }
 
-GPUStack はデフォルトで組み込み PostgreSQL データベースを使用します。PostgreSQL や MySQL などの外部データベースを使用するには、GPUStack コンテナーの起動時に `GPUSTACK_DATABASE_URL` 環境変数または `--database-url` 引数を設定します。対応データベースと検証済みバージョンの一覧は、[データベース要件](requirements.md#database-requirements)をご覧ください。
+TokenOrigin はデフォルトで組み込み PostgreSQL データベースを使用します。PostgreSQL や MySQL などの外部データベースを使用するには、TokenOrigin コンテナーの起動時に `GPUSTACK_DATABASE_URL` 環境変数または `--database-url` 引数を設定します。対応データベースと検証済みバージョンの一覧は、[データベース要件](requirements.md#database-requirements)をご覧ください。
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -135,7 +135,7 @@ sudo docker run -d --name gpustack \
 
 ### 追加の信頼済み CA { #additional-trusted-cas }
 
-GPUStack がプライベート CA や企業内 CA の発行した証明書を使用するサービス（自己ホストの ID プロバイダー、Hugging Face ミラー、内部 API エンドポイントなど）と通信する場合は、CA 証明書をコンテナーの `/usr/local/share/ca-certificates/` 配下にマウントします。GPUStack は起動時にマウントされた CA 証明書を自動でインポートし、システムの信頼ストアに追加します。
+TokenOrigin がプライベート CA や企業内 CA の発行した証明書を使用するサービス（自己ホストの ID プロバイダー、Hugging Face ミラー、内部 API エンドポイントなど）と通信する場合は、CA 証明書をコンテナーの `/usr/local/share/ca-certificates/` 配下にマウントします。TokenOrigin は起動時にマウントされた CA 証明書を自動でインポートし、システムの信頼ストアに追加します。
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -159,7 +159,7 @@ GPUStack がプライベート CA や企業内 CA の発行した証明書を使
 
 ### デプロイ { #deployment }
 
-Docker Compose ファイルと設定ファイルは、[GPUStack リポジトリ](https://github.com/gpustack/gpustack/tree/main/docker-compose)で管理されています。
+Docker Compose ファイルと設定ファイルは、[TokenOrigin リポジトリ](https://github.com/gpustack/gpustack/tree/main/docker-compose)で管理されています。
 
 次のコマンドを実行して、最新の安定版リリースをクローンします。
 
@@ -176,13 +176,13 @@ git clone -b "$LATEST_TAG" https://github.com/gpustack/gpustack.git
 cd gpustack/docker-compose
 ```
 
-GPUStack サーバーを起動します。
+TokenOrigin サーバーを起動します。
 
 ```bash
 sudo docker compose -f docker-compose.server.yaml up -d
 ```
 
-サーバーが起動したら、ブラウザーで `http://your_host_ip` を開き、GPUStack UI にアクセスします。
+サーバーが起動したら、ブラウザーで `http://your_host_ip` を開き、TokenOrigin UI にアクセスします。
 
 ユーザー名 `admin` とデフォルトのパスワードでログインします。初期パスワードは次のコマンドで取得できます。
 

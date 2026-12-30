@@ -2,11 +2,11 @@
 
 ## OpenAI-Compatible APIs
 
-GPUStack provides [OpenAI-compatible APIs](https://platform.openai.com/docs/api-reference) at the `/v1` endpoint.
+TokenOrigin provides [OpenAI-compatible APIs](https://platform.openai.com/docs/api-reference) at the `/v1` endpoint.
 
-You can integrate and use models deployed on GPUStack with any application or framework that supports the OpenAI-compatible API, simply by pointing it to GPUStack's OpenAI-compatible endpoint.
+You can integrate and use models deployed on TokenOrigin with any application or framework that supports the OpenAI-compatible API, simply by pointing it to TokenOrigin's OpenAI-compatible endpoint.
 
-When the GPUStack Server proxies multipart inference requests, including audio transcriptions and image edits, the shared parser keeps text-only forms as multipart and preserves repeated fields.
+When the TokenOrigin Server proxies multipart inference requests, including audio transcriptions and image edits, the shared parser keeps text-only forms as multipart and preserves repeated fields.
 
 ### Supported Endpoints
 
@@ -69,9 +69,9 @@ Upgrade the Server and Workers together before using the new category. Auto depl
 The category does not declare support for reference images or videos; those inputs
 still depend on the selected model.
 
-Asynchronous video endpoints (`/v1/videos`, `/v1/videos/{video_id}`, `/v1/videos/{video_id}/content`) and the synchronous endpoint (`/v1/videos/sync`) are routed through the Higress model ingress. This requires Higress gateway mode to be enabled. Both GPUStack-managed instances and external providers that implement the OpenAI video protocol can be served through model routes.
+Asynchronous video endpoints (`/v1/videos`, `/v1/videos/{video_id}`, `/v1/videos/{video_id}/content`) and the synchronous endpoint (`/v1/videos/sync`) are routed through the Higress model ingress. This requires Higress gateway mode to be enabled. Both TokenOrigin-managed instances and external providers that implement the OpenAI video protocol can be served through model routes.
 
-Use the full video ID returned by GPUStack to check status, download content, or delete a task. When a creation response passes through Higress, the gateway wraps the engine's native task ID as a self-routing ID: `gpustack_<route_id>-<instance_id>_<origin_video_id>` for managed instances or `gpustack_<route_id>-provider-<provider_id>_<origin_video_id>` for external providers. Follow-up requests resolve the route, authenticate and authorize through gateway `ext-auth`, and pin to the creating instance or provider. When the instance is gone or the upstream engine has lost the task, a request can return HTTP 404.
+Use the full video ID returned by TokenOrigin to check status, download content, or delete a task. When a creation response passes through Higress, the gateway wraps the engine's native task ID as a self-routing ID: `gpustack_<route_id>-<instance_id>_<origin_video_id>` for managed instances or `gpustack_<route_id>-provider-<provider_id>_<origin_video_id>` for external providers. Follow-up requests resolve the route, authenticate and authorize through gateway `ext-auth`, and pin to the creating instance or provider. When the instance is gone or the upstream engine has lost the task, a request can return HTTP 404.
 
 For MiniMax H3 deployments, API callers send the target engine's native request parameters directly: SGLang Diffusion uses `task`, `conditions`, and `target`, while vLLM-Omni uses `extra_params` and engine-specific reference fields (`image_reference`, `video_reference`, `audio_reference`, `frame_indices`). The Video Playground translates its form controls into the selected target's native parameters before sending `POST /v1/videos`.
 
@@ -79,7 +79,7 @@ The Video Playground applies client-side upload limits of 1 MiB for images and 2
 
 ## Anthropic-Compatible APIs
 
-GPUStack provides the Anthropic-compatible [`/v1/messages` API](https://platform.claude.com/docs/en/api/messages/create).
+TokenOrigin provides the Anthropic-compatible [`/v1/messages` API](https://platform.claude.com/docs/en/api/messages/create).
 
 ### Usage
 
@@ -104,7 +104,7 @@ curl http://your_gpustack_server_url/v1/messages \
 
 In the context of Retrieval-Augmented Generation (RAG), reranking refers to the process of selecting the most relevant information from retrieved documents or knowledge sources before presenting them to the user or utilizing them for answer generation.
 
-Note that the OpenAI-compatible APIs **do not** provide a `rerank` endpoint. To fill this gap, GPUStack provides a [Jina-compatible Rerank API](https://jina.ai/reranker/) at the `/v1/rerank` path.
+Note that the OpenAI-compatible APIs **do not** provide a `rerank` endpoint. To fill this gap, TokenOrigin provides a [Jina-compatible Rerank API](https://jina.ai/reranker/) at the `/v1/rerank` path.
 
 ### Usage
 
@@ -165,9 +165,9 @@ Example output:
 
 ## System One Decision API
 
-Decision models — deployments in the `decision` category — answer the System One (Jev) decision contract instead of generating text: given a state and a set of questions, they return typed answers rather than completions. GPUStack exposes the contract at the `/v1/systemone` path.
+Decision models — deployments in the `decision` category — answer the System One (Jev) decision contract instead of generating text: given a state and a set of questions, they return typed answers rather than completions. TokenOrigin exposes the contract at the `/v1/systemone` path.
 
-The `model` field is required and takes the model route name, exactly like `/v1/chat/completions`. GPUStack resolves the model and passes the rest of the request body, and the whole response, through to the decision engine untouched.
+The `model` field is required and takes the model route name, exactly like `/v1/chat/completions`. TokenOrigin resolves the model and passes the rest of the request body, and the whole response, through to the decision engine untouched.
 
 ### Usage
 
@@ -229,11 +229,11 @@ A `state` is the situation the decision is made against — plain text or struct
 | `score` | Score the state against ordered levels | Ordered list of level descriptions | `score` — the level index |
 | `noul` | Binary (yes/no) question | Optional descriptions for the `true` / `false` sides | `noul` — a boolean |
 
-The answer for a question comes back under the same id in `answers`, carrying `confidence` and `probabilities` alongside the verdict. The question set is open in the contract — engines may accept further fields — and GPUStack validates only `model`, forwarding the rest verbatim. For deploying decision models, see [Using Decision Models](../using-models/using-decision-models.md).
+The answer for a question comes back under the same id in `answers`, carrying `confidence` and `probabilities` alongside the verdict. The question set is open in the contract — engines may accept further fields — and TokenOrigin validates only `model`, forwarding the rest verbatim. For deploying decision models, see [Using Decision Models](../using-models/using-decision-models.md).
 
 ## Other APIs
 
-For other API types, GPUStack allows you to enable the **Generic Proxy** feature when deploying a model.
+For other API types, TokenOrigin allows you to enable the **Generic Proxy** feature when deploying a model.
 
 Once enabled, there are two ways to address the target model:
 

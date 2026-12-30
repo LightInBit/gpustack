@@ -1,6 +1,6 @@
 # API Key Management
 
-GPUStack supports authentication using API keys. Each GPUStack user can generate and manage their own API keys.
+TokenOrigin supports authentication using API keys. Each TokenOrigin user can generate and manage their own API keys.
 
 ## Create API Key
 
@@ -9,7 +9,7 @@ GPUStack supports authentication using API keys. Each GPUStack user can generate
 3. Fill in the `Name`, `Description`, and select the `Expiration` of the API key.
 4. Select the `Type` of the API key:
 
-   - **Auto-generated**: GPUStack generates the API key for you.
+   - **Auto-generated**: TokenOrigin generates the API key for you.
    - **Custom**: Provide your own key value in the `Key` field. This field is required when choosing **Custom**. Choose a value with the strength of a password you would never have to remember — see the note below.
 
 5. In the `Access Permissions` section, select the permissions for the API key:
@@ -27,12 +27,12 @@ GPUStack supports authentication using API keys. Each GPUStack user can generate
 
 !!! warning "Custom keys carry the strength you give them"
 
-    GPUStack accepts any string as a custom key and cannot tell a random one
+    TokenOrigin accepts any string as a custom key and cannot tell a random one
     from `123456`. Auto-generated keys are 128 bits from a cryptographic random
     source, and nothing weaker is ever created by accident.
 
     That difference matters beyond the obvious guessing: to authenticate keys at
-    the API gateway rather than at the server, GPUStack publishes a fast hash of
+    the API gateway rather than at the server, TokenOrigin publishes a fast hash of
     each key into the gateway's configuration, which is visible to anyone who can
     read it there and travels in diagnostic bundles. For a custom key that hash
     is unsalted and depends on nothing but the secret, so it is the same value in
@@ -79,7 +79,7 @@ GPUStack supports authentication using API keys. Each GPUStack user can generate
 
 Deleting a key normally is enough: the server tells the API gateway, and the key
 stops being accepted within seconds. This section is only for the case where a
-key must stop working **now** and the GPUStack server is down — during an
+key must stop working **now** and the TokenOrigin server is down — during an
 upgrade, for instance.
 
 The gateway keeps its own copy of the keys it may accept, which is what lets
@@ -120,7 +120,7 @@ everywhere at once.
 
     Editing the resource requires access to the cluster the gateway runs in, and
     `higress-system` above is the default gateway namespace — substitute yours if
-    it was changed. Modifying the GPUStack database directly is not a supported
+    it was changed. Modifying the TokenOrigin database directly is not a supported
     alternative and can leave the deployment inconsistent.
 
 !!! warning "Who can read this namespace"
@@ -132,7 +132,7 @@ everywhere at once.
 
 ## Use API Key
 
-GPUStack supports using the API key as a bearer token.
+TokenOrigin supports using the API key as a bearer token.
 
 The OpenAI-compatible `GET /v1/models` endpoint returns only ready models visible
 to the user and current organization context. If the API key is restricted to

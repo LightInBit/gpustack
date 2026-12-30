@@ -4,11 +4,11 @@ translation_status: translated
 
 # インストール要件 { #installation-requirements }
 
-このページでは、GPUStack を実行するノードのソフトウェアとネットワークの要件を説明します。
+このページでは、TokenOrigin を実行するノードのソフトウェアとネットワークの要件を説明します。
 
 ## オペレーティングシステムの要件 { #operating-system-requirements }
 
-GPUStack は、**AMD64** および **ARM64** アーキテクチャの主要な最新 Linux ディストリビューションに対応しています。
+TokenOrigin は、**AMD64** および **ARM64** アーキテクチャの主要な最新 Linux ディストリビューションに対応しています。
 
 !!! note
 
@@ -17,7 +17,7 @@ GPUStack は、**AMD64** および **ARM64** アーキテクチャの主要な�
 
 ## データベースの要件 { #database-requirements }
 
-GPUStack サーバーは状態を SQL データベースに保存します。サーバーのコンテナーイメージには組み込み PostgreSQL が含まれ、設定なしでそのまま動作します。
+TokenOrigin サーバーは状態を SQL データベースに保存します。サーバーのコンテナーイメージには組み込み PostgreSQL が含まれ、設定なしでそのまま動作します。
 
 `--database-url` 引数（または `GPUSTACK_DATABASE_URL` 環境変数）で外部データベースも使用できます。次のデータベースに対応しています。
 
@@ -36,7 +36,7 @@ GPUStack サーバーは状態を SQL データベースに保存します。サ
 
 ## アクセラレーターランタイムの要件 { #accelerator-runtime-requirements }
 
-GPUStack は、推論バックエンド用に次の汎用アクセラレーターに対応しています。
+TokenOrigin は、推論バックエンド用に次の汎用アクセラレーターに対応しています。
 
 - [x] NVIDIA GPU
 - [x] AMD GPU
@@ -48,7 +48,7 @@ GPUStack は、推論バックエンド用に次の汎用アクセラレータ�
 - [x] Cambricon MLU（実験的）
 - [x] T-Head PPU（実験的）
 
-GPUStack を実行する前に、必要なドライバーとツールキットがすべてインストールされていることを確認してください。
+TokenOrigin を実行する前に、必要なドライバーとツールキットがすべてインストールされていることを確認してください。
 
 ### NVIDIA GPU { #nvidia-gpu }
 
@@ -59,7 +59,7 @@ GPUStack を実行する前に、必要なドライバーとツールキット�
 
 !!! note "Kubernetes の GPU ノード"
 
-    Kubernetes ノードの GPU を使用する場合は、上記のとおり各ノードにドライバーとツールキットをインストールするか、[NVIDIA GPU Operator](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/overview.html) で管理します。NVIDIA GPU Operator がすでにインストールされている場合は、GPUStack のデバイス管理と競合する device plugin、GPU Feature Discovery、Node Feature Discovery、MIG Manager、CDI コンポーネントを無効にします。詳細は[ベンダー別の前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#nvidia)をご覧ください。
+    Kubernetes ノードの GPU を使用する場合は、上記のとおり各ノードにドライバーとツールキットをインストールするか、[NVIDIA GPU Operator](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/overview.html) で管理します。NVIDIA GPU Operator がすでにインストールされている場合は、TokenOrigin のデバイス管理と競合する device plugin、GPU Feature Discovery、Node Feature Discovery、MIG Manager、CDI コンポーネントを無効にします。詳細は[ベンダー別の前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#nvidia)をご覧ください。
 
 次のコマンドで確認します。
 
@@ -88,7 +88,7 @@ sudo docker info 2>/dev/null | grep -q "nvidia" \
 
 !!! note "Kubernetes の GPU ノード"
 
-    Kubernetes ノードの GPU を使用する場合は、上記のとおり各ノードにドライバーをインストールするか、[AMD GPU Operator](https://instinct.docs.amd.com/projects/gpu-operator/en/latest/index.html) で管理します。AMD GPU Operator がすでにインストールされている場合は、GPUStack のデバイス管理と競合する device plugin、node labeller、同梱の Node Feature Discovery、Kernel Module Management コンポーネントを無効にします。詳細は[ベンダー別の前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#amd)をご覧ください。
+    Kubernetes ノードの GPU を使用する場合は、上記のとおり各ノードにドライバーをインストールするか、[AMD GPU Operator](https://instinct.docs.amd.com/projects/gpu-operator/en/latest/index.html) で管理します。AMD GPU Operator がすでにインストールされている場合は、TokenOrigin のデバイス管理と競合する device plugin、node labeller、同梱の Node Feature Discovery、Kernel Module Management コンポーネントを無効にします。詳細は[ベンダー別の前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#amd)をご覧ください。
 
 次のコマンドで確認します。
 
@@ -147,7 +147,7 @@ sudo docker info 2>/dev/null | grep -q "ascend" \
 
 !!! note "Kubernetes の GPU ノード"
 
-    Kubernetes ノードの DCU を使用する場合は、上記のとおり各ノードにドライバーとツールキットをインストールするか、[Hygon DCU Operator](https://developer.sourcefind.cn/document/7541efc4-54b1-11f1-8265-0242ac150003) で管理します。Hygon DCU Operator がすでにインストールされている場合は、GPUStack のデバイス管理と競合する device plugin と node labeller コンポーネントを無効にします。詳細は[ベンダー別の前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#hygon)をご覧ください。
+    Kubernetes ノードの DCU を使用する場合は、上記のとおり各ノードにドライバーとツールキットをインストールするか、[Hygon DCU Operator](https://developer.sourcefind.cn/document/7541efc4-54b1-11f1-8265-0242ac150003) で管理します。Hygon DCU Operator がすでにインストールされている場合は、TokenOrigin のデバイス管理と競合する device plugin と node labeller コンポーネントを無効にします。詳細は[ベンダー別の前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#hygon)をご覧ください。
 
 次のコマンドで確認します。
 
@@ -173,7 +173,7 @@ sudo hy-smi
 
 !!! note "Kubernetes の GPU ノード"
 
-    Kubernetes ノードの GPU を使用する場合は、上記のとおり各ノードにドライバーと SDK をインストールするか、[MetaX GPU Operator](https://developer.metax-tech.com/api/client/document/preview/1411/k8s/00_overview.html) で管理します。MetaX GPU Operator の device plugin は無効化できません。Operator がすでにある場合は、ノード上のドライバーと SDK を残してアンインストールしてから、ノードを GPUStack に追加してください。詳細は[ベンダー別の前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#metax)をご覧ください。
+    Kubernetes ノードの GPU を使用する場合は、上記のとおり各ノードにドライバーと SDK をインストールするか、[MetaX GPU Operator](https://developer.metax-tech.com/api/client/document/preview/1411/k8s/00_overview.html) で管理します。MetaX GPU Operator の device plugin は無効化できません。Operator がすでにある場合は、ノード上のドライバーと SDK を残してアンインストールしてから、ノードを TokenOrigin に追加してください。詳細は[ベンダー別の前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#metax)をご覧ください。
 
 次のコマンドで確認します。
 
@@ -196,7 +196,7 @@ sudo mx-smi
 
 !!! note "Kubernetes の GPU ノード"
 
-    Kubernetes ノードの GPU を使用する場合は、上記のとおり各ノードにドライバーとツールキットをインストールするか、[MT GPU Operator](https://docs.mthreads.com/cloud-native/cloud-native-doc-online/introduction/) で管理します。MT GPU Operator の device plugin はデフォルトの `full` モードでは無効化できません。すでにインストールされている場合は、device plugin のない `core` モードに切り替えるか、ノード上のドライバーとツールキットを残してアンインストールしてから、ノードを GPUStack に追加してください。詳細は[ベンダー別の前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#moore-threads)をご覧ください。
+    Kubernetes ノードの GPU を使用する場合は、上記のとおり各ノードにドライバーとツールキットをインストールするか、[MT GPU Operator](https://docs.mthreads.com/cloud-native/cloud-native-doc-online/introduction/) で管理します。MT GPU Operator の device plugin はデフォルトの `full` モードでは無効化できません。すでにインストールされている場合は、device plugin のない `core` モードに切り替えるか、ノード上のドライバーとツールキットを残してアンインストールしてから、ノードを TokenOrigin に追加してください。詳細は[ベンダー別の前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#moore-threads)をご覧ください。
 
 次のコマンドで確認します。
 
@@ -224,7 +224,7 @@ sudo docker info 2>/dev/null | grep -q "mthreads" \
 
 !!! note "Kubernetes の GPU ノード"
 
-    Kubernetes ノードの GPU を使用する場合は、上記のとおり各ノードにドライバーとツールキットをインストールするか、[ix-GPU-Operator](https://developer.iluvatar.com/docs/generaldocs_ix_gpu_operator) で管理します。ix-GPU-Operator がすでにインストールされている場合は、GPUStack のデバイス管理と競合する device plugin と feature discovery コンポーネントを無効にします。詳細は[ベンダー別の前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#iluvatar)をご覧ください。
+    Kubernetes ノードの GPU を使用する場合は、上記のとおり各ノードにドライバーとツールキットをインストールするか、[ix-GPU-Operator](https://developer.iluvatar.com/docs/generaldocs_ix_gpu_operator) で管理します。ix-GPU-Operator がすでにインストールされている場合は、TokenOrigin のデバイス管理と競合する device plugin と feature discovery コンポーネントを無効にします。詳細は[ベンダー別の前提条件](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#iluvatar)をご覧ください。
 
 次のコマンドで確認します。
 
@@ -282,7 +282,7 @@ sudo ppu-smi
 
 ### 接続要件 { #connectivity-requirements }
 
-GPUStack が正常に動作するには、次のネットワーク接続が必要です。
+TokenOrigin が正常に動作するには、次のネットワーク接続が必要です。
 
 **サーバーからワーカー：** 推論リクエストをプロキシするため、サーバーからワーカーへの接続が必要です。
 
@@ -292,30 +292,30 @@ GPUStack が正常に動作するには、次のネットワーク接続が必�
 
 ### ポート要件 { #port-requirements }
 
-GPUStack は通信に次のポートを使用します。
+TokenOrigin は通信に次のポートを使用します。
 
 #### サーバーのポート { #server-ports }
 
 | ポート | 説明 |
 | --------- | ------------------------------------------------------------ |
-| TCP 80    | GPUStack UI と API エンドポイントのデフォルトポート |
-| TCP 443   | GPUStack UI と API エンドポイントのデフォルトポート（TLS 有効時） |
+| TCP 80    | TokenOrigin UI と API エンドポイントのデフォルトポート |
+| TCP 443   | TokenOrigin UI と API エンドポイントのデフォルトポート（TLS 有効時） |
 | TCP 10161 | サーバーメトリクスのエンドポイントのデフォルトポート |
-| TCP 30080 | GPUStack サーバー内部 API のデフォルトポート |
+| TCP 30080 | TokenOrigin サーバー内部 API のデフォルトポート |
 | TCP 5432  | 組み込み Postgres データベースのデフォルトポート |
 
 #### ワーカーのポート { #worker-ports }
 
 | ポート | 説明 |
 | --------------- | -------------------------------------------------------------- |
-| TCP 10150       | GPUStack ワーカーのデフォルトポート |
+| TCP 10150       | TokenOrigin ワーカーのデフォルトポート |
 | TCP 10151       | ワーカーメトリクスのエンドポイントのデフォルトポート |
 | TCP 40000-40063 | 推論サービスのポート範囲 |
 | TCP 41000-41999 | Ray サービスのポート範囲（vLLM 分散デプロイで使用） |
 
 ##### Ray を使用した分散 vLLM のポート { #distributed-vllm-with-ray-ports }
 
-分散 vLLM を使用する場合、GPUStack は上記の Ray サービス用ポート範囲を解析し、
+分散 vLLM を使用する場合、TokenOrigin は上記の Ray サービス用ポート範囲を解析し、
 次の順序で割り当てます。
 
 1. GCS サーバーポート（範囲の最初のポート）

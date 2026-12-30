@@ -4,7 +4,7 @@ translation_status: translated
 
 # 内置推理后端 { #built-in-inference-backends }
 
-GPUStack 支持以下推理后端：
+乾元支持以下推理后端：
 
 - [vLLM](#vllm)
 - [SGLang](#sglang)
@@ -35,13 +35,13 @@ vLLM 无缝支持大多数先进开源模型，包括：
 - Embedding 模型（例如 `Qwen3-Embedding`）
 - Reranker 模型（例如 `Qwen3-Reranker`）
 
-默认情况下，GPUStack 根据模型元数据估算模型实例所需的 VRAM。
+默认情况下，乾元根据模型元数据估算模型实例所需的 VRAM。
 
 可以根据需要自定义参数。以下 vLLM 参数可能有用：
 
 - `--gpu-memory-utilization`（默认：0.9）：供模型实例使用的 GPU 内存比例。
-- `--max-model-len`：模型上下文长度。对于长上下文模型，GPUStack 会自动将此参数设为 `8192`，以简化模型部署，尤其适用于资源受限环境。可以按需自定义。
-- `--tensor-parallel-size`：张量并行副本数。默认情况下，GPUStack 根据可用 GPU 资源和模型内存需求估算设置此参数。可以按需自定义。
+- `--max-model-len`：模型上下文长度。对于长上下文模型，乾元会自动将此参数设为 `8192`，以简化模型部署，尤其适用于资源受限环境。可以按需自定义。
+- `--tensor-parallel-size`：张量并行副本数。默认情况下，乾元根据可用 GPU 资源和模型内存需求估算设置此参数。可以按需自定义。
 
 更多详情参见 [vLLM CLI 参考](https://docs.vllm.ai/en/stable/cli/serve/)。
 
@@ -60,27 +60,27 @@ vLLM 无缝支持大多数先进开源模型，包括：
 - **视频任务**：视频生成和编辑（例如 `Wan2.2`）。
 - **音频任务**：语音合成、声音克隆等（例如 `Qwen3-TTS`）。
 
-GPUStack 集成 vLLM-Omni，为全模态模型的部署和管理提供流畅体验。通过 vLLM 后端部署模型时，GPUStack 会根据元数据自动判断是否为全模态模型，并为 vLLM-Omni 设置所需参数。 `video` 类别的部署会自动添加 `--omni`；所选 runner 镜像必须包含兼容的 vLLM-Omni。
+乾元集成 vLLM-Omni，为全模态模型的部署和管理提供流畅体验。通过 vLLM 后端部署模型时，乾元会根据元数据自动判断是否为全模态模型，并为 vLLM-Omni 设置所需参数。 `video` 类别的部署会自动添加 `--omni`；所选 runner 镜像必须包含兼容的 vLLM-Omni。
 
 #### 跨 Worker 分布式推理（实验性） { #distributed-inference-across-workers-experimental }
 
-单个 Worker 的 VRAM 或计算资源不足以承载模型时，vLLM 可以将一个模型实例拆分到多个 Worker 上协同推理。GPUStack 将这些跨节点进程作为单个模型实例编排，对外仍只暴露一个兼容 OpenAI 的端点。
+单个 Worker 的 VRAM 或计算资源不足以承载模型时，vLLM 可以将一个模型实例拆分到多个 Worker 上协同推理。乾元将这些跨节点进程作为单个模型实例编排，对外仍只暴露一个兼容 OpenAI 的端点。
 
 部署模型时勾选 `Allow Distributed Inference Across Workers` 即可启用。
 
-GPUStack 为 vLLM 分布式推理提供两种执行路径，通过 vLLM 的 `--distributed-executor-backend` 参数选择。通常无需手动设置，GPUStack 会根据容器镜像和 vLLM 版本自动选择。
+乾元为 vLLM 分布式推理提供两种执行路径，通过 vLLM 的 `--distributed-executor-backend` 参数选择。通常无需手动设置，乾元会根据容器镜像和 vLLM 版本自动选择。
 
 ##### Ray 后端 { #ray-backend }
 
-- **使用场景**：GPUStack 官方 runner 镜像上的默认路径，runner 镜像始终内置 Ray，不受 vLLM 版本影响。如果在后端参数中显式将 `--distributed-executor-backend` 设置为 `ray` 或其他非 `mp` 值（例如 `external_launcher`），也会使用此路径。
-- **工作方式**：GPUStack 在每个参与节点上启动 [Ray](https://ray.io) sidecar 进程，组成集群。主节点运行 vLLM 主进程并暴露 API 服务，Ray 负责协调跨节点任务调度。
+- **使用场景**：乾元官方 runner 镜像上的默认路径，runner 镜像始终内置 Ray，不受 vLLM 版本影响。如果在后端参数中显式将 `--distributed-executor-backend` 设置为 `ray` 或其他非 `mp` 值（例如 `external_launcher`），也会使用此路径。
+- **工作方式**：乾元在每个参与节点上启动 [Ray](https://ray.io) sidecar 进程，组成集群。主节点运行 vLLM 主进程并暴露 API 服务，Ray 负责协调跨节点任务调度。
 
 ##### MultiProcessing 后端 { #multiprocessing-backend }
 
-- **使用场景**：在后端参数中显式设置 `--distributed-executor-backend=mp` 时；或在 vLLM ≥ `0.18.0` 上运行自定义镜像（后端版本带 `-custom` 后缀）时。vLLM 在 `0.18.0` 中移除了默认依赖里的 Ray，因此自定义镜像可能不包含 Ray，GPUStack 会回退到 `mp` 以避免启动失败。
-- **工作方式**：直接使用 vLLM 基于 multiprocessing 的多节点执行，无需 Ray sidecar。GPUStack 根据集群布局注入 `--nnodes`、`--node-rank`、`--master-addr` 和 `--master-port` 等拓扑参数。
+- **使用场景**：在后端参数中显式设置 `--distributed-executor-backend=mp` 时；或在 vLLM ≥ `0.18.0` 上运行自定义镜像（后端版本带 `-custom` 后缀）时。vLLM 在 `0.18.0` 中移除了默认依赖里的 Ray，因此自定义镜像可能不包含 Ray，乾元会回退到 `mp` 以避免启动失败。
+- **工作方式**：直接使用 vLLM 基于 multiprocessing 的多节点执行，无需 Ray sidecar。乾元根据集群布局注入 `--nnodes`、`--node-rank`、`--master-addr` 和 `--master-port` 等拓扑参数。
 - **无头从节点**：调度为从节点的实例会自动获得 `--headless`，**仅参与分布式计算，不启动 OpenAI API 服务**。只有主节点暴露 HTTP 端点；所有外部请求均经主节点进入，再分发到从节点。从节点实例日志中出现 `--headless` 属于预期行为，这也是从节点实例不占用 API 端口的原因。
-- **拓扑形式**：GPUStack 根据并行配置（TP / PP / DP），自动选择 `dp_only`、`mp_only` 或 `nested` 参数布局。
+- **拓扑形式**：乾元根据并行配置（TP / PP / DP），自动选择 `dp_only`、`mp_only` 或 `nested` 参数布局。
 
 !!! warning "已知限制"
 
@@ -106,15 +106,15 @@ vLLM 支持的完整参数列表参见[此处](https://docs.vllm.ai/en/stable/cl
 
 它旨在从单 GPU 到大规模分布式集群的各种环境中，提供低延迟、高吞吐量的推理。
 
-默认情况下，GPUStack 根据模型元数据估算模型实例所需的 VRAM。
+默认情况下，乾元根据模型元数据估算模型实例所需的 VRAM。
 
-需要时，GPUStack 还会为长上下文模型自动设置若干参数。常用 SGLang 参数包括：
+需要时，乾元还会为长上下文模型自动设置若干参数。常用 SGLang 参数包括：
 
 - `--mem-fraction-static`（默认：`0.9`）：每个 GPU 可分配的 VRAM 比例。调度器使用此值进行资源匹配和候选选择。可通过模型的 `backend_parameters` 覆盖。
-- `--context-length`：模型上下文长度。对于长上下文模型，如果自动估算的上下文长度超过设备能力，GPUStack 会将此参数设为 `8192`，以简化资源受限环境中的部署。可按需自定义。
-- `--tp-size`：张量并行大小。未显式提供时，GPUStack 根据所选 GPU 推导并设置此参数。
-- `--pp-size`：流水线并行大小。多节点部署中，GPUStack 根据模型和集群配置确定 `--tp-size` 与 `--pp-size` 的组合。
-- 多节点参数：`--nnodes`、`--node-rank`、`--dist-init-addr`。启用分布式推理时，GPUStack 注入这些参数以初始化多节点通信。
+- `--context-length`：模型上下文长度。对于长上下文模型，如果自动估算的上下文长度超过设备能力，乾元会将此参数设为 `8192`，以简化资源受限环境中的部署。可按需自定义。
+- `--tp-size`：张量并行大小。未显式提供时，乾元根据所选 GPU 推导并设置此参数。
+- `--pp-size`：流水线并行大小。多节点部署中，乾元根据模型和集群配置确定 `--tp-size` 与 `--pp-size` 的组合。
+- 多节点参数：`--nnodes`、`--node-rank`、`--dist-init-addr`。启用分布式推理时，乾元注入这些参数以初始化多节点通信。
 
 更多详情参见 [SGLang 文档](https://docs.sglang.ai/index.html)。
 
@@ -128,7 +128,7 @@ SGLang Diffusion 也支持图像和视频生成。已验证的图像模型包括
 
 #### 跨 Worker 分布式推理（实验性） { #distributed-inference-across-workers-experimental_1 }
 
-可以在 GPUStack 中启用跨多个 Worker 的 SGLang 分布式推理。
+可以在乾元中启用跨多个 Worker 的 SGLang 分布式推理。
 
 !!! warning "已知限制"
 
@@ -171,7 +171,7 @@ SGLang 支持的完整参数列表参见[此处](https://docs.sglang.ai/advanced
 
 MindIE 支持[此处](https://www.hiascend.com/software/mindie/modellist)列出的多种模型。
 
-在 GPUStack 中，支持[大语言模型（LLM）](https://www.hiascend.com/software/mindie/modellist)和[多模态语言模型（VLM）](https://www.hiascend.com/software/mindie/modellist)。
+在乾元中，支持[大语言模型（LLM）](https://www.hiascend.com/software/mindie/modellist)和[多模态语言模型（VLM）](https://www.hiascend.com/software/mindie/modellist)。
 
 目前尚不支持 _Embedding 模型_ 和 _多模态生成模型_。
 
@@ -179,7 +179,7 @@ MindIE 支持[此处](https://www.hiascend.com/software/mindie/modellist)列出�
 
 MindIE 提供多种功能，参见[此处](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0001.html)。
 
-目前，GPUStack 支持其中一部分能力，包括
+目前，乾元支持其中一部分能力，包括
 [量化](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0279.html)、
 [扩展上下文长度](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0295.html)、
 [分布式推理](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0296.html)、
@@ -209,7 +209,7 @@ MindIE 提供多种功能，参见[此处](https://www.hiascend.com/document/det
 
 MindIE 提供可配置的[参数](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_service0285.html)和[环境变量](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0416.html)。
 
-为避免直接配置 JSON，GPUStack 提供以下命令行参数。
+为避免直接配置 JSON，乾元提供以下命令行参数。
 
 | 参数 | 默认值 | 范围 | 作用域 | 描述 |
 | --- | --- | --- | --- | --- |
@@ -273,9 +273,9 @@ MindIE 提供可配置的[参数](https://www.hiascend.com/document/detail/zh/mi
 
 !!! note
 
-    GPUStack 允许用户在模型部署时注入自定义环境变量，但某些变量可能与 GPUStack 的管理逻辑冲突。
+    乾元允许用户在模型部署时注入自定义环境变量，但某些变量可能与乾元的管理逻辑冲突。
 
-    因此，GPUStack 会覆盖或阻止这些变量。请对照模型实例日志输出，确认其符合预期。
+    因此，乾元会覆盖或阻止这些变量。请对照模型实例日志输出，确认其符合预期。
 
 ## VoxBox { #voxbox }
 

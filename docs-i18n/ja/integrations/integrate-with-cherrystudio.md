@@ -4,18 +4,18 @@ translation_status: translated
 
 # Cherry Studio との連携 { #integrate-with-cherry-studio }
 
-Cherry Studio を GPUStack と連携させると、ローカルでホストする LLM、埋め込み、リランキングを利用できます。
+Cherry Studio を TokenOrigin と連携させると、ローカルでホストする LLM、埋め込み、リランキングを利用できます。
 
 ## モデルのデプロイ { #deploying-models }
 
-1. GPUStack UI の `Deployments` ページで `Deploy Model` をクリックし、必要なモデルをデプロイします。モデルの例：
+1. TokenOrigin UI の `Deployments` ページで `Deploy Model` をクリックし、必要なモデルをデプロイします。モデルの例：
 
     - qwen3-instruct-2507
     - qwen2.5-vl-7b
     - bge-m3
     - bge-reranker-v2-m3
 
-   ![GPUStack のモデル](../assets/integrations/integration-gpustack-models2.png)
+   ![TokenOrigin のモデル](../assets/integrations/integration-gpustack-models2.png)
 
 2. モデルの操作メニューで `API Access Info` を開き、連携方法を確認します。
 
@@ -29,17 +29,17 @@ Cherry Studio を GPUStack と連携させると、ローカルでホストす�
 
 3. API キーをコピーし、後で使えるよう保存します。
 
-## Cherry Studio への GPUStack の統合 { #integrating-gpustack-into-cherry-studio }
+## Cherry Studio への TokenOrigin の統合 { #integrating-gpustack-into-cherry-studio }
 
-1. Cherry Studio の `Settings` → `Model Provider` で GPUStack を見つけて有効にし、次のように設定します。
+1. Cherry Studio の `Settings` → `Model Provider` で TokenOrigin を見つけて有効にし、次のように設定します。
 
     - `API Key`：前の手順でコピーした API キーを入力します。
 
     - `API Host`：`API Access Info` パネルの `Access URL` を指定します。
 
-   ![Cherry Studio の GPUStack 設定](../assets/integrations/integration-cherrystudio-01.png)
+   ![Cherry Studio の TokenOrigin 設定](../assets/integrations/integration-cherrystudio-01.png)
 
-2. GPUStack プロバイダー設定で「Manage」をクリックし、必要なモデルを有効にします。
+2. TokenOrigin プロバイダー設定で「Manage」をクリックし、必要なモデルを有効にします。
 
    ![モデルの管理](../assets/integrations/integration-cherrystudio-02.png)
 

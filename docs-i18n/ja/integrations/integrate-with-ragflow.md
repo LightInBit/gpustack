@@ -4,15 +4,15 @@ translation_status: translated
 
 # RAGFlow との連携 { #integrate-with-ragflow }
 
-RAGFlow を GPUStack と連携させると、ローカルにデプロイした LLM、ビジョンモデル、埋め込み、リランキング、音声認識、音声合成を利用できます。RAGFlow は GPUStack で実行中のモデルを自動で検出するため、一度接続すれば、追加するモデルを選ぶだけです。
+RAGFlow を TokenOrigin と連携させると、ローカルにデプロイした LLM、ビジョンモデル、埋め込み、リランキング、音声認識、音声合成を利用できます。RAGFlow は TokenOrigin で実行中のモデルを自動で検出するため、一度接続すれば、追加するモデルを選ぶだけです。
 
 !!! note
 
-    このガイドには、GPUStack 設定カードが追加された RAGFlow v1.0.0-rc3 より後のバージョンが必要です。
+    このガイドには、TokenOrigin 設定カードが追加された RAGFlow v1.0.0-rc3 より後のバージョンが必要です。
 
 ## モデルのデプロイ { #deploying-models }
 
-1. GPUStack UI の `Deployments` ページで `Deploy Model` をクリックし、必要なモデルをデプロイします。RAGFlow が検出できるのは実行中でルートを持つモデルのみのため、`Enable Model Route` は選択したままにしてください。モデルの例：
+1. TokenOrigin UI の `Deployments` ページで `Deploy Model` をクリックし、必要なモデルをデプロイします。RAGFlow が検出できるのは実行中でルートを持つモデルのみのため、`Enable Model Route` は選択したままにしてください。モデルの例：
 
     | モデル | RAGFlow での種類 |
     | --- | --- |
@@ -25,7 +25,7 @@ RAGFlow を GPUStack と連携させると、ローカルにデプロイした L
 
 2. 各モデルのレプリカの準備が完了するまで待ちます：
 
-    ![GPUStack のデプロイ一覧](../assets/integrations/integration-ragflow-gpustack-deployments.png)
+    ![TokenOrigin のデプロイ一覧](../assets/integrations/integration-ragflow-gpustack-deployments.png)
 
 ## API キーの作成 { #create-an-api-key }
 
@@ -33,27 +33,27 @@ RAGFlow を GPUStack と連携させると、ローカルにデプロイした L
 
 2. 名前を入力し、`Access Permissions` で `Model Access` を選択したまま `All models` にします。`Expiration` の既定値は `1 month` のため、RAGFlow でこのキーを使い続ける場合はより長い期間を選択してください。その後 `Save` をクリックします。
 
-    ![GPUStack の API キー](../assets/integrations/integration-ragflow-gpustack-api-key.png)
+    ![TokenOrigin の API キー](../assets/integrations/integration-ragflow-gpustack-api-key.png)
 
 3. API キーをコピーして保存します。以降、`API Keys` ページにはマスクされた値のみが表示されます。
 
-## RAGFlow への GPUStack の統合 { #integrating-gpustack-into-ragflow }
+## RAGFlow への TokenOrigin の統合 { #integrating-gpustack-into-ragflow }
 
-1. RAGFlow UI を開き、右上のアバターをクリックして `Model providers` を開き、`Available models` から `GPUStack` を選択します。
+1. RAGFlow UI を開き、右上のアバターをクリックして `Model providers` を開き、`Available models` から `TokenOrigin` を選択します。
 
 2. 次の項目を入力し、`Connect` をクリックします：
 
-    - Instance name：RAGFlow でこの GPUStack サーバーを識別する任意の名前（例：`gpustack`）。
-    - GPUStack server URL：`http://your-gpustack-url`（`/v1` パスは付けません）。カスタムポートを使用する場合はポートも含めます。`localhost` は RAGFlow コンテナを指すため使用しないでください。GPUStack と RAGFlow が同じホストで動作している場合は `http://host.docker.internal:<port>` を使用できます。
+    - Instance name：RAGFlow でこの TokenOrigin サーバーを識別する任意の名前（例：`gpustack`）。
+    - TokenOrigin server URL：`http://your-gpustack-url`（`/v1` パスは付けません）。カスタムポートを使用する場合はポートも含めます。`localhost` は RAGFlow コンテナを指すため使用しないでください。TokenOrigin と RAGFlow が同じホストで動作している場合は `http://host.docker.internal:<port>` を使用できます。
     - API key：先ほどコピーした API キー。
 
-3. RAGFlow は実行中のモデルを種類ごとにグループ化し、コンテキスト長とともに一覧表示します。追加しないモデルのチェックを外します。GPUStack はモデルが画像を受け付けるかどうかを報告しないため、`qwen2.5-vl-3b-instruct` などのビジョンモデルは `Chat + Vision` に設定してください：
+3. RAGFlow は実行中のモデルを種類ごとにグループ化し、コンテキスト長とともに一覧表示します。追加しないモデルのチェックを外します。TokenOrigin はモデルが画像を受け付けるかどうかを報告しないため、`qwen2.5-vl-3b-instruct` などのビジョンモデルは `Chat + Vision` に設定してください：
 
-    ![RAGFlow で GPUStack に接続](../assets/integrations/integration-ragflow-connect-gpustack.png)
+    ![RAGFlow で TokenOrigin に接続](../assets/integrations/integration-ragflow-connect-gpustack.png)
 
     接続に失敗すると、RAGFlow はフォームの下に理由を表示します：
 
-    - `GPUStack rejected this API key.`：`Access Control` > `API Keys` で API キーを確認してください。
+    - `TokenOrigin rejected this API key.`：`Access Control` > `API Keys` で API キーを確認してください。
     - `Cannot reach this server from RAGFlow.`：RAGFlow コンテナ内から URL とポートを確認してください。たとえば、RAGFlow の `docker` ディレクトリで次のコマンドを実行すると、`"ok"` が返るはずです：
 
         ```bash
@@ -64,7 +64,7 @@ RAGFlow を GPUStack と連携させると、ローカルにデプロイした L
 
     ![RAGFlow でモデルを追加](../assets/integrations/integration-ragflow-add-model.png)
 
-    後から GPUStack にモデルを追加でデプロイした場合は、インスタンスの `Refresh` をクリックすると検出して追加できます。
+    後から TokenOrigin にモデルを追加でデプロイした場合は、インスタンスの `Refresh` をクリックすると検出して追加できます。
 
 5. `Set default models` をクリックし、種類ごとにモデルを選択します。選択はすぐに保存されます：
 

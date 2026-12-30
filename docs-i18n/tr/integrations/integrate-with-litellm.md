@@ -4,11 +4,11 @@ translation_status: translated
 
 # LiteLLM ile entegrasyon { #integrate-with-litellm }
 
-LiteLLM, yerel olarak dağıtılan LLM'leri, gömme modellerini, yeniden sıralamayı, Konuşmadan Metne ve Metinden Konuşmaya yeteneklerini kurumsal çalışanlar için birleşik bir OpenAI uyumlu/Anthropic API ağ geçidinde toplamak için GPUStack ile entegre olabilir.
+LiteLLM, yerel olarak dağıtılan LLM'leri, gömme modellerini, yeniden sıralamayı, Konuşmadan Metne ve Metinden Konuşmaya yeteneklerini kurumsal çalışanlar için birleşik bir OpenAI uyumlu/Anthropic API ağ geçidinde toplamak için TokenOrigin ile entegre olabilir.
 
-## Modelleri GPUStack'ta Dağıtma { #deploying-models-in-gpustack }
+## Modelleri TokenOrigin'ta Dağıtma { #deploying-models-in-gpustack }
 
-1. GPUStack kullanıcı arayüzünde, `Deployments` sayfasına gidin ve ihtiyacınız olan modelleri dağıtmak için `Deploy Model`'e tıklayın. İşte bazı örnek modeller:
+1. TokenOrigin kullanıcı arayüzünde, `Deployments` sayfasına gidin ve ihtiyacınız olan modelleri dağıtmak için `Deploy Model`'e tıklayın. İşte bazı örnek modeller:
 
 - qwen3-8b
 - qwen2.5-vl-3b-instruct
@@ -21,15 +21,15 @@ LiteLLM, yerel olarak dağıtılan LLM'leri, gömme modellerini, yeniden sırala
 
 ![gpustack-api-erişim-bilgisi](../assets/integrations/integration-gpustack-api-access-info.png)
 
-## GPUStack'te bir API Anahtarı oluşturun { #create-an-api-key-in-gpustack }
+## TokenOrigin'te bir API Anahtarı oluşturun { #create-an-api-key-in-gpustack }
 
-1. GPUStack'te `Access Control` > `API Keys` sayfasına gidin, ardından `New API Key`'ye tıklayın.
+1. TokenOrigin'te `Access Control` > `API Keys` sayfasına gidin, ardından `New API Key`'ye tıklayın.
 
 2. Adı girin ve ardından `Save`'a tıklayın.
 
 3. API anahtarını kopyalayın ve daha sonra kullanmak üzere kaydedin.
 
-## GPUStack'i LiteLLM'ye entegre etme { #integrating-gpustack-into-litellm }
+## TokenOrigin'i LiteLLM'ye entegre etme { #integrating-gpustack-into-litellm }
 
 1. LiteLLM yönetim kullanıcı arayüzünü açın
 

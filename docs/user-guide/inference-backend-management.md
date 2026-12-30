@@ -1,6 +1,6 @@
 # Inference Backend Management
 
-GPUStack allows admins to configure inference backends and backend versions.
+TokenOrigin allows admins to configure inference backends and backend versions.
 
 This article serves as an operational guide for the Inference Backend page. For supported built-in backends and their capabilities, see [Built-in Inference Backends](built-in-inference-backends.md).
 
@@ -8,13 +8,13 @@ For guidelines for configuring custom backends and examples of custom backends t
 
 ## Backend Sources
 
-GPUStack supports three types of inference backends:
+TokenOrigin supports three types of inference backends:
 
-- **Built-in**: Pre-configured backends maintained by GPUStack (e.g., vLLM, MindIE, VoxBox). These cannot be deleted.
+- **Built-in**: Pre-configured backends maintained by TokenOrigin (e.g., vLLM, MindIE, VoxBox). These cannot be deleted.
 - **Community**: Backends shared by the Community Backend Marketplace. You can enable them as needed.
 - **Custom**: Backends you create with your own configurations. These can be freely added, edited, and deleted.
 
-The Built-in and Community lists are updated over the air, without upgrading GPUStack. You can also point either list at a document of your own. See [OTA Content Updates](ota-content-updates.md).
+The Built-in and Community lists are updated over the air, without upgrading TokenOrigin. You can also point either list at a document of your own. See [OTA Content Updates](ota-content-updates.md).
 
 ## Parameter Description
 
@@ -77,7 +77,7 @@ Version Configs parameter description:
 
 ## Flag Format
 
-`Flag Format` controls how GPUStack renders each `--key value` pair when assembling the backend's launch command. It is configured at the backend level, applies to all model deployments that use this backend, and takes effect when the worker assembles the container launch command.
+`Flag Format` controls how TokenOrigin renders each `--key value` pair when assembling the backend's launch command. It is configured at the backend level, applies to all model deployments that use this backend, and takes effect when the worker assembles the container launch command.
 
 Available values:
 

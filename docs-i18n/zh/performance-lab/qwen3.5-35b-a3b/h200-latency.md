@@ -53,11 +53,11 @@ NVIDIA H200
 
 ### 基准测试方法 { #benchmark-method }
 
-本项目使用 GPUStack 的一键基准测试功能评估推理服务工作负载。本文中的基准测试均通过该流程执行。
+本项目使用乾元的一键基准测试功能评估推理服务工作负载。本文中的基准测试均通过该流程执行。
 
-GPUStack 的基准测试通过封装项目 [benchmark-runner](https://github.com/gpustack/benchmark-runner)，基于 [guidellm](https://github.com/vllm-project/guidellm) 实现。
+乾元的基准测试通过封装项目 [benchmark-runner](https://github.com/gpustack/benchmark-runner)，基于 [guidellm](https://github.com/vllm-project/guidellm) 实现。
 
-对于以下基准测试配置，GPUStack 负责模型部署、基准测试任务提交和结果收集。
+对于以下基准测试配置，乾元负责模型部署、基准测试任务提交和结果收集。
 
 #### 基准测试配置 { #benchmark-profiles }
 
@@ -95,7 +95,7 @@ total_requests: 1000
 
 ### 开源工具替代方案 { #open-source-replacement }
 
-如果不使用 GPUStack，可以直接执行 `guidellm benchmark` 命令替代 GPUStack 基准测试流程。
+如果不使用乾元，可以直接执行 `guidellm benchmark` 命令替代乾元基准测试流程。
 
 对于包含 `dataset_name: ShareGPT` 的测试配置：
 

@@ -1,6 +1,6 @@
-# Contributing to GPUStack
+# Contributing to TokenOrigin
 
-Thanks for taking the time to contribute to GPUStack!
+Thanks for taking the time to contribute to TokenOrigin!
 
 Please review and follow the [Code of Conduct](./code-of-conduct.md).
 
@@ -10,7 +10,7 @@ If you find any bugs or are having any trouble, please search the reported issue
 
 If you can't find anything related to your issue, contact us by filing an issue. To help us diagnose and resolve, please include as much information as possible, including:
 
-- Software: GPUStack version, installation method, operating system info, etc.
+- Software: TokenOrigin version, installation method, operating system info, etc.
 - Hardware: Node info, GPU info, etc.
 - Steps to reproduce: Provide as much detail on how you got into the reported situation.
 - Logs: Please include any relevant logs, such as server logs, worker logs, etc.
@@ -30,7 +30,7 @@ English documentation in `docs/` is the source of truth. Maintain Simplified Chi
 Translate navigation and theme labels in the corresponding `docs-i18n/mkdocs/zh.yml`, `docs-i18n/mkdocs/ja.yml`, `docs-i18n/mkdocs/ru.yml`, and `docs-i18n/mkdocs/tr.yml` files. Preserve commands, configuration keys, code examples, links, and model names when translating from English. Pages without a translation, or with `translation_status: pending` in their front matter, display the English source with a notice.
 
 Run `make build-docs` to build all five languages. Preview them with live reload using `mkdocs serve` or `make serve-docs`; changes to translations and language configuration under `docs-i18n/` rebuild the preview. English is served at `/`; translated sites use `/zh/`, `/ja/`, `/ru/`, and `/tr/`.
-`bash hack/build-docs.sh --offline` builds the bundled site at `gpustack/help/`, served by GPUStack at `/help/` and the corresponding `/help/<language>/` paths. Each language has its own local search index. Japanese search uses the tokenizer bundled with the documentation theme and works offline.
+`bash hack/build-docs.sh --offline` builds the bundled site at `gpustack/help/`, served by TokenOrigin at `/help/` and the corresponding `/help/<language>/` paths. Each language has its own local search index. Japanese search uses the tokenizer bundled with the documentation theme and works offline.
 
 Ordinary `mkdocs build` and `mike deploy` also build all languages through the
 configured documentation hooks. Versioned deployments keep translations inside

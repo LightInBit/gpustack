@@ -8,7 +8,7 @@ translation_status: translated
 
 ### 异构集群支持 { #hybrid-cluster-support }
 
-GPUStack 支持由 NVIDIA、AMD、昇腾 NPU、海光 DCU、摩尔线程、天数智芯、沐曦、寒武纪和平头哥 PPU 组成的异构集群，同时支持 AMD64 和 ARM64 架构。
+乾元支持由 NVIDIA、AMD、昇腾 NPU、海光 DCU、摩尔线程、天数智芯、沐曦、寒武纪和平头哥 PPU 组成的异构集群，同时支持 AMD64 和 ARM64 架构。
 
 ### 分布式推理支持 { #distributed-inference-support }
 
@@ -38,7 +38,7 @@ GPUStack 支持由 NVIDIA、AMD、昇腾 NPU、海光 DCU、摩尔线程、天�
 
 ### 如何修改注册的 Worker 名称？ { #how-can-i-change-the-registered-worker-name }
 
-运行 GPUStack 时，可通过 `--worker-name` 参数指定自定义名称：
+运行乾元时，可通过 `--worker-name` 参数指定自定义名称：
 ```diff
 sudo docker run -d --name gpustack \
     ...
@@ -48,7 +48,7 @@ sudo docker run -d --name gpustack \
 
 ### 如何修改注册的 Worker IP？ { #how-can-i-change-the-registered-worker-ip }
 
-运行 GPUStack 时，可通过 `--worker-ip` 参数指定自定义 IP：
+运行乾元时，可通过 `--worker-ip` 参数指定自定义 IP：
 ```diff
 sudo docker run -d --name gpustack \
     ...
@@ -56,9 +56,9 @@ sudo docker run -d --name gpustack \
 +    --worker-ip xx.xx.xx.xx
 ```
 
-### GPUStack 的数据存储在哪里？ { #where-are-gpustacks-data-stored }
+### 乾元的数据存储在哪里？ { #where-are-gpustacks-data-stored }
 
-运行 GPUStack 容器时，通过 `--volume/-v` 参数挂载 Docker 卷。默认数据路径位于 Docker 数据目录下的 volumes 子目录中，具体路径为：
+运行乾元容器时，通过 `--volume/-v` 参数挂载 Docker 卷。默认数据路径位于 Docker 数据目录下的 volumes 子目录中，具体路径为：
 ```bash
 /var/lib/docker/volumes/gpustack-data/_data
 ```
@@ -82,7 +82,7 @@ sudo docker run -d --name gpustack \
 
 ### 模型文件存储在哪里？ { #where-are-model-files-stored }
 
-运行 GPUStack 容器时，通过 `--volume/-v` 参数挂载 Docker 卷。默认缓存路径位于 Docker 数据目录下的 volumes 子目录中，具体路径为：
+运行乾元容器时，通过 `--volume/-v` 参数挂载 Docker 卷。默认缓存路径位于 Docker 数据目录下的 volumes 子目录中，具体路径为：
 ```bash
 /var/lib/docker/volumes/gpustack-data/_data/cache
 ```
@@ -158,7 +158,7 @@ GPU Memory (GB) = Model weight size (GB) * 1.2 + 2
 
 **注意**：如果模型运行后报错，且日志显示 `CUDA: out of memory`，则说明分配的显存不足。需要进一步调整 `--gpu-memory-utilization`、增加资源，或部署更小的模型。
 
-模型的上下文长度也会影响显存需求。可通过 `--max-model-len` 参数设置更短的上下文。在 GPUStack 中，未设置此参数时，默认值为 8192；如果在后端参数中指定，则使用实际设置值。
+模型的上下文长度也会影响显存需求。可通过 `--max-model-len` 参数设置更短的上下文。在乾元中，未设置此参数时，默认值为 8192；如果在后端参数中指定，则使用实际设置值。
 
 可根据需要调小上下文，例如 `--max-model-len=2048`。但每次推理请求的最大 tokens 数不能超过 `--max-model-len` 的值，因此上下文设置过小可能导致推理截断。
 
@@ -170,7 +170,7 @@ GPU Memory (GB) = Model weight size (GB) * 1.2 + 2
 
 ### 模型一直处于 `Scheduled` 状态怎么办？ { #what-should-i-do-if-the-model-is-stuck-in-scheduled-state }
 
-尝试重启模型调度到的 GPUStack 容器。如果问题仍然存在，请查看 [Worker 日志](troubleshooting.md#view-gpustack-logs)并分析原因。
+尝试重启模型调度到的乾元容器。如果问题仍然存在，请查看 [Worker 日志](troubleshooting.md#view-gpustack-logs)并分析原因。
 
 ### 模型一直处于 `Error` 状态怎么办？ { #what-should-i-do-if-the-model-is-stuck-in-error-state }
 
@@ -206,11 +206,11 @@ vllm serve
 
 ---
 
-## 管理 GPUStack { #managing-gpustack }
+## 管理乾元 { #managing-gpustack }
 
-### 如何通过代理使用 GPUStack？ { #how-do-i-use-gpustack-behind-a-proxy }
+### 如何通过代理使用乾元？ { #how-do-i-use-gpustack-behind-a-proxy }
 
-建议在运行 GPUStack 时传入标准代理环境变量。
+建议在运行乾元时传入标准代理环境变量。
 
 以下示例展示如何将所有请求转发至目标代理，但 NO_PROXY 环境变量中指定的地址除外。
 ```bash

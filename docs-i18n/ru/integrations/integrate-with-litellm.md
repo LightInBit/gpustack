@@ -4,11 +4,11 @@ translation_status: translated
 
 # Интеграция с LiteLLM { #integrate-with-litellm }
 
-LiteLLM может интегрироваться с GPUStack для объединения локально развернутых LLM, эмбеддингов, переранжирования, функций преобразования речи в текст и преобразования текста в речь в единый OpenAI-совместимый/шлюз Anthropic API для сотрудников предприятия.
+LiteLLM может интегрироваться с TokenOrigin для объединения локально развернутых LLM, эмбеддингов, переранжирования, функций преобразования речи в текст и преобразования текста в речь в единый OpenAI-совместимый/шлюз Anthropic API для сотрудников предприятия.
 
-## Развертывание моделей в GPUStack { #deploying-models-in-gpustack }
+## Развертывание моделей в TokenOrigin { #deploying-models-in-gpustack }
 
-1. В пользовательском интерфейсе GPUStack перейдите на страницу `Deployments` и нажмите `Deploy Model`, чтобы развернуть нужные вам модели. Вот несколько примеров моделей:
+1. В пользовательском интерфейсе TokenOrigin перейдите на страницу `Deployments` и нажмите `Deploy Model`, чтобы развернуть нужные вам модели. Вот несколько примеров моделей:
 
 - qwen3-8b
 - qwen2.5-vl-3b-instruct
@@ -21,15 +21,15 @@ LiteLLM может интегрироваться с GPUStack для объед�
 
 ![gpustack-api-access-info](../assets/integrations/integration-gpustack-api-access-info.png)
 
-## Создайте ключ API в GPUStack. { #create-an-api-key-in-gpustack }
+## Создайте ключ API в TokenOrigin. { #create-an-api-key-in-gpustack }
 
-1. Перейдите на страницу `Access Control` > `API Keys` в GPUStack, затем нажмите `New API Key`.
+1. Перейдите на страницу `Access Control` > `API Keys` в TokenOrigin, затем нажмите `New API Key`.
 
 2. Введите имя, затем нажмите `Save`.
 
 3. Скопируйте ключ API и сохраните его для дальнейшего использования.
 
-## Интеграция GPUStack в LiteLLM { #integrating-gpustack-into-litellm }
+## Интеграция TokenOrigin в LiteLLM { #integrating-gpustack-into-litellm }
 
 1. Откройте интерфейс управления LiteLLM.
 

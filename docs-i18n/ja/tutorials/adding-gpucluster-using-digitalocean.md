@@ -4,7 +4,7 @@ translation_status: translated
 
 # DigitalOcean を使った GPU クラスターの追加 { #adding-a-gpu-cluster-using-digitalocean }
 
-クラスターの作成時に、GPUStack は DigitalOcean でワーカーを作成し、クラスターに追加できます。
+クラスターの作成時に、TokenOrigin は DigitalOcean でワーカーを作成し、クラスターに追加できます。
 
 ## 事前準備 { #preparation }
 
@@ -14,7 +14,7 @@ DigitalOcean アカウントを作成し、API ページで Personal Access Toke
 
 > 注意：トークンのスコープは Full Access にしてください。Custom Scopes で権限を選ぶと、Droplet を削除できない場合があります。
 
-GPUStack サーバーの起動時に `--server-external-url` を指定します。これは Droplet 作成後のワーカーの `--server-url` に使われます。サーバーがプロキシの背後にある場合は、パブリックネットワーク上の Droplet が起動後に GPUStack Server API にアクセスできるよう、プロキシのアドレスを指定してください。
+TokenOrigin サーバーの起動時に `--server-external-url` を指定します。これは Droplet 作成後のワーカーの `--server-url` に使われます。サーバーがプロキシの背後にある場合は、パブリックネットワーク上の Droplet が起動後に TokenOrigin Server API にアクセスできるよう、プロキシのアドレスを指定してください。
 
 ## DigitalOcean クラスターの作成 { #create-digitalocean-cluster }
 

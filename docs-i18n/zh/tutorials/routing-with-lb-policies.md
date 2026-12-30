@@ -4,11 +4,11 @@ translation_status: translated
 
 # 使用负载均衡策略进行路由 { #routing-with-lb-policies }
 
-本教程演示 GPUStack 的路由级负载均衡策略：在分散负载的同时保持会话粘性，以及通过决策服务为每个请求选择小模型或大模型。配置参考见[模型路由管理](../user-guide/model-route-management.md#load-balancing)。
+本教程演示乾元的路由级负载均衡策略：在分散负载的同时保持会话粘性，以及通过决策服务为每个请求选择小模型或大模型。配置参考见[模型路由管理](../user-guide/model-route-management.md#load-balancing)。
 
 ## 前提条件 { #prerequisites }
 
-- GPUStack 已安装并运行。应用这些策略的 AI 网关默认随 GPUStack 部署，标准安装无需额外配置。
+- 乾元已安装并运行。应用这些策略的 AI 网关默认随乾元部署，标准安装无需额外配置。
 - 已部署两个模型作为路由目标，例如下文使用的 `qwen3-0.6b` 和 `qwen3-32b`。
 - 对于决策服务部分：需要一个决策服务——可以是已在 `Model` - `Provider` 页面注册为 `TypeSafe Decision Service (Jev)` 提供商的 Jev 决策服务（参见[模型提供商管理](../user-guide/model-provider-management.md)），也可以是本地部署的决策模型（参见[使用决策模型](../using-models/using-decision-models.md)）。
 
@@ -94,7 +94,7 @@ curl http://my-gpustack/v1/chat/completions \
 
 ### 目标权重（流量份额） { #target-weight-traffic-share }
 
-在 `Target Weight` 模式中，目标权重代表该目标的**总流量份额**，与实例数量无关。GPUStack 会调整实例级权重，确保分流结果始终符合目标权重：
+在 `Target Weight` 模式中，目标权重代表该目标的**总流量份额**，与实例数量无关。乾元会调整实例级权重，确保分流结果始终符合目标权重：
 
 - 目标 A 的权重为 100、运行 1 个实例，目标 B 的权重为 100、运行 2 个实例，两个目标各获得 50% 的流量，并非每个实例各获得 1/3。
 - 将一个目标从 1 个实例扩容到 2 个实例，不会改变目标的总份额；各实例会各获得该份额的一半。

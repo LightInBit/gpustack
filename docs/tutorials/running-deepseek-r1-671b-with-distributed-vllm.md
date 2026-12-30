@@ -1,8 +1,8 @@
 # Running DeepSeek R1 671B with Distributed vLLM
 
-This tutorial guides you through the process of configuring and running the original **DeepSeek R1 671B** using **Distributed vLLM** on a GPUStack cluster. Due to the extremely large size of the model, distributed inference across multiple workers is usually required.
+This tutorial guides you through the process of configuring and running the original **DeepSeek R1 671B** using **Distributed vLLM** on a TokenOrigin cluster. Due to the extremely large size of the model, distributed inference across multiple workers is usually required.
 
-GPUStack enables easy setup and orchestration of distributed inference using vLLM, making it possible to run massive models like DeepSeek R1 with minimal manual configuration.
+TokenOrigin enables easy setup and orchestration of distributed inference using vLLM, making it possible to run massive models like DeepSeek R1 with minimal manual configuration.
 
 ## Prerequisites
 
@@ -20,16 +20,16 @@ Before you begin, make sure the following requirements are met:
 
 </div>
 - High-speed interconnects such as NVLink or InfiniBand are recommended for optimal performance.
-- Model files should be downloaded to the same path on each node. While GPUStack supports on-the-fly model downloading, pre-downloading is recommended as it can be time consuming depending on the network speed.
+- Model files should be downloaded to the same path on each node. While TokenOrigin supports on-the-fly model downloading, pre-downloading is recommended as it can be time consuming depending on the network speed.
 
 !!! note
 
     - In this tutorial, we assume a setup of 4 nodes, each equipped with 8 A800-80GB GPUs and connected via 200G InfiniBand.
     - A100/A800 GPUs do not support the FP8 precision originally used by DeepSeek R1. Hence, we use the BF16 version from [Unsloth](https://huggingface.co/unsloth/DeepSeek-R1-BF16).
 
-## Step 1: Install GPUStack Server
+## Step 1: Install TokenOrigin Server
 
-According to the [Installation](../installation/installation.md), you can use the following command to start the GPUStack server:
+According to the [Installation](../installation/installation.md), you can use the following command to start the TokenOrigin server:
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -45,7 +45,7 @@ sudo docker run -d --name gpustack \
 
     - Replace `/path/to/your/model` with the actual path.
 
-After GPUStack server is up and running, run the following commands to get the initial admin password:
+After TokenOrigin server is up and running, run the following commands to get the initial admin password:
 
 ```bash
 sudo docker exec gpustack \
@@ -53,19 +53,19 @@ sudo docker exec gpustack \
 
 ```
 
-## Step 2: Access GPUStack UI
+## Step 2: Access TokenOrigin UI
 
-Login to the GPUStack UI using the `admin` user and the obtained password.
+Login to the TokenOrigin UI using the `admin` user and the obtained password.
 
 ```
 http://your_gpustack_server_ip_or_hostname
 ```
 
-## Step 3: Install GPUStack Workers
+## Step 3: Install TokenOrigin Workers
 
-Navigate to the `Workers` page in the GPUStack UI, click `Add Worker` button to get the command for adding workers.
+Navigate to the `Workers` page in the TokenOrigin UI, click `Add Worker` button to get the command for adding workers.
 
-And then on **each worker node**, run the worker adding command to start a GPUStack worker:
+And then on **each worker node**, run the worker adding command to start a TokenOrigin worker:
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -87,7 +87,7 @@ sudo docker run -d --name gpustack \
     - Replace the placeholder paths, IP address/hostname, and cluster token accordingly.
     - Replace `/path/to/your/model` with the actual path on your system where the DeepSeek R1 model files are stored.
 
-After all workers are added, return to the GPUStack UI.
+After all workers are added, return to the TokenOrigin UI.
 
 Navigate to the `Workers` page to verify that all workers are in the Ready state and their GPUs are listed.
 
@@ -117,7 +117,7 @@ After the model is running, navigate to the `Workers` page to check GPU utilizat
 
 ## Step 6: Run Inference via Playground
 
-Once the model is deployed and running, you can test it using the GPUStack Playground.
+Once the model is deployed and running, you can test it using the TokenOrigin Playground.
 
 1. Navigate to the `Playground` -> `Chat`.
 2. If only one model is deployed, it will be selected by default. Otherwise, use the dropdown menu to choose `DeepSeek-R1`.
@@ -129,6 +129,6 @@ You can also use the `Compare` tab to test concurrent inference scenarios.
 
 ![playground-compare](../assets/tutorials/running-deepseek-r1-671b-with-distributed-vllm/playground-compare.png)
 
-You have now successfully deployed and run DeepSeek R1 671B using Distributed vLLM on a GPUStack cluster. Explore the model’s performance and capabilities in your own applications.
+You have now successfully deployed and run DeepSeek R1 671B using Distributed vLLM on a TokenOrigin cluster. Explore the model’s performance and capabilities in your own applications.
 
-For further assistance, feel free to reach out to the GPUStack community or support team.
+For further assistance, feel free to reach out to the TokenOrigin community or support team.

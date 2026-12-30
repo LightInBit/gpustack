@@ -4,11 +4,11 @@ translation_status: translated
 
 # DeepSeek R1 671B'yi Dağıtılmış Ascend MindIE ile Çalıştırma { #running-deepseek-r1-671b-with-distributed-ascend-mindie }
 
-Bu eğitim, bir GPUStack kümesinde **Distributed Ascend MindIE** kullanarak orijinal **DeepSeek R1 671B**'yi yapılandırma ve çalıştırma sürecinde size rehberlik eder.
+Bu eğitim, bir TokenOrigin kümesinde **Distributed Ascend MindIE** kullanarak orijinal **DeepSeek R1 671B**'yi yapılandırma ve çalıştırma sürecinde size rehberlik eder.
 
 Modelin son derece büyük boyutundan dolayı, genellikle birden fazla çalışana dağıtılmış çıkarım yapılması gerekir.
 
-GPUStack, Ascend MindIE'yi kullanarak dağıtılmış çıkarımın kolay kurulumunu ve orkestrasyonunu sağlayarak DeepSeek R1 gibi büyük modellerin minimum manuel yapılandırmayla çalıştırılmasını mümkün kılar.
+TokenOrigin, Ascend MindIE'yi kullanarak dağıtılmış çıkarımın kolay kurulumunu ve orkestrasyonunu sağlayarak DeepSeek R1 gibi büyük modellerin minimum manuel yapılandırmayla çalıştırılmasını mümkün kılar.
 
 ## Önkoşullar { #prerequisites }
 
@@ -25,16 +25,16 @@ Başlamadan önce aşağıdaki gereksinimlerin karşılandığından emin olun:
 </div>
 
 - Tüm düğümlerin Huawei Toplu İletişim uyarlamalı Protokolünü (HCCP), yüklü Huawei Toplu İletişim Kitaplığını (HCCL) ve etkin Huawei Önbellek Tutarlılık Sistemini (HCCS) desteklemesi gerekir.
-- Model dosyaları her düğümde aynı yola indirilmelidir. GPUStack anında model indirmeyi desteklerken, ağ hızına bağlı olarak zaman alıcı olabileceğinden ön indirme önerilir.
+- Model dosyaları her düğümde aynı yola indirilmelidir. TokenOrigin anında model indirmeyi desteklerken, ağ hızına bağlı olarak zaman alıcı olabileceğinden ön indirme önerilir.
 
 !!! note
 
     - Bu eğitimde, her biri 8 910B3 NPU ile donatılmış ve 200G Huawei Cache Conherence Network (HCCN) aracılığıyla bağlanan 4 düğümden oluşan bir kurulum varsayıyoruz.
     - Atlas NPU'ları orijinal olarak DeepSeek R1 tarafından kullanılan FP8 hassasiyetini desteklemez. Bu nedenle [Unsloth](https://huggingface.co/unsloth/DeepSeek-R1-BF16)'in BF16 versiyonunu kullanıyoruz.
 
-## Adım 1: GPUStack Sunucusunu Kurun { #step-1-install-gpustack-server }
+## Adım 1: TokenOrigin Sunucusunu Kurun { #step-1-install-gpustack-server }
 
-[Installation](../installation/installation.md)'e göre GPUStack sunucusunu başlatmak için aşağıdaki komutu kullanabilirsiniz:
+[Installation](../installation/installation.md)'e göre TokenOrigin sunucusunu başlatmak için aşağıdaki komutu kullanabilirsiniz:
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -49,7 +49,7 @@ sudo docker run -d --name gpustack \
 
     - `/path/to/your/model`'i, sisteminizde DeepSeek R1 model dosyalarının depolandığı gerçek yolla değiştirin.
 
-GPUStack sunucusu açıldıktan ve çalışmaya başladıktan sonra, başlangıç yönetici şifresini almak için aşağıdaki komutları çalıştırın:
+TokenOrigin sunucusu açıldıktan ve çalışmaya başladıktan sonra, başlangıç yönetici şifresini almak için aşağıdaki komutları çalıştırın:
 
 ```bash
 sudo docker exec gpustack \
@@ -57,19 +57,19 @@ sudo docker exec gpustack \
 
 ```
 
-## Adım 2: GPUStack Kullanıcı Arayüzü'ne erişin { #step-2-access-gpustack-ui }
+## Adım 2: TokenOrigin Kullanıcı Arayüzü'ne erişin { #step-2-access-gpustack-ui }
 
-`admin` kullanıcısını ve elde edilen şifreyi kullanarak GPUStack kullanıcı arayüzünde oturum açın.
+`admin` kullanıcısını ve elde edilen şifreyi kullanarak TokenOrigin kullanıcı arayüzünde oturum açın.
 
 ```
 http://your_gpustack_server_ip_or_hostname
 ```
 
-## Adım 3: GPUStack Workers'ı yükleyin { #step-3-install-gpustack-workers }
+## Adım 3: TokenOrigin Workers'ı yükleyin { #step-3-install-gpustack-workers }
 
-GPUStack kullanıcı arayüzünde `Workers` sayfasına gidin, işçi ekleme komutunu almak için `Add Worker` düğmesine tıklayın.
+TokenOrigin kullanıcı arayüzünde `Workers` sayfasına gidin, işçi ekleme komutunu almak için `Add Worker` düğmesine tıklayın.
 
-Ve ardından **her çalışan düğümünde**, bir GPUStack çalışanını başlatmak için çalışan ekleme komutunu çalıştırın:
+Ve ardından **her çalışan düğümünde**, bir TokenOrigin çalışanını başlatmak için çalışan ekleme komutunu çalıştırın:
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -93,7 +93,7 @@ sudo docker run -d --name gpustack \
     - `/path/to/your/model`'i, sisteminizde DeepSeek R1 model dosyalarının depolandığı gerçek yolla değiştirin.
     - `hccn_tool`'in sisteminizde doğru şekilde kurulduğundan ve yapılandırıldığından emin olun. Bu, HCCN ağ iletişimini keşfetmek için gereklidir.
 
-Tüm çalışanlar eklendikten sonra GPUStack kullanıcı arayüzüne geri dönün.
+Tüm çalışanlar eklendikten sonra TokenOrigin kullanıcı arayüzüne geri dönün.
 
 Tüm çalışanların Hazır durumda olduğunu ve GPU'larının listelendiğini doğrulamak için `Workers` sayfasına gidin.
 
@@ -130,7 +130,7 @@ Model çalıştıktan sonra GPU kullanımını kontrol etmek için `Workers` say
 
 ## Adım 6: Çıkarımı Oyun Alanı Aracılığıyla Çalıştırın { #step-6-run-inference-via-playground }
 
-Model dağıtıldıktan ve çalıştırıldıktan sonra GPUStack Playground'u kullanarak test edebilirsiniz.
+Model dağıtıldıktan ve çalıştırıldıktan sonra TokenOrigin Playground'u kullanarak test edebilirsiniz.
 
 1. `Playground` -> `Chat` seçeneğine gidin.
 2. Yalnızca bir model dağıtılırsa varsayılan olarak seçilecektir. Aksi takdirde, `DeepSeek-R1` seçeneğini seçmek için açılır menüyü kullanın.
@@ -142,6 +142,6 @@ Eşzamanlı çıkarım senaryolarını test etmek için `Compare` sekmesini de k
 
 ![oyun alanı karşılaştırması](../assets/tutorials/running-deepseek-r1-671b-with-distributed-ascend-mindie/playground-compare.png)
 
-Artık DeepSeek R1 671B'yi Distributed Ascend MindIE kullanarak GPUStack kümesinde başarıyla dağıttınız ve çalıştırdınız. Modelin performansını ve yeteneklerini kendi uygulamalarınızda keşfedin.
+Artık DeepSeek R1 671B'yi Distributed Ascend MindIE kullanarak TokenOrigin kümesinde başarıyla dağıttınız ve çalıştırdınız. Modelin performansını ve yeteneklerini kendi uygulamalarınızda keşfedin.
 
-Daha fazla yardım için GPUStack topluluğu veya destek ekibiyle iletişime geçmekten çekinmeyin.
+Daha fazla yardım için TokenOrigin topluluğu veya destek ekibiyle iletişime geçmekten çekinmeyin.

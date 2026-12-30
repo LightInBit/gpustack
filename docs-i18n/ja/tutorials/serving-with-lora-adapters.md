@@ -6,7 +6,7 @@ translation_status: translated
 
 LoRA（Low-Rank Adaptation）は、小さなアダプターファイルを読み込むことで、全重みを再学習せずに基盤モデルを特定分野に適応させる、パラメーター効率の高いファインチューニング手法です。
 
-GPUStack は、デプロイ済みの基盤 LLM に複数の LoRA アダプターをマウントし、各アダプターのモデルルートを自動作成できます。呼び出し側は、OpenAI 互換の `model` フィールドを対応するルート名にするだけで、要求ごとに切り替えられます。各調整モデルに別の GPU を割り当てる必要はありません。
+TokenOrigin は、デプロイ済みの基盤 LLM に複数の LoRA アダプターをマウントし、各アダプターのモデルルートを自動作成できます。呼び出し側は、OpenAI 互換の `model` フィールドを対応するルート名にするだけで、要求ごとに切り替えられます。各調整モデルに別の GPU を割り当てる必要はありません。
 
 このチュートリアルでは、vLLM、SGLang、Ascend MindIE で単一の基盤モデルに複数アダプターを追加し、OpenAI 互換 API から指定して呼び出す方法を説明します。
 
@@ -18,7 +18,7 @@ GPUStack は、デプロイ済みの基盤 LLM に複数の LoRA アダプター
 
 次の条件を満たしていることを確認します。
 
-- GPUStack がインストール済みで稼働していること。
+- TokenOrigin がインストール済みで稼働していること。
 - GPU を搭載した Linux ワーカーノードがあること。基盤モデルは `Qwen3-8B` のため、8B モデルの提供に十分なメモリー（例：24 GB 以上）が必要です。2 つのアダプターは同じインスタンスを共有し、追加メモリーは少量です。
 - モデルとアダプターのファイルを取得するために Hugging Face にアクセスできること。
 
@@ -59,7 +59,7 @@ GPUStack は、デプロイ済みの基盤 LLM に複数の LoRA アダプター
 
 !!! note
 
-    基盤モデルの接頭辞を付けず、アダプター名（`devops`、`medical`）だけを入力します。GPUStack は完全な識別子（`qwen3-8b:devops`、`qwen3-8b:medical`）を自動生成します。これは各アダプターを呼ぶモデルルート名でもあります（[手順 2](#step-2-invoke-a-lora-adapter)を参照）。
+    基盤モデルの接頭辞を付けず、アダプター名（`devops`、`medical`）だけを入力します。TokenOrigin は完全な識別子（`qwen3-8b:devops`、`qwen3-8b:medical`）を自動生成します。これは各アダプターを呼ぶモデルルート名でもあります（[手順 2](#step-2-invoke-a-lora-adapter)を参照）。
 
 !!! tip
 
@@ -67,7 +67,7 @@ GPUStack は、デプロイ済みの基盤 LLM に複数の LoRA アダプター
 
 ## 手順 2：LoRA アダプターの呼び出し { #step-2-invoke-a-lora-adapter }
 
-デプロイ後、GPUStack は各 LoRA アダプターに `<base-model-name>:<adapter-name>` 形式のモデルルートを作成します。この例では基盤の `qwen3-8b` と、`qwen3-8b:devops`、`qwen3-8b:medical` の 3 ルートになります。`Model Routes` ページでは基盤モデルのルートと並び、識別しやすい `LoRA` バッジが付きます。
+デプロイ後、TokenOrigin は各 LoRA アダプターに `<base-model-name>:<adapter-name>` 形式のモデルルートを作成します。この例では基盤の `qwen3-8b` と、`qwen3-8b:devops`、`qwen3-8b:medical` の 3 ルートになります。`Model Routes` ページでは基盤モデルのルートと並び、識別しやすい `LoRA` バッジが付きます。
 
 ![基盤ルートと 2 つの LoRA アダプタールートの一覧](../assets/tutorials/serving-with-lora-adapters/3-model-routes-list.png)
 
@@ -120,7 +120,7 @@ LoRA のサポートにはバックエンドごとの違いがあります。
 | `SGLang` | `--enable-lora`、`--lora-paths name=path`、`--max-loras-per-batch` | 1 バッチで同時に有効化できる数は `--max-loras-per-batch` で制限されます。 |
 | `Ascend MindIE` | 設定ファイル内の `maxLoras` / `maxLoraRank` / `LoraModules` | `maxLoraRank` のデフォルトは 64 で、より高ランクのアダプターは起動できません。`maxLoras=0` はマウント数に自動設定されます。 |
 
-GPUStack が自動注入するため、通常は `Backend Parameters` への再指定は不要です。`maxLoraRank` を増やすなどデフォルトを上書きする場合のみ、`Advanced` → `Backend Parameters` に追加します。
+TokenOrigin が自動注入するため、通常は `Backend Parameters` への再指定は不要です。`maxLoraRank` を増やすなどデフォルトを上書きする場合のみ、`Advanced` → `Backend Parameters` に追加します。
 
 すべての詳細と制限は、各バックエンドの公式ドキュメントをご覧ください。
 

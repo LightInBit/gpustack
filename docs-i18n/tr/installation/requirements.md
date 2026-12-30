@@ -4,20 +4,20 @@ translation_status: translated
 
 # Kurulum Gereksinimleri { #installation-requirements }
 
-Bu sayfada GPUStack çalıştıran düğümler için yazılım ve ağ gereksinimleri özetlenmektedir.
+Bu sayfada TokenOrigin çalıştıran düğümler için yazılım ve ağ gereksinimleri özetlenmektedir.
 
 ## İşletim Sistemi Gereksinimleri { #operating-system-requirements }
 
-GPUStack, **AMD64** ve **ARM64** mimarilerindeki modern Linux dağıtımlarının çoğunu destekler.
+TokenOrigin, **AMD64** ve **ARM64** mimarilerindeki modern Linux dağıtımlarının çoğunu destekler.
 
 !!! note
 
-    - GPUStack'in doğrudan PyPI aracılığıyla kurulması desteklenmez. En iyi uyumluluk için sağlanan Docker görüntülerini kullanın.
+    - TokenOrigin'in doğrudan PyPI aracılığıyla kurulması desteklenmez. En iyi uyumluluk için sağlanan Docker görüntülerini kullanın.
     - Düğümler arasında tutarlı durum senkronizasyonu sağlamak için Ağ Zaman Protokolü (NTP) paketi kurulmalıdır.
 
 ## Veritabanı Gereksinimleri { #database-requirements }
 
-GPUStack sunucusu durumunu bir SQL veritabanında saklar. Sunucu kapsayıcı görüntüsü, herhangi bir yapılandırma gerektirmeden kutudan çıktığı gibi çalışan yerleşik bir PostgreSQL veritabanını bir araya getirir.
+TokenOrigin sunucusu durumunu bir SQL veritabanında saklar. Sunucu kapsayıcı görüntüsü, herhangi bir yapılandırma gerektirmeden kutudan çıktığı gibi çalışan yerleşik bir PostgreSQL veritabanını bir araya getirir.
 
 Alternatif olarak, `--database-url` bağımsız değişkenini (veya `GPUSTACK_DATABASE_URL` ortam değişkenini) ayarlayarak harici bir veritabanı kullanabilirsiniz. Aşağıdaki veritabanları uyumludur:
 
@@ -36,7 +36,7 @@ Yapılandırma örnekleri için [Harici Veritabanı Kullanma](installation.md#us
 
 ## Hızlandırıcı Çalışma Zamanı Gereksinimleri { #accelerator-runtime-requirements }
 
-GPUStack, çıkarım arka uçları olarak çeşitli Genel Amaçlı Hızlandırıcıları destekler:
+TokenOrigin, çıkarım arka uçları olarak çeşitli Genel Amaçlı Hızlandırıcıları destekler:
 
 - [x] NVIDIA GPU
 - [x] AMD GPU
@@ -48,7 +48,7 @@ GPUStack, çıkarım arka uçları olarak çeşitli Genel Amaçlı Hızlandırı
 - [x] Cambricon MLU (Deneysel)
 - [x] T-Head PPU (Deneysel)
 
-GPUStack'i çalıştırmadan önce gerekli tüm sürücülerin ve araç setlerinin kurulu olduğundan emin olun.
+TokenOrigin'i çalıştırmadan önce gerekli tüm sürücülerin ve araç setlerinin kurulu olduğundan emin olun.
 
 ### NVIDIA GPU { #nvidia-gpu }
 
@@ -59,7 +59,7 @@ GPUStack'i çalıştırmadan önce gerekli tüm sürücülerin ve araç setlerin
 
 !!! note "Kubernetes GPU Düğümleri"
 
-    GPU'lar Kubernetes düğümleri tarafından sağlandığında, sürücüyü ve araç setini her düğüme yukarıdaki gibi yükleyin veya [NVIDIA GPU Operatörü](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/overview.html)'nin bunları yönetmesine izin verin. NVIDIA GPU Operatörü zaten kuruluysa, GPUStack'in cihaz yönetimiyle çakışan cihaz eklentisini, GPU Özellik Keşfi, Düğüm Özellik Keşfi, MIG Yöneticisi ve CDI bileşenlerini devre dışı bırakın. Ayrıntılar için [Satıcı Önkoşulları](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#nvidia)'e bakın.
+    GPU'lar Kubernetes düğümleri tarafından sağlandığında, sürücüyü ve araç setini her düğüme yukarıdaki gibi yükleyin veya [NVIDIA GPU Operatörü](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/overview.html)'nin bunları yönetmesine izin verin. NVIDIA GPU Operatörü zaten kuruluysa, TokenOrigin'in cihaz yönetimiyle çakışan cihaz eklentisini, GPU Özellik Keşfi, Düğüm Özellik Keşfi, MIG Yöneticisi ve CDI bileşenlerini devre dışı bırakın. Ayrıntılar için [Satıcı Önkoşulları](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#nvidia)'e bakın.
 
 Doğrulamak için aşağıdaki komutları çalıştırın:
 
@@ -88,7 +88,7 @@ sudo docker info 2>/dev/null | grep -q "nvidia" \
 
 !!! note "Kubernetes GPU Düğümleri"
 
-    GPU'lar Kubernetes düğümleri tarafından sağlandığında, sürücüyü yukarıdaki gibi her düğüme yükleyin veya [AMD GPU Operatörü](https://instinct.docs.amd.com/projects/gpu-operator/en/latest/index.html)'nin yönetmesine izin verin. AMD GPU Operatörü zaten kuruluysa, GPUStack'in cihaz yönetimiyle çakışan cihaz eklentisini, düğüm etiketleyicisini, birlikte verilen Node Özellik Keşfi ve Çekirdek Modül Yönetimi bileşenlerini devre dışı bırakın. Ayrıntılar için [Satıcı Önkoşulları](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#amd)'e bakın.
+    GPU'lar Kubernetes düğümleri tarafından sağlandığında, sürücüyü yukarıdaki gibi her düğüme yükleyin veya [AMD GPU Operatörü](https://instinct.docs.amd.com/projects/gpu-operator/en/latest/index.html)'nin yönetmesine izin verin. AMD GPU Operatörü zaten kuruluysa, TokenOrigin'in cihaz yönetimiyle çakışan cihaz eklentisini, düğüm etiketleyicisini, birlikte verilen Node Özellik Keşfi ve Çekirdek Modül Yönetimi bileşenlerini devre dışı bırakın. Ayrıntılar için [Satıcı Önkoşulları](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#amd)'e bakın.
 
 Doğrulamak için aşağıdaki komutları çalıştırın:
 
@@ -147,7 +147,7 @@ sudo docker info 2>/dev/null | grep -q "ascend" \
 
 !!! note "Kubernetes GPU Düğümleri"
 
-    DCU'lar Kubernetes düğümleri tarafından sağlandığında, sürücüyü ve araç kitini her düğüme yukarıdaki gibi yükleyin veya [Hygon DCU Operatörü](https://developer.sourcefind.cn/document/7541efc4-54b1-11f1-8265-0242ac150003)'nin bunları yönetmesine izin verin. Hygon DCU Operatörü zaten kuruluysa, GPUStack'in cihaz yönetimiyle çakışan cihaz eklentisini ve düğüm etiketleyici bileşenlerini devre dışı bırakın. Ayrıntılar için [Satıcı Önkoşulları](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#hygon)'e bakın.
+    DCU'lar Kubernetes düğümleri tarafından sağlandığında, sürücüyü ve araç kitini her düğüme yukarıdaki gibi yükleyin veya [Hygon DCU Operatörü](https://developer.sourcefind.cn/document/7541efc4-54b1-11f1-8265-0242ac150003)'nin bunları yönetmesine izin verin. Hygon DCU Operatörü zaten kuruluysa, TokenOrigin'in cihaz yönetimiyle çakışan cihaz eklentisini ve düğüm etiketleyici bileşenlerini devre dışı bırakın. Ayrıntılar için [Satıcı Önkoşulları](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#hygon)'e bakın.
 
 Doğrulamak için aşağıdaki komutları çalıştırın:
 
@@ -173,7 +173,7 @@ sudo hy-smi
 
 !!! note "Kubernetes GPU Düğümleri"
 
-    GPU'lar Kubernetes düğümleri tarafından sağlandığında her düğüme yukarıdaki gibi sürücüyü ve SDK'yı yükleyin veya bunları [MetaX GPU Operator](https://developer.metax-tech.com/api/client/document/preview/1411/k8s/00_overview.html) yönetsin. MetaX GPU Operator'ın cihaz eklentisi devre dışı bırakılamaz. Bu nedenle operatör zaten kuruluysa, düğümdeki sürücü ve SDK'yı koruyarak operatörü kaldırın; ardından düğümleri GPUStack'e ekleyin. Ayrıntılar için [Üretici Önkoşulları](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#metax) bölümüne bakın.
+    GPU'lar Kubernetes düğümleri tarafından sağlandığında her düğüme yukarıdaki gibi sürücüyü ve SDK'yı yükleyin veya bunları [MetaX GPU Operator](https://developer.metax-tech.com/api/client/document/preview/1411/k8s/00_overview.html) yönetsin. MetaX GPU Operator'ın cihaz eklentisi devre dışı bırakılamaz. Bu nedenle operatör zaten kuruluysa, düğümdeki sürücü ve SDK'yı koruyarak operatörü kaldırın; ardından düğümleri TokenOrigin'e ekleyin. Ayrıntılar için [Üretici Önkoşulları](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#metax) bölümüne bakın.
 
 Doğrulamak için aşağıdaki komutları çalıştırın:
 
@@ -196,7 +196,7 @@ sudo mx-smi
 
 !!! note "Kubernetes GPU Düğümleri"
 
-    GPU'lar Kubernetes düğümleri tarafından sağlandığında, sürücüyü ve araç setini her düğüme yukarıdaki gibi yükleyin veya bunları [MT GPU Operatörünün](https://docs.mthreads.com/cloud-native/cloud-native-doc-online/introduction/) yönetmesine izin verin. MT GPU Operatörünün cihaz eklentisi varsayılan `full` modunda devre dışı bırakılamaz, bu nedenle operatör zaten yüklüyse, düğümleri GPUStack'e eklemeden önce cihaz eklentisi olmadan `core` moduna geçin veya sürücüyü ve araç setini düğümde tutarak operatörü kaldırın. Ayrıntılar için [Satıcı Önkoşulları](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#moore-threads)'e bakın.
+    GPU'lar Kubernetes düğümleri tarafından sağlandığında, sürücüyü ve araç setini her düğüme yukarıdaki gibi yükleyin veya bunları [MT GPU Operatörünün](https://docs.mthreads.com/cloud-native/cloud-native-doc-online/introduction/) yönetmesine izin verin. MT GPU Operatörünün cihaz eklentisi varsayılan `full` modunda devre dışı bırakılamaz, bu nedenle operatör zaten yüklüyse, düğümleri TokenOrigin'e eklemeden önce cihaz eklentisi olmadan `core` moduna geçin veya sürücüyü ve araç setini düğümde tutarak operatörü kaldırın. Ayrıntılar için [Satıcı Önkoşulları](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#moore-threads)'e bakın.
 
 Doğrulamak için aşağıdaki komutları çalıştırın:
 
@@ -224,7 +224,7 @@ sudo docker info 2>/dev/null | grep -q "mthreads" \
 
 !!! note "Kubernetes GPU Düğümleri"
 
-    GPU'lar Kubernetes düğümleri tarafından sağlandığında, sürücüyü ve araç setini her düğüme yukarıdaki gibi yükleyin veya [ix-GPU-Operator](https://developer.iluvatar.com/docs/generaldocs_ix_gpu_operator)'in bunları yönetmesine izin verin. ix-GPU-Operator zaten kuruluysa, GPUStack'in cihaz yönetimiyle çakışan cihaz eklentisini ve özellik bulma bileşenlerini devre dışı bırakın. Ayrıntılar için [Satıcı Önkoşulları](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#iluvatar)'e bakın.
+    GPU'lar Kubernetes düğümleri tarafından sağlandığında, sürücüyü ve araç setini her düğüme yukarıdaki gibi yükleyin veya [ix-GPU-Operator](https://developer.iluvatar.com/docs/generaldocs_ix_gpu_operator)'in bunları yönetmesine izin verin. ix-GPU-Operator zaten kuruluysa, TokenOrigin'in cihaz yönetimiyle çakışan cihaz eklentisini ve özellik bulma bileşenlerini devre dışı bırakın. Ayrıntılar için [Satıcı Önkoşulları](https://docs.gpustack.ai/gpustack-operator/main/docs/getting-started/vendor-prerequisites/#iluvatar)'e bakın.
 
 Doğrulamak için aşağıdaki komutları çalıştırın:
 
@@ -282,7 +282,7 @@ sudo ppu-smi
 
 ### Bağlantı Gereksinimleri { #connectivity-requirements }
 
-GPUStack'in düzgün çalışması için aşağıdaki ağ bağlantısı gereklidir:
+TokenOrigin'in düzgün çalışması için aşağıdaki ağ bağlantısı gereklidir:
 
 **Sunucudan Çalışana:** Sunucu, proxy çıkarım istekleri için çalışanlara ulaşabilmelidir.
 
@@ -292,30 +292,30 @@ GPUStack'in düzgün çalışması için aşağıdaki ağ bağlantısı gereklid
 
 ### Bağlantı Noktası Gereksinimleri { #port-requirements }
 
-GPUStack iletişim için bu bağlantı noktalarını kullanır:
+TokenOrigin iletişim için bu bağlantı noktalarını kullanır:
 
 #### Sunucu Bağlantı Noktaları { #server-ports }
 
 | Bağlantı Noktası | Açıklama |
 | --------- | ------------------------------------------------------------ |
-| TCP 80 | GPUStack UI ve API uç noktaları için varsayılan bağlantı noktası |
-| TCP 443 | GPUStack UI ve API uç noktaları için varsayılan bağlantı noktası (TLS etkin) |
+| TCP 80 | TokenOrigin UI ve API uç noktaları için varsayılan bağlantı noktası |
+| TCP 443 | TokenOrigin UI ve API uç noktaları için varsayılan bağlantı noktası (TLS etkin) |
 | TCP 10161 | Sunucu ölçümleri uç noktası için varsayılan bağlantı noktası |
-| TCP 30080 | GPUStack sunucu dahili API'si için varsayılan bağlantı noktası |
+| TCP 30080 | TokenOrigin sunucu dahili API'si için varsayılan bağlantı noktası |
 | TCP 5432 | Gömülü Postgres Veritabanı için varsayılan bağlantı noktası |
 
 #### Worker Bağlantı Noktaları { #worker-ports }
 
 | Bağlantı Noktası | Açıklama |
 | --------------- | -------------------------------------------------------------- |
-| TCP 10150 | GPUStack çalışan için varsayılan bağlantı noktası |
+| TCP 10150 | TokenOrigin çalışan için varsayılan bağlantı noktası |
 | TCP 10151 | Çalışan ölçümleri uç noktası için varsayılan bağlantı noktası |
 | TCP 40000-40063 | Çıkarım hizmetleri için bağlantı noktası aralığı |
 | TCP 41000-41999 | Ray hizmetleri için bağlantı noktası aralığı (vLLM kullanılarak dağıtılmış dağıtım) |
 
 ##### Ray Bağlantı Noktalarıyla Dağıtılmış vLLM { #distributed-vllm-with-ray-ports }
 
-Dağıtılmış vLLM kullanıldığında GPUStack, Ray hizmetleri için yukarıdaki bağlantı noktası aralığını ayrıştıracak ve bunları aşağıdaki sırayla atayacaktır:
+Dağıtılmış vLLM kullanıldığında TokenOrigin, Ray hizmetleri için yukarıdaki bağlantı noktası aralığını ayrıştıracak ve bunları aşağıdaki sırayla atayacaktır:
 
 1. GCS sunucu bağlantı noktası (aralığın ilk bağlantı noktası)
 2. İstemci Sunucu bağlantı noktası (uyumluluk için ayrılmıştır, artık kullanılmamaktadır, bkz. https://github.com/gpustack/gpustack/issues/4171)

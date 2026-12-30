@@ -1,6 +1,6 @@
 # モデルカタログ { #model-catalog }
 
-モデルカタログは、GPUStack 向けに調整されたモデルの索引です。
+モデルカタログは、TokenOrigin 向けに調整されたモデルの索引です。
 
 ## モデルの閲覧 { #browse-models }
 
@@ -14,7 +14,7 @@
 
 ## モデルカタログのカスタマイズ { #customize-model-catalog }
 
-GPUStack Server の構成で `--model-catalog-file` フラグに YAML ファイルを指定すると、モデルカタログをカスタマイズできます。ローカルファイルパスまたは URL を指定できます。スキーマは、[組み込みのモデルカタログファイル](https://github.com/gpustack/gpustack/blob/main/gpustack/assets/model-catalog.yaml)を参照してください。
+TokenOrigin Server の構成で `--model-catalog-file` フラグに YAML ファイルを指定すると、モデルカタログをカスタマイズできます。ローカルファイルパスまたは URL を指定できます。スキーマは、[組み込みのモデルカタログファイル](https://github.com/gpustack/gpustack/blob/main/gpustack/assets/model-catalog.yaml)を参照してください。
 
 Server を再起動せずにカタログをカスタマイズするには、カタログソースを設定します。独自のドキュメントが同梱カタログを置き換えます。ドロワーから、編集の出発点となるカタログを取得できます。[OTA コンテンツ更新](ota-content-updates.md)を参照してください。
 
@@ -62,7 +62,7 @@ model_sets:
 
 ### オフライン環境でのモデルカタログの使用 { #using-model-catalog-in-air-gapped-environments }
 
-組み込みのモデルカタログは、Hugging Face または ModelScope からモデルを取得します。インターネットに接続できない隔離環境で GPUStack を使用する場合は、ローカルパスのモデルソースを使用するようにカタログをカスタマイズできます。例：
+組み込みのモデルカタログは、Hugging Face または ModelScope からモデルを取得します。インターネットに接続できない隔離環境で TokenOrigin を使用する場合は、ローカルパスのモデルソースを使用するようにカタログをカスタマイズできます。例：
 
 ```yaml
 model_sets:
@@ -137,7 +137,7 @@ model_sets:
 
 | フィールド | 型 | 説明 |
 | --- | --- | --- |
-| mode | string | GPUStack は、スループット、レイテンシー、標準などの用途に応じて、通常のモードと最適化モードを提供します。必要に応じてカスタムモードも定義できます。 |
+| mode | string | TokenOrigin は、スループット、レイテンシー、標準などの用途に応じて、通常のモードと最適化モードを提供します。必要に応じてカスタムモードも定義できます。 |
 | quantization | string | 量子化の種類（FP16、FP8、INT8 など）。 |
 | gpu_filters | dict | 互換性のある GPU を指定する GPU フィルター。 |
 

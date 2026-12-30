@@ -4,11 +4,11 @@ translation_status: translated
 
 # 負荷分散ポリシーによるルーティング { #routing-with-lb-policies }
 
-このチュートリアルでは、GPUStack のルート単位の負荷分散ポリシーを実践します。負荷を分散しつつセッションを固定し、判断サービスでリクエストごとに小型・大型モデルを選びます。設定のリファレンスは、[モデルルート管理](../user-guide/model-route-management.md#load-balancing)をご覧ください。
+このチュートリアルでは、TokenOrigin のルート単位の負荷分散ポリシーを実践します。負荷を分散しつつセッションを固定し、判断サービスでリクエストごとに小型・大型モデルを選びます。設定のリファレンスは、[モデルルート管理](../user-guide/model-route-management.md#load-balancing)をご覧ください。
 
 ## 前提条件 { #prerequisites }
 
-- GPUStack が稼働していること。ポリシーを適用する AI ゲートウェイはデフォルトでデプロイされるため、標準構成に追加設定は不要です。
+- TokenOrigin が稼働していること。ポリシーを適用する AI ゲートウェイはデフォルトでデプロイされるため、標準構成に追加設定は不要です。
 - ルートの対象として使う 2 つのデプロイ済みモデル（以下では `qwen3-0.6b` と `qwen3-32b`）。
 - 判断サービスの例では、判定サービスを用意します。`Model` - `Provider` ページに `TypeSafe Decision Service (Jev)` プロバイダーとして登録した Jev サービス（[モデルプロバイダー管理](../user-guide/model-provider-management.md)を参照）、またはローカルにデプロイした判定モデル（[判定モデルの利用](../using-models/using-decision-models.md)を参照）のどちらでもかまいません。
 
@@ -94,7 +94,7 @@ curl http://my-gpustack/v1/chat/completions \
 
 ### 対象の重み（トラフィックの割合） { #target-weight-traffic-share }
 
-`Target Weight` モードでは、重みはインスタンス数に関係なく、対象**全体**のトラフィックの割合を示します。GPUStack はインスタンスごとの重みを調整し、常に設定した割合にします。
+`Target Weight` モードでは、重みはインスタンス数に関係なく、対象**全体**のトラフィックの割合を示します。TokenOrigin はインスタンスごとの重みを調整し、常に設定した割合にします。
 
 - 対象 A（重み 100、1 インスタンス）と B（重み 100、2 インスタンス）は、対象間で 50/50 に分配します。各インスタンスが 1/3 ずつではありません。
 - 対象を 1 から 2 インスタンスに増やしても割合は変わらず、各インスタンスがその半分を受け取ります。

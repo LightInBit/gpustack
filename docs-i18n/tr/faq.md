@@ -8,7 +8,7 @@ translation_status: translated
 
 ### Hibrit Küme Desteği { #hybrid-cluster-support }
 
-GPUStack, NVIDIA, AMD, Ascend NPU'lar, Hygon DCU'lar, Moore Threads, Iluvatar, MetaX, Cambricon ve T-Head PPU'ları kapsayan heterojen kümeleri destekler ve hem AMD64 hem de ARM64 mimarilerinde çalışır.
+TokenOrigin, NVIDIA, AMD, Ascend NPU'lar, Hygon DCU'lar, Moore Threads, Iluvatar, MetaX, Cambricon ve T-Head PPU'ları kapsayan heterojen kümeleri destekler ve hem AMD64 hem de ARM64 mimarilerinde çalışır.
 
 ### Dağıtılmış Çıkarım Desteği { #distributed-inference-support }
 
@@ -38,7 +38,7 @@ GPUStack, NVIDIA, AMD, Ascend NPU'lar, Hygon DCU'lar, Moore Threads, Iluvatar, M
 
 ### Kayıtlı işçi adını nasıl değiştirebilirim? { #how-can-i-change-the-registered-worker-name }
 
-GPUStack'i çalıştırırken `--worker-name` işaretini kullanarak bunu özel bir ad olarak ayarlayabilirsiniz:
+TokenOrigin'i çalıştırırken `--worker-name` işaretini kullanarak bunu özel bir ad olarak ayarlayabilirsiniz:
 
 ```diff
 sudo docker run -d --name gpustack \
@@ -49,7 +49,7 @@ sudo docker run -d --name gpustack \
 
 ### Kayıtlı çalışan IP'sini nasıl değiştirebilirim? { #how-can-i-change-the-registered-worker-ip }
 
-GPUStack'i çalıştırırken `--worker-ip` işaretini kullanarak bunu özel bir IP'ye ayarlayabilirsiniz:
+TokenOrigin'i çalıştırırken `--worker-ip` işaretini kullanarak bunu özel bir IP'ye ayarlayabilirsiniz:
 
 ```diff
 sudo docker run -d --name gpustack \
@@ -58,9 +58,9 @@ sudo docker run -d --name gpustack \
 +    --worker-ip xx.xx.xx.xx
 ```
 
-### GPUStack'in verileri nerede saklanıyor? { #where-are-gpustacks-data-stored }
+### TokenOrigin'in verileri nerede saklanıyor? { #where-are-gpustacks-data-stored }
 
-GPUStack konteynerini çalıştırırken Docker birimi `--volume/-v` parametresi kullanılarak bağlanır. Varsayılan veri yolu Docker veri dizininin altındadır, özellikle de birimler alt dizinindedir ve varsayılan yol şöyledir:
+TokenOrigin konteynerini çalıştırırken Docker birimi `--volume/-v` parametresi kullanılarak bağlanır. Varsayılan veri yolu Docker veri dizininin altındadır, özellikle de birimler alt dizinindedir ve varsayılan yol şöyledir:
 
 ```bash
 /var/lib/docker/volumes/gpustack-data/_data
@@ -87,7 +87,7 @@ sudo docker run -d --name gpustack \
 
 ### Model dosyaları nerede saklanıyor? { #where-are-model-files-stored }
 
-GPUStack konteynerini çalıştırırken Docker birimi `--volume/-v` parametresi kullanılarak bağlanır. Varsayılan önbellek yolu Docker veri dizininin altındadır, özellikle de birimler alt dizinindedir ve varsayılan yol şöyledir:
+TokenOrigin konteynerini çalıştırırken Docker birimi `--volume/-v` parametresi kullanılarak bağlanır. Varsayılan önbellek yolu Docker veri dizininin altındadır, özellikle de birimler alt dizinindedir ve varsayılan yol şöyledir:
 
 ```bash
 /var/lib/docker/volumes/gpustack-data/_data/cache
@@ -168,7 +168,7 @@ Ayrılabilir GPU belleği %90'ın altındaysa ancak modelin daha düşük bir ay
 
 **Not**: Model çalıştırıldıktan sonra bir hatayla karşılaşırsa ve günlükler `CUDA: out of memory` gösteriyorsa, ayrılan GPU belleğinin yetersiz olduğu anlamına gelir. `--gpu-memory-utilization`'de daha fazla ayarlama yapmanız, daha fazla kaynak eklemeniz veya daha küçük bir model dağıtmanız gerekecek.
 
-Modelin bağlam boyutu aynı zamanda gerekli GPU belleğini de etkiler. Daha küçük bir bağlam ayarlamak için `--max-model-len` parametresini ayarlayabilirsiniz. GPUStack'te bu parametre ayarlanmazsa varsayılan değeri 8192'dir. Arka uç parametrelerinde belirtilirse gerçek ayar geçerli olur.
+Modelin bağlam boyutu aynı zamanda gerekli GPU belleğini de etkiler. Daha küçük bir bağlam ayarlamak için `--max-model-len` parametresini ayarlayabilirsiniz. TokenOrigin'te bu parametre ayarlanmazsa varsayılan değeri 8192'dir. Arka uç parametrelerinde belirtilirse gerçek ayar geçerli olur.
 
 Gerektiğinde daha küçük bir bağlama göre ayarlayabilirsiniz, örneğin `--max-model-len=2048`. Ancak her çıkarım isteği için maksimum belirteçlerin `--max-model-len` değerini aşamayacağını unutmayın. Bu nedenle bağlamın çok küçük ayarlanması çıkarımların kesilmesine neden olabilir.
 
@@ -180,7 +180,7 @@ Gerektiğinde daha küçük bir bağlama göre ayarlayabilirsiniz, örneğin `--
 
 ### Model `Scheduled` durumunda takılı kalırsa ne yapmalıyım? { #what-should-i-do-if-the-model-is-stuck-in-scheduled-state }
 
-Modelin planlandığı GPUStack kapsayıcısını yeniden başlatmayı deneyin. Sorun devam ederse nedenini analiz etmek için [buradan](troubleshooting.md#view-gpustack-logs) çalışan günlüklerini kontrol edin.
+Modelin planlandığı TokenOrigin kapsayıcısını yeniden başlatmayı deneyin. Sorun devam ederse nedenini analiz etmek için [buradan](troubleshooting.md#view-gpustack-logs) çalışan günlüklerini kontrol edin.
 
 ### Model `Error` durumunda takılı kalırsa ne yapmalıyım? { #what-should-i-do-if-the-model-is-stuck-in-error-state }
 
@@ -218,13 +218,13 @@ Bu vLLM'nin bir sınırlamasıdır. `Edit Model → Advanced → Backend Paramet
 
 ---
 
-## GPUStack'i Yönetme { #managing-gpustack }
+## TokenOrigin'i Yönetme { #managing-gpustack }
 
-### GPUStack'i bir proxy arkasında nasıl kullanırım? { #how-do-i-use-gpustack-behind-a-proxy }
+### TokenOrigin'i bir proxy arkasında nasıl kullanırım? { #how-do-i-use-gpustack-behind-a-proxy }
 
-GPUStack'i çalıştırırken standart proxy ortam değişkenlerini aktarmanızı öneririz.
+TokenOrigin'i çalıştırırken standart proxy ortam değişkenlerini aktarmanızı öneririz.
 
-Aşağıdaki örnekte GPUStack'in, NO_PROXY ortam değişkeninde belirtilen adreslere yapılan istekler dışında tüm istekleri hedef proxy'ye iletecek şekilde nasıl yapılandırılacağı gösterilmektedir.
+Aşağıdaki örnekte TokenOrigin'in, NO_PROXY ortam değişkeninde belirtilen adreslere yapılan istekler dışında tüm istekleri hedef proxy'ye iletecek şekilde nasıl yapılandırılacağı gösterilmektedir.
 
 ```bash
 docker run -d --name gpustack \

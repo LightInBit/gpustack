@@ -6,20 +6,20 @@ translation_status: translated
 
 **Metin gömmeleri**, metnin anlamsal içeriğini yansıtan sayısal temsillerdir; makinelerin farklı metinler arasındaki ilişkileri ve benzerlikleri anlamasını sağlar. Metni sürekli bir uzaydaki vektörlere dönüştürür; benzer anlamlı metinler bu uzayda birbirine daha yakın yer alır. Metin gömmeleri doğal dil işleme, bilgi erişimi ve öneri sistemlerinde yaygın olarak kullanılır.
 
-Bu kılavuzda GPUStack'te gömme modellerini dağıtmayı ve bu modellerle metin gömmeleri oluşturmayı göstereceğiz.
+Bu kılavuzda TokenOrigin'te gömme modellerini dağıtmayı ve bu modellerle metin gömmeleri oluşturmayı göstereceğiz.
 
 ## Önkoşullar { #prerequisites }
 
 Başlamadan önce aşağıdakilere sahip olduğunuzdan emin olun:
 
-- GPUStack kurulu ve çalışıyor. Değilse, [Hızlı Başlangıç ​​Kılavuzu](../quickstart.md)'na bakın.
+- TokenOrigin kurulu ve çalışıyor. Değilse, [Hızlı Başlangıç ​​Kılavuzu](../quickstart.md)'na bakın.
 - Model dosyalarını indirmek için Hugging Face'e erişim.
 
 ## Adım 1: Modeli Dağıtın { #step-1-deploy-the-model }
 
 Modeli Katalogdan dağıtmak için şu adımları izleyin:
 
-1. GPUStack kullanıcı arayüzünde `Catalog` sayfasına gidin.
+1. TokenOrigin kullanıcı arayüzünde `Catalog` sayfasına gidin.
 2. Model listesi sayfasında, `Embedding` ile filtrelemek için açılır menüyü kullanın.
 3. Model açıklamasını, maksimum bağlam uzunluğunu ve desteklenen boyutları inceleyin.
 
@@ -31,7 +31,7 @@ Dağıtımdan sonra model dağıtımının durumunu `Deployments` sayfasından i
 
 ## Adım 2: API Anahtarı Oluşturun { #step-2-generate-an-api-key }
 
-Metin gömmeleri oluşturmak için GPUStack API'sini kullanacağız; bunun için bir API anahtarı gereklidir:
+Metin gömmeleri oluşturmak için TokenOrigin API'sini kullanacağız; bunun için bir API anahtarı gereklidir:
 
 1. `Access Control` > `API Keys` sayfasına gidin.
 2. `New API Key` düğmesine tıklayın.
@@ -40,7 +40,7 @@ Metin gömmeleri oluşturmak için GPUStack API'sini kullanacağız; bunun için
 
 ## Adım 3: Metin Gömmeleri Oluşturun { #step-3-generate-text-embeddings }
 
-Modeli dağıtıp bir API anahtarı aldıktan sonra GPUStack API'si aracılığıyla metin gömmeleri oluşturabilirsiniz. `curl` kullanan bir örnek:
+Modeli dağıtıp bir API anahtarı aldıktan sonra TokenOrigin API'si aracılığıyla metin gömmeleri oluşturabilirsiniz. `curl` kullanan bir örnek:
 
 ```bash
 export SERVER_URL=<your-server-url>
@@ -55,7 +55,7 @@ curl $SERVER_URL/v1/embeddings \
 }'
 ```
 
-`<your-server-url>`'i GPUStack sunucunuzun URL'siyle ve `<your-api-key>`'i önceki adımda oluşturduğunuz API anahtarıyla değiştirin.
+`<your-server-url>`'i TokenOrigin sunucunuzun URL'siyle ve `<your-api-key>`'i önceki adımda oluşturduğunuz API anahtarıyla değiştirin.
 
 Örnek yanıt:
 

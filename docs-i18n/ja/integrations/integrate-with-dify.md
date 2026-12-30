@@ -4,22 +4,22 @@ translation_status: translated
 
 # Dify との連携 { #integrate-with-dify }
 
-Dify を GPUStack と連携させると、ローカルにデプロイした LLM、埋め込み、リランキング、画像生成、音声認識、音声合成を利用できます。
+Dify を TokenOrigin と連携させると、ローカルにデプロイした LLM、埋め込み、リランキング、画像生成、音声認識、音声合成を利用できます。
 
 ## モデルのデプロイ { #deploying-models }
 
-1. GPUStack UI の `Deployments` ページで `Deploy Model` をクリックし、必要なモデルをデプロイします。モデルの例：
+1. TokenOrigin UI の `Deployments` ページで `Deploy Model` をクリックし、必要なモデルをデプロイします。モデルの例：
 
 - qwen3-8b
 - qwen2.5-vl-3b-instruct
 - bge-m3
 - bge-reranker-v2-m3
 
-![GPUStack のモデル](../assets/integrations/integration-gpustack-models.png)
+![TokenOrigin のモデル](../assets/integrations/integration-gpustack-models.png)
 
 2. モデルの操作メニューで `API Access Info` を開き、連携方法を確認します。
 
-![GPUStack の API アクセス情報](../assets/integrations/integration-gpustack-api-access-info.png)
+![TokenOrigin の API アクセス情報](../assets/integrations/integration-gpustack-api-access-info.png)
 
 ## API キーの作成 { #create-an-api-key }
 
@@ -29,17 +29,17 @@ Dify を GPUStack と連携させると、ローカルにデプロイした LLM�
 
 3. API キーをコピーし、後で使えるよう保存します。
 
-## Dify への GPUStack の統合 { #integrating-gpustack-into-dify }
+## Dify への TokenOrigin の統合 { #integrating-gpustack-into-dify }
 
-1. Dify UI の右上で `PLUGINS` をクリックし、`Install from Marketplace` を選択します。GPUStack プラグインを検索してインストールします。
+1. Dify UI の右上で `PLUGINS` をクリックし、`Install from Marketplace` を選択します。TokenOrigin プラグインを検索してインストールします。
 
-![Dify の GPUStack プラグイン導入](../assets/integrations/integration-dify-install-gpustack-plugin.png)
+![Dify の TokenOrigin プラグイン導入](../assets/integrations/integration-dify-install-gpustack-plugin.png)
 
-2. インストール後、`Settings > Model Provider > GPUStack` で `Add Model` を選択し、次を入力します。
+2. インストール後、`Settings > Model Provider > TokenOrigin` で `Add Model` を選択し、次を入力します。
 
 - Model Type：モデルに応じた種類を選択します。
 
-- Model Name：GPUStack にデプロイしたモデル名と一致させます。
+- Model Name：TokenOrigin にデプロイしたモデル名と一致させます。
 
 - Server URL：`http://your-gpustack-url`。`localhost` はコンテナー内部を指すため使用しないでください。カスタムポートを使う場合はポートも含めます。Dify コンテナー内からアクセス可能かも確認してください（`curl` でテストできます）。
 

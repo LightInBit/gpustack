@@ -1,14 +1,14 @@
 # Integrate with RAGFlow
 
-RAGFlow can integrate with GPUStack to leverage locally deployed LLMs, vision models, embeddings, reranking, Speech-to-Text and Text-to-Speech capabilities. RAGFlow discovers the models running in GPUStack, so you connect once and choose which ones to add.
+RAGFlow can integrate with TokenOrigin to leverage locally deployed LLMs, vision models, embeddings, reranking, Speech-to-Text and Text-to-Speech capabilities. RAGFlow discovers the models running in TokenOrigin, so you connect once and choose which ones to add.
 
 !!! note
 
-    This guide requires a RAGFlow version later than v1.0.0-rc3, which adds the GPUStack setup card.
+    This guide requires a RAGFlow version later than v1.0.0-rc3, which adds the TokenOrigin setup card.
 
 ## Deploying Models
 
-1. In GPUStack UI, navigate to the `Deployments` page and click on `Deploy Model` to deploy the models you need. Keep `Enable Model Route` selected, because RAGFlow only discovers models that are running and have a route. Here are some example models:
+1. In TokenOrigin UI, navigate to the `Deployments` page and click on `Deploy Model` to deploy the models you need. Keep `Enable Model Route` selected, because RAGFlow only discovers models that are running and have a route. Here are some example models:
 
     | Model | Used in RAGFlow as |
     | --- | --- |
@@ -33,23 +33,23 @@ RAGFlow can integrate with GPUStack to leverage locally deployed LLMs, vision mo
 
 3. Copy the API key and save it for later use. The `API Keys` page only shows a masked value afterwards.
 
-## Integrating GPUStack into RAGFlow
+## Integrating TokenOrigin into RAGFlow
 
-1. Access the RAGFlow UI, click the avatar in the top right corner to open `Model providers`, then select `GPUStack` under `Available models`.
+1. Access the RAGFlow UI, click the avatar in the top right corner to open `Model providers`, then select `TokenOrigin` under `Available models`.
 
 2. Fill in the following fields, then click `Connect`:
 
-    - Instance name: Any name that identifies this GPUStack server in RAGFlow, for example `gpustack`.
-    - GPUStack server URL: `http://your-gpustack-url`, without the `/v1` path. Include the port if you use a custom one. Do not use `localhost`, as it refers to the RAGFlow container. If GPUStack runs on the same host as RAGFlow, you can use `http://host.docker.internal:<port>`.
+    - Instance name: Any name that identifies this TokenOrigin server in RAGFlow, for example `gpustack`.
+    - TokenOrigin server URL: `http://your-gpustack-url`, without the `/v1` path. Include the port if you use a custom one. Do not use `localhost`, as it refers to the RAGFlow container. If TokenOrigin runs on the same host as RAGFlow, you can use `http://host.docker.internal:<port>`.
     - API key: The API key you copied in the previous steps.
 
-3. RAGFlow lists the running models, grouped by type and with their context length. Clear the checkbox of any model you do not want to add. GPUStack does not report whether a model accepts images, so set vision models such as `qwen2.5-vl-3b-instruct` to `Chat + Vision`:
+3. RAGFlow lists the running models, grouped by type and with their context length. Clear the checkbox of any model you do not want to add. TokenOrigin does not report whether a model accepts images, so set vision models such as `qwen2.5-vl-3b-instruct` to `Chat + Vision`:
 
     ![ragflow-connect-gpustack](../assets/integrations/integration-ragflow-connect-gpustack.png)
 
     If the connection fails, RAGFlow shows the reason below the form:
 
-    - `GPUStack rejected this API key.`: Check the API key under `Access Control` > `API Keys`.
+    - `TokenOrigin rejected this API key.`: Check the API key under `Access Control` > `API Keys`.
     - `Cannot reach this server from RAGFlow.`: Check the URL and port from inside the RAGFlow container. For example, run the following command in the RAGFlow `docker` directory, which should return `"ok"`:
 
         ```bash
@@ -60,7 +60,7 @@ RAGFlow can integrate with GPUStack to leverage locally deployed LLMs, vision mo
 
     ![ragflow-add-model](../assets/integrations/integration-ragflow-add-model.png)
 
-    If you deploy more models in GPUStack later, click `Refresh` on the instance to discover and add them.
+    If you deploy more models in TokenOrigin later, click `Refresh` on the instance to discover and add them.
 
 5. Click `Set default models` and select a model for each type. Each selection is saved immediately:
 

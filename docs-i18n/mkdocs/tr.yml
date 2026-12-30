@@ -1,5 +1,5 @@
-site_name: Token Origin
-site_description: Token Origin, GPU kümelerini yönetmek ve yapay zekâ modellerini verimli biçimde dağıtmak için açık kaynaklı bir platformdur.
+site_name: TokenOrigin
+site_description: TokenOrigin, GPU kümelerini yönetmek ve yapay zekâ modellerini verimli biçimde dağıtmak için açık kaynaklı bir platformdur.
 theme_translations:
   Switch to light mode: Açık temaya geç
   Switch to dark mode: Koyu temaya geç

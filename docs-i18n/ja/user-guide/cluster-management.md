@@ -1,6 +1,6 @@
 # クラスター管理 { #cluster-management }
 
-GPUStack は、クラスター単位のワーカー管理と複数のクラスタータイプをサポートしています。`DigitalOcean` などの `Cloud Provider` でクラスターを作成するほか、セルフホストのクラスターを作成して `Docker` の実行コマンドでワーカーを追加できます。また、セルフホストの `Kubernetes` クラスターにあるすべてのノードを GPUStack ワーカーとして登録することもできます。
+TokenOrigin は、クラスター単位のワーカー管理と複数のクラスタータイプをサポートしています。`DigitalOcean` などの `Cloud Provider` でクラスターを作成するほか、セルフホストのクラスターを作成して `Docker` の実行コマンドでワーカーを追加できます。また、セルフホストの `Kubernetes` クラスターにあるすべてのノードを TokenOrigin ワーカーとして登録することもできます。
 
 ## クラスターの作成 { #create-cluster }
 
@@ -60,16 +60,16 @@ GPUStack は、クラスター単位のワーカー管理と複数のクラス�
     - `Host Path` — ノード上のパスです。`Path Type`（例: `Directory`、`Directory (create if not exists)`、`File`、`Socket`、`Character Device`、`Block Device`）を指定します。
     - `Persistent Volume Claim (PVC)` — 既存の `PVC Name` です。読み取り専用に設定することもできます。
     - `ConfigMap` — `ConfigMap Name` です。存在を任意とする設定もできます。
-- `Image Credentials` — プライベートレジストリーから GPUStack イメージを取得する際に使うイメージプルシークレットです。エントリーごとに `Registry`、`Username`、`Password` を指定します。
-- `Node Selector` — このクラスターの GPUStack ワークロードを、ラベルが一致するノードに限定します。チャートの `global.nodeSelector` として渡され、各コンポーネントがフォールバック先として参照するため、ワーカー DaemonSet とオペレーターに適用されます。また、この設定に対応するオペレーターリリースでは、オペレーターがデプロイするコンポーネント（Kueue、Node Feature Discovery のコントロールプレーン、CSI コントローラー）にも適用されます。意図的に対象外となるワークロードが 2 種類あります。1 つは、対象ノード全体をカバーする必要がある Node Feature Discovery のラベラーと CSI ノードプラグインです。これらを限定すると、ほかのすべてのノードにラベルが付かなくなり、ワーカー自身が選択条件に使うラベルも失われます。もう 1 つはチャートのインストールフックです。リリースが存在する前に実行されるため、リリース自身が付けるラベルを待つことはできません。ワーカー DaemonSet は、これらのラベルに加えて GPU ベンダーラベルも保持します。ノードは両方に一致する必要があります。
-- `Default Container Registry` — このクラスターの GPUStack イメージを解決する際に使うデフォルトのレジストリーです。未設定の場合はサーバーのデフォルトにフォールバックします（プレースホルダーは `docker.io`）。
-- `Operator Image` — GPUStack Operator のコンテナーイメージを上書きします。空の場合はサーバーのデフォルトを使用します。
+- `Image Credentials` — プライベートレジストリーから TokenOrigin イメージを取得する際に使うイメージプルシークレットです。エントリーごとに `Registry`、`Username`、`Password` を指定します。
+- `Node Selector` — このクラスターの TokenOrigin ワークロードを、ラベルが一致するノードに限定します。チャートの `global.nodeSelector` として渡され、各コンポーネントがフォールバック先として参照するため、ワーカー DaemonSet とオペレーターに適用されます。また、この設定に対応するオペレーターリリースでは、オペレーターがデプロイするコンポーネント（Kueue、Node Feature Discovery のコントロールプレーン、CSI コントローラー）にも適用されます。意図的に対象外となるワークロードが 2 種類あります。1 つは、対象ノード全体をカバーする必要がある Node Feature Discovery のラベラーと CSI ノードプラグインです。これらを限定すると、ほかのすべてのノードにラベルが付かなくなり、ワーカー自身が選択条件に使うラベルも失われます。もう 1 つはチャートのインストールフックです。リリースが存在する前に実行されるため、リリース自身が付けるラベルを待つことはできません。ワーカー DaemonSet は、これらのラベルに加えて GPU ベンダーラベルも保持します。ノードは両方に一致する必要があります。
+- `Default Container Registry` — このクラスターの TokenOrigin イメージを解決する際に使うデフォルトのレジストリーです。未設定の場合はサーバーのデフォルトにフォールバックします（プレースホルダーは `docker.io`）。
+- `Operator Image` — TokenOrigin Operator のコンテナーイメージを上書きします。空の場合はサーバーのデフォルトを使用します。
 - `GPU Service Static Access Address` — `Cluster Type` が `GPU Service` の場合のみ表示されます。このクラスターの GPU インスタンスにアクセスするためにオペレーターが使用する静的アドレス（例: LoadBalancer の VIP）です。省略できます。
 - `Worker Configuration YAML` — 以下の[ワーカー設定 YAML](#worker-configuration-yaml) を参照してください。
 
 #### 名前空間と Pod Security Admission { #namespaces-and-pod-security-admission }
 
-GPUStack は、自身が管理する名前空間として `gpustack-system`（または `Namespace` の設定値）と、クラスターを使用する組織ごとの `gpustack-<org>` を作成し、それぞれに [Pod Security Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/) の `privileged` レベルのラベルを付けます。
+TokenOrigin は、自身が管理する名前空間として `gpustack-system`（または `Namespace` の設定値）と、クラスターを使用する組織ごとの `gpustack-<org>` を作成し、それぞれに [Pod Security Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/) の `privileged` レベルのラベルを付けます。
 
 ```yaml
 pod-security.kubernetes.io/enforce: privileged
@@ -90,7 +90,7 @@ pod-security.kubernetes.io/warn: privileged
 
 **3 つのキーをすべて設定する理由。** `warn` と `audit` をクラスターのデフォルトのままにすると、Pod を作成するたびに警告が返され、監査アノテーションが記録されます。例外を適用することが想定された名前空間ではノイズとなり、ほかの場所で重要な警告が埋もれてしまいます。
 
-**影響範囲。** `privileged` は、その名前空間内のすべての Pod が Pod Security Admission の適用を免除されることを意味します。このため、ユーザー自身のワークロードと共有する名前空間ではなく、GPUStack が作成して管理する名前空間を使用しています。これらの名前空間には、ほかのワークロードをスケジュールしないでください。また、これらのラベルは Kyverno、Gatekeeper、OPA には影響しません。これらは別の Admission Webhook であり、ホストネットワークやデバイスマウントを禁止するポリシーがあれば、引き続き Pod は拒否されます。クラスターでこれらを使用している場合は、そちらでも GPUStack の名前空間を許可してください。
+**影響範囲。** `privileged` は、その名前空間内のすべての Pod が Pod Security Admission の適用を免除されることを意味します。このため、ユーザー自身のワークロードと共有する名前空間ではなく、TokenOrigin が作成して管理する名前空間を使用しています。これらの名前空間には、ほかのワークロードをスケジュールしないでください。また、これらのラベルは Kyverno、Gatekeeper、OPA には影響しません。これらは別の Admission Webhook であり、ホストネットワークやデバイスマウントを禁止するポリシーがあれば、引き続き Pod は拒否されます。クラスターでこれらを使用している場合は、そちらでも TokenOrigin の名前空間を許可してください。
 
 **より厳しいレベルで拒否される内容の確認。** 実行中のワークロードに対して、何も変更せずに確認できます。
 
@@ -103,7 +103,7 @@ API サーバーは、名前空間内の既存の Pod を指定したレベル�
 
 #### チャートの値 { #chart-values }
 
-`Kubernetes` クラスターを登録すると、GPUStack Helm チャートがインストールされ、上記のオプションはそのチャートの値に変換されます。これらのオプションで扱えない設定には、同じチャートに直接渡せる `helmValues` を使用します。キーはチャート固有のものをそのまま使用するため、チャートやサブチャートが提供する設定は、この画面に専用のオプションが追加されるのを待たずに設定できます。
+`Kubernetes` クラスターを登録すると、TokenOrigin Helm チャートがインストールされ、上記のオプションはそのチャートの値に変換されます。これらのオプションで扱えない設定には、同じチャートに直接渡せる `helmValues` を使用します。キーはチャート固有のものをそのまま使用するため、チャートやサブチャートが提供する設定は、この画面に専用のオプションが追加されるのを待たずに設定できます。
 
 UI にはまだ入力欄がないため、API を通じて設定します。`PUT` はクラスター全体を置き換えるので、まずクラスターを読み取り、`k8sOptions` の下に `helmValues` を追加して返送してください。
 
@@ -124,7 +124,7 @@ curl -sS -X PUT -H "Authorization: Bearer <api-key>" \
   http://<server>/v2/clusters/<id>
 ```
 
-値は、クラスターから導出された値に対して、キーごとに深さ優先でマージされます。リストは Helm 自体と同様に、追加ではなく置き換えとなります。キーの説明は各チャートにあります。GPUStack チャートの `values.yaml`、および `gpustack-operator` 配下の設定については [GPUStack Operator チャート](https://github.com/gpustack/gpustack-operator)を参照してください。
+値は、クラスターから導出された値に対して、キーごとに深さ優先でマージされます。リストは Helm 自体と同様に、追加ではなく置き換えとなります。キーの説明は各チャートにあります。TokenOrigin チャートの `values.yaml`、および `gpustack-operator` 配下の設定については [TokenOrigin Operator チャート](https://github.com/gpustack/gpustack-operator)を参照してください。
 
 一部のパスはマージされず、拒否されます。これらは、このクラスターの登録情報からサーバーが導出する設定で、リリースが発行先のクラスターと一致することを保証します。具体的には、ワーカーの報告先、実行するイメージ、そのイメージの取得元レジストリー、トークンを保持する Secret などです。API は拒否したパスを返し、`helmValues` フィールドの説明には現在の一覧が記載されています。このページで重複して記載しないことで、情報の不一致を防いでいます。
 
@@ -236,7 +236,7 @@ kubectl patch <kind>/<name> -n gpustack-default \
 
 ### DigitalOcean クラスターの作成 { #creating-digitalocean-cluster }
 
-1. `Basic Configuration` ステップでは、`Name` は必須、`Description` は任意です。DigitalOcean API との通信に使用するクラウド認証情報を作成または選択します。GPU Droplet をサポートするリージョンを選択します。新しく作成する DigitalOcean Droplet からアクセス可能な `GPUStack Server URL` も設定する必要があります。
+1. `Basic Configuration` ステップでは、`Name` は必須、`Description` は任意です。DigitalOcean API との通信に使用するクラウド認証情報を作成または選択します。GPU Droplet をサポートするリージョンを選択します。新しく作成する DigitalOcean Droplet からアクセス可能な `TokenOrigin Server URL` も設定する必要があります。
 2. `Next` をクリックします。
 3. 1 つ以上の `Worker Pools` を追加します。プールごとに `Name`、`Instance Type`、`OS Image`、`Replicas`、`Batch Size`、`Labels`、`Volumes` を指定できます。
 4. ワーカープールの設定後に `Save` をクリックします。
@@ -250,7 +250,7 @@ kubectl patch <kind>/<name> -n gpustack-default \
 
 ### SHUIHUA FUTURE クラスターの作成 { #creating-shuihua-future-cluster }
 
-1. `Basic Configuration` ステップでは、`Name` は必須、`Description` は任意です。Shuihua API との通信に使用するクラウド認証情報を作成または選択します。Shuihua にはリージョンがないため、選択は不要です。新しく作成するインスタンスからアクセス可能な `GPUStack Server URL` も設定する必要があります。
+1. `Basic Configuration` ステップでは、`Name` は必須、`Description` は任意です。Shuihua API との通信に使用するクラウド認証情報を作成または選択します。Shuihua にはリージョンがないため、選択は不要です。新しく作成するインスタンスからアクセス可能な `TokenOrigin Server URL` も設定する必要があります。
 2. このプロバイダーでは `Default Container Registry` が必須です。Shuihua インスタンスは Docker Hub にアクセスできないため、Docker Hub に解決されるレジストリーは拒否されます。入力欄には `quay.io` と `swr.cn-south-1.myhuaweicloud.com` が候補として表示されます。独自の Harbor やミラーなど、アクセス可能なほかのレジストリーも指定できます。
 3. `Next` をクリックします。
 4. 1 つ以上の `Worker Pools` を追加します。プールごとに `Name`、`Instance Type`、`OS Image`、`Replicas`、`Batch Size`、`Labels` を指定できます。`Instance Type` は Shuihua の仕様テンプレートで、GPU モデル、時間単価、残り在庫とともに表示されます。売り切れのテンプレートは選択できません。Shuihua にはブロックストレージ API がないため、ボリュームは提供されません。
@@ -325,9 +325,9 @@ insecure_tls: false
 
 `kv_transfer_ifname` は、組み込みの vLLM NIXL と SGLang NIXL のデプロイが KV 転送に使用するクラスターの既定のデバイスを設定します。インターフェース名がノードごとに異なる場合は、**Workerを編集**で各ノードのローカルデバイスを指定してください。[KV 転送のインターフェース](pd-disaggregation.md#the-kv-transfer-interface)を参照してください。
 
-上記の YAML は、`Worker Configuration YAML` で現在サポートしているすべてのオプションを示しています。各オプションの意味は、GPUStack の[設定ファイルのドキュメント](../cli-reference/start.md#config-file)を参照してください。`proxy_mode` オプションは、サーバーからワーカーへの接続方法を制御します。[ワーカー接続モード](#worker-connection-modes)を参照してください。
+上記の YAML は、`Worker Configuration YAML` で現在サポートしているすべてのオプションを示しています。各オプションの意味は、TokenOrigin の[設定ファイルのドキュメント](../cli-reference/start.md#config-file)を参照してください。`proxy_mode` オプションは、サーバーからワーカーへの接続方法を制御します。[ワーカー接続モード](#worker-connection-modes)を参照してください。
 
-`container_namespace` は、GPUStack のデフォルトのワーカー、ランナー、ランタイムイメージが使用する `gpustack` 名前空間を置き換えます。例えば、クラスターの `Default Container Registry` を `registry.example.com` に、`container_namespace: gpustack-ai` を設定すると、デフォルトのワーカーイメージは `registry.example.com/gpustack-ai/gpustack:<version>` に解決され、ランナーとランタイムイメージはそれぞれ `registry.example.com/gpustack-ai/runner` と `registry.example.com/gpustack-ai/runtime` 以下に解決されます。明示的な `image_name_override` はこの設定より優先されます。明示的なクラスターの `image_repo` はワーカーイメージだけを上書きし、ランナーとランタイムイメージは引き続き `container_namespace` を使用します。
+`container_namespace` は、TokenOrigin のデフォルトのワーカー、ランナー、ランタイムイメージが使用する `gpustack` 名前空間を置き換えます。例えば、クラスターの `Default Container Registry` を `registry.example.com` に、`container_namespace: gpustack-ai` を設定すると、デフォルトのワーカーイメージは `registry.example.com/gpustack-ai/gpustack:<version>` に解決され、ランナーとランタイムイメージはそれぞれ `registry.example.com/gpustack-ai/runner` と `registry.example.com/gpustack-ai/runtime` 以下に解決されます。明示的な `image_name_override` はこの設定より優先されます。明示的なクラスターの `image_repo` はワーカーイメージだけを上書きし、ランナーとランタイムイメージは引き続き `container_namespace` を使用します。
 
 `Docker` と `Kubernetes` のどちらのクラスターでも、デフォルトのコンテナーレジストリーはこの YAML では設定しません。代わりに、`Advanced` 設定にあるクラスター単位の `Default Container Registry` オプションで設定してください。`Kubernetes` クラスターの `Namespace` オプションは、コンテナーイメージの名前空間ではなく Kubernetes リソースの名前空間を制御します（[Kubernetes クラスターのオプション](#kubernetes-cluster-options)を参照）。
 

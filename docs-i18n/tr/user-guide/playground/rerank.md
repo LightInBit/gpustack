@@ -26,7 +26,7 @@ Bir sorgu girin ve metinleri sorguyla ilgilerine göre sıralanmış liste halin
 
 ## Model Seçimi { #select-model }
 
-Deneme alanının sağ üst köşesindeki model açılır menüsünden GPUStack'teki kullanılabilir bir yeniden sıralama modelini seçin.
+Deneme alanının sağ üst köşesindeki model açılır menüsünden TokenOrigin'teki kullanılabilir bir yeniden sıralama modelini seçin.
 
 ## Parametreleri Özelleştirme { #customize-parameters }
 

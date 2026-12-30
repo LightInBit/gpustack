@@ -6,11 +6,11 @@ This gives you a virtual-machine-like environment — containing a single device
 
 Under the hood, each GPU Service Instance is backed by a Kubernetes Pod, so mixing GPU instances and CPU-only instances improves the resource utilization of the whole machine (VM or bare metal).
 
-GPUStack manages multiple Kubernetes clusters and provides a unified interface for launching GPU Service Instances on any of them.
+TokenOrigin manages multiple Kubernetes clusters and provides a unified interface for launching GPU Service Instances on any of them.
 
-!!! note "Upgrading from GPUStack 2.2?"
+!!! note "Upgrading from TokenOrigin 2.2?"
 
-    GPUStack 2.3 ships the latest GPUStack Operator, which converges the in-place upgrade itself: the worker Deployment is replaced rather than overlapped (`Recreate`), the worker gets a 900s startup budget, and the worker adopts the legacy per-application Helm releases left behind by v0.5.x.
+    TokenOrigin 2.3 ships the latest TokenOrigin Operator, which converges the in-place upgrade itself: the worker Deployment is replaced rather than overlapped (`Recreate`), the worker gets a 900s startup budget, and the worker adopts the legacy per-application Helm releases left behind by v0.5.x.
 
     After the upgraded worker is healthy, remove the orphaned v0.5.x scheduling objects with the operator's cleanup script:
 
@@ -75,21 +75,21 @@ In this case, set an address in `GPU Service Static Access Address` (for example
 
 ![Screenshot: Configuring the GPU Service static access address](../assets/gpuservice/instances/cluster-access-address-configure.png)
 
-#### Ensure the GPUStack Worker Is Reachable
+#### Ensure the TokenOrigin Worker Is Reachable
 
 Most of the time, GPU Service needs to (reverse-)reach the Kubernetes cluster to manage instances — creating, deleting, and monitoring them.
 
-If the GPUStack server is deployed outside the Kubernetes cluster, set `proxy_mode=tunnel` in the `Worker Configuration` to enable the GPUStack Worker **Tunnel** mode. This keeps a long-lived connection from the worker to the GPUStack server and provides a tunnel for GPU Service to reach the cluster.
+If the TokenOrigin server is deployed outside the Kubernetes cluster, set `proxy_mode=tunnel` in the `Worker Configuration` to enable the TokenOrigin Worker **Tunnel** mode. This keeps a long-lived connection from the worker to the TokenOrigin server and provides a tunnel for GPU Service to reach the cluster.
 
 ![Screenshot: Setting proxy_mode to tunnel in the Worker Configuration](../assets/gpuservice/instances/cluster-worker-proxy-mode-configure.png)
 
-You can verify connectivity between the GPUStack server and worker on the `Resources` > `Workers` page by checking the worker's `Status` column.
+You can verify connectivity between the TokenOrigin server and worker on the `Resources` > `Workers` page by checking the worker's `Status` column.
 
 ![Screenshot: Checking worker connectivity status](../assets/gpuservice/instances/cluster-worker-connectivity-state-check.png)
 
 ## Automatic Discovery of Instance Types
 
-After you add a `GPU Service`-enabled Kubernetes cluster, the [GPUStack Operator](https://github.com/gpustack/gpustack-operator) automatically discovers the GPU devices in the cluster, gathers their information, and generates the corresponding instance types for GPU Service.
+After you add a `GPU Service`-enabled Kubernetes cluster, the [TokenOrigin Operator](https://github.com/gpustack/gpustack-operator) automatically discovers the GPU devices in the cluster, gathers their information, and generates the corresponding instance types for GPU Service.
 
 To manage instance types, see [GPU Service Instance Types](gpuservice-instance-types.md). The rest of this page covers deploying and managing instances.
 
@@ -135,7 +135,7 @@ For an accelerator type, the `Configuration` panel offers up to three allocation
 
 To improve overall resource utilization, GPU Service also supports CPU-only instance types.
 
-Initially, the GPUStack Operator provides a fixed profile for the CPU-only instance type: `1 CPU + 2 GB RAM`. To customize it, see [GPU Service Instance Types](gpuservice-instance-types.md).
+Initially, the TokenOrigin Operator provides a fixed profile for the CPU-only instance type: `1 CPU + 2 GB RAM`. To customize it, see [GPU Service Instance Types](gpuservice-instance-types.md).
 
 ### Instance Template Selection
 

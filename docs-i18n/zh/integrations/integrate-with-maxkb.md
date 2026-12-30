@@ -4,11 +4,11 @@ translation_status: translated
 
 # 与 MaxKB 集成 { #integrate-with-maxkb }
 
-MaxKB 可接入 GPUStack，使用本地部署的 **LLM、向量嵌入模型和重排序模型**构建基于知识库的 AI 助手。
+MaxKB 可接入乾元，使用本地部署的 **LLM、向量嵌入模型和重排序模型**构建基于知识库的 AI 助手。
 
 ## 部署模型 { #deploying-models }
 
-1. 在 GPUStack 界面中打开 `Deployments` 页面，点击 `Deploy Model` 部署所需模型，例如：
+1. 在乾元界面中打开 `Deployments` 页面，点击 `Deploy Model` 部署所需模型，例如：
 
 * `qwen3.5-35b-a3b`
 
@@ -33,7 +33,7 @@ MaxKB 可接入 GPUStack，使用本地部署的 **LLM、向量嵌入模型和�
 
 ## 获取模型访问信息 { #obtain-model-access-information }
 
-1. 在 GPUStack 侧边栏打开 **Routes** 页面。
+1. 在乾元侧边栏打开 **Routes** 页面。
 2. 点击路由旁的 **More actions menu**，选择 **API Access Info**。
 
 ![](../assets/integrations/maxkb/10.png)
@@ -88,7 +88,7 @@ admin / MaxKB@123..
 
 首次登录后，请按照提示修改密码。
 
-## 在 MaxKB 中接入 GPUStack { #integrating-gpustack-into-maxkb }
+## 在 MaxKB 中接入乾元 { #integrating-gpustack-into-maxkb }
 
 1. 在 MaxKB 顶部导航栏打开 **Model**。
 
@@ -102,9 +102,9 @@ admin / MaxKB@123..
 
 模型配置如下：
 
-* **Base Model**：必须与 GPUStack 中部署的模型名称一致。
+* **Base Model**：必须与乾元中部署的模型名称一致。
 * **API URL**：`http://your-gpustack-url/v1`
-* **API Key**：在 GPUStack 中创建的 API 密钥。
+* **API Key**：在乾元中创建的 API 密钥。
 
 !!! note
 
@@ -174,4 +174,4 @@ admin / MaxKB@123..
 ![](../assets/integrations/maxkb/65.png)
 ![](../assets/integrations/maxkb/66.png)
 
-助手现在可以根据接入的知识库和 GPUStack 上部署的模型回答问题。
+助手现在可以根据接入的知识库和乾元上部署的模型回答问题。

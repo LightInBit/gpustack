@@ -49,11 +49,11 @@ NVIDIA H200
 
 ### Benchmark Method
 
-This project uses GPUStack's one-click benchmark capability for serving workloads. The benchmark tests in this document were executed with that workflow.
+This project uses TokenOrigin's one-click benchmark capability for serving workloads. The benchmark tests in this document were executed with that workflow.
 
-GPUStack's benchmark implementation is built on top of [guidellm](https://github.com/vllm-project/guidellm) via the wrapper project [benchmark-runner](https://github.com/gpustack/benchmark-runner).
+TokenOrigin's benchmark implementation is built on top of [guidellm](https://github.com/vllm-project/guidellm) via the wrapper project [benchmark-runner](https://github.com/gpustack/benchmark-runner).
 
-GPUStack handles model deployment, benchmark job submission, and result collection for the benchmark configurations listed below.
+TokenOrigin handles model deployment, benchmark job submission, and result collection for the benchmark configurations listed below.
 
 #### Benchmark Profiles
 
@@ -91,7 +91,7 @@ total_requests: 1000
 
 ### Open-Source Replacement
 
-If you do not use GPUStack, you can replace the GPUStack benchmark workflow with direct `guidellm benchmark` commands.
+If you do not use TokenOrigin, you can replace the TokenOrigin benchmark workflow with direct `guidellm benchmark` commands.
 
 For profiles with `dataset_name: ShareGPT`:
 

@@ -1,6 +1,6 @@
 # Usage
 
-The **Usage** page reports how your GPUStack resources are consumed over time — LLM
+The **Usage** page reports how your TokenOrigin resources are consumed over time — LLM
 tokens, GPU/CPU instance runtime, and storage capacity — so you can track adoption,
 attribute consumption to users, and reason about cost.
 
@@ -28,7 +28,7 @@ The tabs are:
 
 ## Visibility
 
-GPUStack has two roles — **Admin** and **User** (see [User Management](user-management.md)):
+TokenOrigin has two roles — **Admin** and **User** (see [User Management](user-management.md)):
 
 - **Admin** — can view usage across all users, and narrow the view with the **Filter by user**
   control.

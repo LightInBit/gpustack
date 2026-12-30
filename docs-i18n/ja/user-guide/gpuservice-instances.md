@@ -6,11 +6,11 @@ GPU サービスインスタンスでは、SSH でアクセスできる GPU イ�
 
 各 GPU サービスインスタンスの基盤は Kubernetes Pod なので、GPU インスタンスと CPU 専用インスタンスを組み合わせると、マシン全体（VM またはベアメタル）のリソース利用率を向上できます。
 
-GPUStack は複数の Kubernetes クラスターを管理し、どのクラスターにも GPU サービスインスタンスを起動できる、統一されたインターフェースを提供します。
+TokenOrigin は複数の Kubernetes クラスターを管理し、どのクラスターにも GPU サービスインスタンスを起動できる、統一されたインターフェースを提供します。
 
-!!! note "GPUStack 2.2 からアップグレードする場合"
+!!! note "TokenOrigin 2.2 からアップグレードする場合"
 
-    GPUStack 2.3 には最新の GPUStack Operator が同梱され、インプレースアップグレード自体を調整します。Worker Deployment は重複実行ではなく置き換え（`Recreate`）で更新され、Worker の起動猶予は 900 秒となり、v0.5.x が残したアプリケーション単位の従来の Helm Release を引き継ぎます。
+    TokenOrigin 2.3 には最新の TokenOrigin Operator が同梱され、インプレースアップグレード自体を調整します。Worker Deployment は重複実行ではなく置き換え（`Recreate`）で更新され、Worker の起動猶予は 900 秒となり、v0.5.x が残したアプリケーション単位の従来の Helm Release を引き継ぎます。
 
     アップグレード後の Worker が正常になったら、Operator のクリーンアップスクリプトで、所有者のなくなった v0.5.x のスケジューリングオブジェクトを削除してください。
 
@@ -75,21 +75,21 @@ computeinstance-e00prd70dh2mne0ajb   Ready    <none>   2h    v1.33.7   10.0.0.57
 
 ![GPU サービスの静的アクセスアドレスの設定](../assets/gpuservice/instances/cluster-access-address-configure.png)
 
-#### GPUStack Worker にアクセスできることを確認する { #ensure-the-gpustack-worker-is-reachable }
+#### TokenOrigin Worker にアクセスできることを確認する { #ensure-the-gpustack-worker-is-reachable }
 
 GPU サービスは、インスタンスの作成、削除、監視などの管理のために、通常は Kubernetes クラスターへ（逆方向に）アクセスする必要があります。
 
-GPUStack Server を Kubernetes クラスターの外にデプロイしている場合は、`Worker Configuration` で `proxy_mode=tunnel` を設定し、GPUStack Worker の**トンネル**モードを有効にします。Worker から GPUStack Server への持続的な接続を維持し、GPU サービスがクラスターにアクセスするためのトンネルを提供します。
+TokenOrigin Server を Kubernetes クラスターの外にデプロイしている場合は、`Worker Configuration` で `proxy_mode=tunnel` を設定し、TokenOrigin Worker の**トンネル**モードを有効にします。Worker から TokenOrigin Server への持続的な接続を維持し、GPU サービスがクラスターにアクセスするためのトンネルを提供します。
 
 ![Worker Configuration で proxy_mode を tunnel に設定](../assets/gpuservice/instances/cluster-worker-proxy-mode-configure.png)
 
-`Resources` > `Workers` ページで、Worker の `Status` 列を確認すると、GPUStack Server と Worker 間の接続性を確認できます。
+`Resources` > `Workers` ページで、Worker の `Status` 列を確認すると、TokenOrigin Server と Worker 間の接続性を確認できます。
 
 ![Worker の接続状態の確認](../assets/gpuservice/instances/cluster-worker-connectivity-state-check.png)
 
 ## インスタンスタイプの自動検出 { #automatic-discovery-of-instance-types }
 
-`GPU Service` を有効にした Kubernetes クラスターを追加すると、[GPUStack Operator](https://github.com/gpustack/gpustack-operator) がクラスター内の GPU デバイスを自動検出し、情報を収集して、GPU サービス用のインスタンスタイプを生成します。
+`GPU Service` を有効にした Kubernetes クラスターを追加すると、[TokenOrigin Operator](https://github.com/gpustack/gpustack-operator) がクラスター内の GPU デバイスを自動検出し、情報を収集して、GPU サービス用のインスタンスタイプを生成します。
 
 タイプの管理については、[GPU サービスのインスタンスタイプ](gpuservice-instance-types.md)を参照してください。以降では、インスタンスのデプロイと管理について説明します。
 
@@ -135,7 +135,7 @@ GPUStack Server を Kubernetes クラスターの外にデプロイしている�
 
 全体のリソース利用率を高めるため、GPU サービスは CPU 専用インスタンスタイプにも対応しています。
 
-GPUStack Operator は、初期状態では CPU 専用タイプに固定の `1 CPU + 2 GB RAM` プロファイルを提供します。カスタマイズについては、[GPU サービスのインスタンスタイプ](gpuservice-instance-types.md)を参照してください。
+TokenOrigin Operator は、初期状態では CPU 専用タイプに固定の `1 CPU + 2 GB RAM` プロファイルを提供します。カスタマイズについては、[GPU サービスのインスタンスタイプ](gpuservice-instance-types.md)を参照してください。
 
 ### インスタンステンプレートの選択 { #instance-template-selection }
 

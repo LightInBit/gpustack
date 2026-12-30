@@ -1,6 +1,6 @@
 # Model Route Management
 
-GPUStack provides model route management capabilities. Through model routes, you can implement model aliases, traffic distribution, disaster recovery, and unified entry for both public and private models.
+TokenOrigin provides model route management capabilities. Through model routes, you can implement model aliases, traffic distribution, disaster recovery, and unified entry for both public and private models.
 
 ## Create Route
 
@@ -20,11 +20,11 @@ GPUStack provides model route management capabilities. Through model routes, you
 
 ## Load Balancing
 
-When a model route has multiple targets, GPUStack's gateway-side LB plugin decides which target serves each request. The routing behavior is derived from the route's configuration: the target weights and the enabled policy plugins (Session Affinity, Least Inflight Request, Decision Service Routing) together determine the `Route By` mode shown on the route.
+When a model route has multiple targets, TokenOrigin's gateway-side LB plugin decides which target serves each request. The routing behavior is derived from the route's configuration: the target weights and the enabled policy plugins (Session Affinity, Least Inflight Request, Decision Service Routing) together determine the `Route By` mode shown on the route.
 
 ### Route By
 
-The `Route By` column on the route list shows how requests are distributed across the route's targets. It is derived from the configuration — the target weights and the enabled policy plugins — computed by GPUStack on every route change, never client input.
+The `Route By` column on the route list shows how requests are distributed across the route's targets. It is derived from the configuration — the target weights and the enabled policy plugins — computed by TokenOrigin on every route change, never client input.
 
 | Route By | Configuration shape | Routing behavior |
 | --- | --- | --- |

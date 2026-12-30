@@ -4,7 +4,7 @@ translation_status: translated
 
 # 集群管理 { #cluster-management }
 
-GPUStack 支持按集群管理 Worker，并提供多种集群类型。可以通过 `DigitalOcean` 等 `Cloud Provider` 创建集群，也可以创建自托管集群并使用 `Docker` 运行命令添加 Worker。此外，还可以将自托管 `Kubernetes` 集群中的全部节点注册为 GPUStack Worker。
+乾元支持按集群管理 Worker，并提供多种集群类型。可以通过 `DigitalOcean` 等 `Cloud Provider` 创建集群，也可以创建自托管集群并使用 `Docker` 运行命令添加 Worker。此外，还可以将自托管 `Kubernetes` 集群中的全部节点注册为乾元 Worker。
 
 ## 创建集群 { #create-cluster }
 
@@ -22,7 +22,7 @@ GPUStack 支持按集群管理 Worker，并提供多种集群类型。可以通�
 4. `Select the GPU vendor`。已测试的厂商包括 `Nvidia`、`AMD` 和昇腾（`Ascend`）。实验性支持的厂商包括海光（`Hygon`）、摩尔线程（`Moore Threads`）、天数智芯（`Iluvatar`）、寒武纪（`Cambricon`）和沐曦（`Metax`）。选择厂商后单击 `Next`。
 5. `Check Environment`。页面提供 shell 命令，用于验证环境是否已具备添加 Worker 的条件。复制脚本并在你的环境中运行。脚本返回 OK 后单击 `Next`。
 6. 为要添加的 Worker 执行 `Specify arguments`。提供以下参数，然后单击 `Next`：
-   - `Specify the worker IP`，或让 Worker `Auto-detect the Worker IP`。确保 GPUStack Server 可以访问 Worker IP。
+   - `Specify the worker IP`，或让 Worker `Auto-detect the Worker IP`。确保乾元 Server 可以访问 Worker IP。
    - 为 Worker 容器指定 `Additional Volume Mount`。此挂载路径可以用于复用已有模型文件。
 
 7. 在 `Run command` 中复制生成的命令，并在 Worker 节点上运行。自行编写命令时，可通过 `--token` 传入集群注册令牌，也可在 Worker 容器中设置 `GPUSTACK_TOKEN`。
@@ -64,16 +64,16 @@ GPUStack 支持按集群管理 Worker，并提供多种集群类型。可以通�
     - `Host Path`——节点上的路径，并指定 `Path Type`（例如 `Directory`、`Directory (create if not exists)`、`File`、`Socket`、`Character Device`、`Block Device`）。
     - `Persistent Volume Claim (PVC)`——已有的 `PVC Name`，可选只读。
     - `ConfigMap`——`ConfigMap Name`，可标记为可选。
-- `Image Credentials`——从私有镜像仓库拉取 GPUStack 镜像时使用的镜像拉取 Secret。为每个条目指定 `Registry`、`Username` 和 `Password`。
-- `Node Selector`——将此集群的 GPUStack 工作负载限制到标签匹配的节点。它作为 chart 的 `global.nodeSelector` 传递，各组件会回退使用此值，因此会作用于 Worker DaemonSet、Operator，以及支持此设置的 Operator 版本所部署的组件（Kueue、Node Feature Discovery 控制平面、CSI 控制器）。两类工作负载有意排除：一类是必须覆盖所服务节点的组件（Node Feature Discovery 标签组件、CSI 节点插件），因为限制它们会导致其他节点没有标签，包括 Worker 自身选择所依据的标签；另一类是 chart 安装钩子，它们在 release 存在之前运行，无法等待 release 自身应用的标签。Worker DaemonSet 会同时保留 GPU 厂商标签和这些标签，节点必须同时匹配。
-- `Default Container Registry`——解析此集群 GPUStack 镜像所使用的默认镜像仓库。未设置时回退到 GPUStack Server 默认值（占位值为 `docker.io`）。
-- `Operator Image`——GPUStack Operator 容器镜像覆盖值。留空时使用 GPUStack Server 默认值。
+- `Image Credentials`——从私有镜像仓库拉取乾元镜像时使用的镜像拉取 Secret。为每个条目指定 `Registry`、`Username` 和 `Password`。
+- `Node Selector`——将此集群的乾元工作负载限制到标签匹配的节点。它作为 chart 的 `global.nodeSelector` 传递，各组件会回退使用此值，因此会作用于 Worker DaemonSet、Operator，以及支持此设置的 Operator 版本所部署的组件（Kueue、Node Feature Discovery 控制平面、CSI 控制器）。两类工作负载有意排除：一类是必须覆盖所服务节点的组件（Node Feature Discovery 标签组件、CSI 节点插件），因为限制它们会导致其他节点没有标签，包括 Worker 自身选择所依据的标签；另一类是 chart 安装钩子，它们在 release 存在之前运行，无法等待 release 自身应用的标签。Worker DaemonSet 会同时保留 GPU 厂商标签和这些标签，节点必须同时匹配。
+- `Default Container Registry`——解析此集群乾元镜像所使用的默认镜像仓库。未设置时回退到乾元 Server 默认值（占位值为 `docker.io`）。
+- `Operator Image`——乾元 Operator 容器镜像覆盖值。留空时使用乾元 Server 默认值。
 - `GPU Service Static Access Address`——仅当 `Cluster Type` 为 `GPU Service` 时显示。Operator 用于访问此集群中 GPU 实例的静态地址（例如 LoadBalancer VIP），可选。
 - `Worker Configuration YAML`——参见下方 [Worker 配置 YAML](#worker-configuration-yaml)。
 
 #### 命名空间与 Pod Security Admission { #namespaces-and-pod-security-admission }
 
-GPUStack 会创建自己管理的命名空间：`gpustack-system`（或 `Namespace` 设置的名称），以及使用此集群的每个组织对应的 `gpustack-<org>`；并为每个命名空间设置 `privileged` 级别的 [Pod Security Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/) 标签：
+乾元会创建自己管理的命名空间：`gpustack-system`（或 `Namespace` 设置的名称），以及使用此集群的每个组织对应的 `gpustack-<org>`；并为每个命名空间设置 `privileged` 级别的 [Pod Security Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/) 标签：
 
 ```yaml
 pod-security.kubernetes.io/enforce: privileged
@@ -94,7 +94,7 @@ pod-security.kubernetes.io/warn: privileged
 
 **为什么设置三个键。** 如果 `warn` 和 `audit` 保持集群默认值，每次创建 Pod 仍会返回警告并写入审计注解。对于本就应获得豁免的命名空间，这些信息会产生噪声，掩盖其他位置真正需要关注的警告。
 
-**影响范围。** `privileged` 表示这些命名空间中的每个 Pod 都免于 Pod Security Admission 限制。因此它们应由 GPUStack 创建并独占管理，不应与自己的工作负载共享，也不应调度其他工作负载进入其中。这些标签也不会影响 Kyverno、Gatekeeper 或 OPA；它们是独立的准入 webhook，如果其策略禁止主机网络或设备挂载，仍会拒绝这些 Pod。集群运行此类策略时，也请为 GPUStack 命名空间配置允许规则。
+**影响范围。** `privileged` 表示这些命名空间中的每个 Pod 都免于 Pod Security Admission 限制。因此它们应由乾元创建并独占管理，不应与自己的工作负载共享，也不应调度其他工作负载进入其中。这些标签也不会影响 Kyverno、Gatekeeper 或 OPA；它们是独立的准入 webhook，如果其策略禁止主机网络或设备挂载，仍会拒绝这些 Pod。集群运行此类策略时，也请为乾元命名空间配置允许规则。
 
 **检查更严格级别会拒绝什么。** 针对自己运行中的工作负载执行以下命令，不会更改任何内容：
 
@@ -107,7 +107,7 @@ API 服务器会根据该级别评估命名空间内现有 Pod，对每个可能
 
 #### Chart values { #chart-values }
 
-注册 `Kubernetes` 集群会在其中安装 GPUStack Helm chart，上述选项会转换为此 chart 的 values。对于这些选项未覆盖的配置，可以通过 `helmValues` 直接设置同一 chart：键直接采用 chart 原有键，因此 chart 及其子 chart 提供的任何功能都能配置，无需等待此处增加专用选项。
+注册 `Kubernetes` 集群会在其中安装乾元 Helm chart，上述选项会转换为此 chart 的 values。对于这些选项未覆盖的配置，可以通过 `helmValues` 直接设置同一 chart：键直接采用 chart 原有键，因此 chart 及其子 chart 提供的任何功能都能配置，无需等待此处增加专用选项。
 
 UI 尚未提供对应字段，请通过 API 设置。`PUT` 会替换整个集群，因此应先读取集群，再将 `helmValues` 添加到 `k8sOptions` 下后提交回去：
 
@@ -128,9 +128,9 @@ curl -sS -X PUT -H "Authorization: Bearer <api-key>" \
   http://<server>/v2/clusters/<id>
 ```
 
-这些 values 会按键逐层、深度优先地合并覆盖从集群推导的配置；列表采用替换而非扩展，与 Helm 本身一致。各键的说明参见 chart 文档：GPUStack chart 的 `values.yaml`；对于 `gpustack-operator` 下的配置，参见 [GPUStack Operator chart](https://github.com/gpustack/gpustack-operator)。
+这些 values 会按键逐层、深度优先地合并覆盖从集群推导的配置；列表采用替换而非扩展，与 Helm 本身一致。各键的说明参见 chart 文档：乾元 chart 的 `values.yaml`；对于 `gpustack-operator` 下的配置，参见 [乾元 Operator chart](https://github.com/gpustack/gpustack-operator)。
 
-某些路径不会合并，而是会被拒绝：这些路径由 GPUStack Server 根据此集群的注册信息推导，用于确保 release 与注册所针对的集群一致，包括 Worker 上报位置、运行镜像、镜像仓库及携带令牌的 Secret。API 会指出被拒绝的路径，`helmValues` 字段说明中包含当前列表；本页不重复列举，避免二者不一致。
+某些路径不会合并，而是会被拒绝：这些路径由乾元 Server 根据此集群的注册信息推导，用于确保 release 与注册所针对的集群一致，包括 Worker 上报位置、运行镜像、镜像仓库及携带令牌的 Secret。API 会指出被拒绝的路径，`helmValues` 字段说明中包含当前列表；本页不重复列举，避免二者不一致。
 
 !!! note
 
@@ -157,7 +157,7 @@ curl -sS -X PUT -H "Authorization: Bearer <api-key>" \
 
 卸载包括对注册时安装的 release 执行 `helm uninstall`，以及清理从未由 Helm 管理的对象。能否顺利完成取决于一个准备步骤：Operator 组件树（Kueue、Node Feature Discovery、CSI 驱动、设备管理器）部署的控制器，其自定义资源带有 finalizer；卸载会移除控制器，所以必须先删除这些资源，否则其所在命名空间（`gpustack-system`、`gpustack-default`）会一直处于 `Terminating`。按以下顺序操作：
 
-1. 先在 GPUStack Server 上移除集群运行的内容：删除或迁移部署到该集群的模型，再删除集群记录，确保 GPUStack Server 停止向即将消失的 Worker 调度。
+1. 先在乾元 Server 上移除集群运行的内容：删除或迁移部署到该集群的模型，再删除集群记录，确保乾元 Server 停止向即将消失的 Worker 调度。
 2. **在控制器仍运行时**删除自定义资源，并等待清理完成。请查询此集群 release 实际管理的资源，不要自行猜测：
 
     ```bash
@@ -240,7 +240,7 @@ kubectl patch <kind>/<name> -n gpustack-default \
 
 ### 创建 DigitalOcean 集群 { #creating-digitalocean-cluster }
 
-1. 在 `Basic Configuration` 步骤中，`Name` 为必填字段，`Description` 为可选字段。创建或选择用于访问 DigitalOcean API 的云凭据。选择支持 GPU Droplet 的区域。还必须配置新建 DigitalOcean Droplet 可以访问的 `GPUStack Server URL`。
+1. 在 `Basic Configuration` 步骤中，`Name` 为必填字段，`Description` 为可选字段。创建或选择用于访问 DigitalOcean API 的云凭据。选择支持 GPU Droplet 的区域。还必须配置新建 DigitalOcean Droplet 可以访问的 `乾元 Server URL`。
 2. 单击 `Next`。
 3. 添加一个或多个 `Worker Pools`。每个 Worker Pool 可指定 `Name`、`Instance Type`、`OS Image`、`Replicas`、`Batch Size`、`Labels` 和 `Volumes`。
 4. 配置完 Worker Pool 后，单击 `Save`。
@@ -254,7 +254,7 @@ kubectl patch <kind>/<name> -n gpustack-default \
 
 ### 创建 SHUIHUA FUTURE 集群 { #creating-shuihua-future-cluster }
 
-1. 在 `Basic Configuration` 步骤中，`Name` 为必填字段，`Description` 为可选字段。创建或选择用于访问 Shuihua API 的云凭据。Shuihua 不区分区域，因此无需选择区域。还必须配置新建实例可以访问的 `GPUStack Server URL`。
+1. 在 `Basic Configuration` 步骤中，`Name` 为必填字段，`Description` 为可选字段。创建或选择用于访问 Shuihua API 的云凭据。Shuihua 不区分区域，因此无需选择区域。还必须配置新建实例可以访问的 `乾元 Server URL`。
 2. 此提供商必须设置 `Default Container Registry`：Shuihua 实例无法访问 Docker Hub，因此解析到 Docker Hub 的镜像仓库会被拒绝。字段建议 `quay.io` 和 `swr.cn-south-1.myhuaweicloud.com`，也接受其他可访问的仓库，例如自建 Harbor 或镜像站。
 3. 单击 `Next`。
 4. 添加一个或多个 `Worker Pools`。每个 Worker Pool 可指定 `Name`、`Instance Type`、`OS Image`、`Replicas`、`Batch Size` 和 `Labels`。`Instance Type` 是 Shuihua 规格模板，列表显示 GPU 型号、每小时价格和剩余库存；售罄模板不可选择。不提供卷选项，因为 Shuihua 没有块存储 API。
@@ -262,7 +262,7 @@ kubectl patch <kind>/<name> -n gpustack-default \
 
 集群创建后也可以添加更多 Worker Pool，方式与 DigitalOcean 集群相同。
 
-Shuihua 实例位于 NAT 后，仅映射端口 22 和 80，因此集群默认使用 `tunnel` 代理模式，Worker 通过 GPUStack Server 的 WebSocket 隧道提供推理服务。列表中的 IP 是实例私有地址；请在 Worker 上使用 `View SSH Access` 获取实际可访问的端点。完整步骤参见[使用 Shuihua 添加 GPU 集群](../tutorials/adding-gpucluster-using-shuihua.md)。
+Shuihua 实例位于 NAT 后，仅映射端口 22 和 80，因此集群默认使用 `tunnel` 代理模式，Worker 通过乾元 Server 的 WebSocket 隧道提供推理服务。列表中的 IP 是实例私有地址；请在 Worker 上使用 `View SSH Access` 获取实际可访问的端点。完整步骤参见[使用 Shuihua 添加 GPU 集群](../tutorials/adding-gpucluster-using-shuihua.md)。
 
 ### 管理 Worker Pool { #operating-worker-pools }
 
@@ -329,21 +329,21 @@ insecure_tls: false
 
 `kv_transfer_ifname` 用于设置内置 vLLM NIXL 和 SGLang NIXL 部署在集群内传输 KV 缓存时的默认设备。如果节点的接口名称不同，请通过 **编辑节点**为各节点选择本机设备。参见 [KV 传输接口](pd-disaggregation.md#the-kv-transfer-interface)。
 
-上方 YAML 列出了 `Worker Configuration YAML` 当前支持的全部选项。各选项的含义参见完整的 GPUStack [配置文件文档](../cli-reference/start.md#config-file)。`proxy_mode` 选项控制 GPUStack Server 访问 Worker 的方式，参见 [Worker 连接模式](#worker-connection-modes)。
+上方 YAML 列出了 `Worker Configuration YAML` 当前支持的全部选项。各选项的含义参见完整的乾元 [配置文件文档](../cli-reference/start.md#config-file)。`proxy_mode` 选项控制乾元 Server 访问 Worker 的方式，参见 [Worker 连接模式](#worker-connection-modes)。
 
-`container_namespace` 用于替换 GPUStack 默认 Worker、Runner 和 Runtime 镜像的 `gpustack` 命名空间。例如，将集群的 `Default Container Registry` 设置为 `registry.example.com`，并设置 `container_namespace: gpustack-ai` 后，默认 Worker 镜像解析为 `registry.example.com/gpustack-ai/gpustack:<version>`，Runner 和 Runtime 镜像分别解析到 `registry.example.com/gpustack-ai/runner` 和 `registry.example.com/gpustack-ai/runtime` 下。显式设置的 `image_name_override` 优先于此配置；显式设置的集群 `image_repo` 仅覆盖 Worker 镜像，Runner 和 Runtime 镜像仍使用 `container_namespace`。
+`container_namespace` 用于替换乾元默认 Worker、Runner 和 Runtime 镜像的 `gpustack` 命名空间。例如，将集群的 `Default Container Registry` 设置为 `registry.example.com`，并设置 `container_namespace: gpustack-ai` 后，默认 Worker 镜像解析为 `registry.example.com/gpustack-ai/gpustack:<version>`，Runner 和 Runtime 镜像分别解析到 `registry.example.com/gpustack-ai/runner` 和 `registry.example.com/gpustack-ai/runtime` 下。显式设置的 `image_name_override` 优先于此配置；显式设置的集群 `image_repo` 仅覆盖 Worker 镜像，Runner 和 Runtime 镜像仍使用 `container_namespace`。
 
 `Docker` 和 `Kubernetes` 集群的默认容器镜像仓库不在此 YAML 中设置；请通过 `Advanced` 设置中的集群级 `Default Container Registry` 选项配置。对于 `Kubernetes` 集群，`Namespace` 选项控制的是 Kubernetes 资源命名空间，而不是容器镜像命名空间（参见 [Kubernetes 集群选项](#kubernetes-cluster-options)）。
 
 ## Worker 连接模式 { #worker-connection-modes }
 
-要将推理请求转发给 Worker 上的模型实例，GPUStack Server 和 API 网关需要能够通过网络访问该 Worker。Worker 的 `proxy_mode` 选项通过 [Worker 配置 YAML](#worker-configuration-yaml) 或 `--proxy-mode` 参数设置，用于选择此路径：
+要将推理请求转发给 Worker 上的模型实例，乾元 Server 和 API 网关需要能够通过网络访问该 Worker。Worker 的 `proxy_mode` 选项通过 [Worker 配置 YAML](#worker-configuration-yaml) 或 `--proxy-mode` 参数设置，用于选择此路径：
 
-- `direct`——GPUStack Server 和网关直接连接 Worker 公布的地址和端口。开销最低，但 GPUStack Server 必须能够直接访问 Worker。
-- `worker`——请求通过 Worker 内置的 HTTP 反向代理，再由其转发给本地推理进程。GPUStack Server 仍须能访问 Worker，但只需暴露 Worker 端口。
-- `tunnel`——Worker 保持一条到 GPUStack Server 的**出站** WebSocket 连接，GPUStack Server 仅通过该隧道访问 Worker。Worker 无法接受来自 GPUStack Server 的入站连接时，请使用此模式。
+- `direct`——乾元 Server 和网关直接连接 Worker 公布的地址和端口。开销最低，但乾元 Server 必须能够直接访问 Worker。
+- `worker`——请求通过 Worker 内置的 HTTP 反向代理，再由其转发给本地推理进程。乾元 Server 仍须能访问 Worker，但只需暴露 Worker 端口。
+- `tunnel`——Worker 保持一条到乾元 Server 的**出站** WebSocket 连接，乾元 Server 仅通过该隧道访问 Worker。Worker 无法接受来自乾元 Server 的入站连接时，请使用此模式。
 
-GPUStack Server 内嵌 Worker 默认为 `direct`，独立 Worker 默认为 `worker`。
+乾元 Server 内嵌 Worker 默认为 `direct`，独立 Worker 默认为 `worker`。
 
 !!! note
 
@@ -351,15 +351,15 @@ GPUStack Server 内嵌 Worker 默认为 `direct`，独立 Worker 默认为 `work
 
 ### 隧道模式（Worker 位于防火墙或 NAT 后） { #tunnel-mode-worker-behind-a-firewall-or-nat }
 
-在 `direct` 和 `worker` 模式下，连接由 GPUStack Server 发起，因此 GPUStack Server 必须能够访问 Worker。但这并非总能实现，例如 Worker 位于防火墙或 NAT 后、处于不同网络，或位于仅允许出站流量的私有子网中。
+在 `direct` 和 `worker` 模式下，连接由乾元 Server 发起，因此乾元 Server 必须能够访问 Worker。但这并非总能实现，例如 Worker 位于防火墙或 NAT 后、处于不同网络，或位于仅允许出站流量的私有子网中。
 
-`tunnel` 模式反转了连接方向：连接**单向**从 Worker 建立到 GPUStack Server。
+`tunnel` 模式反转了连接方向：连接**单向**从 Worker 建立到乾元 Server。
 
-1. Worker 向 GPUStack Server 建立持久出站 WebSocket 连接，使用与注册相同的 `--server-url` 端点，通过自身令牌认证，并在连接中断时自动重连。
-2. GPUStack Server 在代理端口运行 HTTP/HTTPS 代理（默认 `30079`，通过 `--proxy-port` 设置）。
-3. 网关需要访问隧道模式 Worker 上的模型实例时，会将请求路由到 GPUStack Server 的代理端口，再通过已有隧道转发到 Worker。
+1. Worker 向乾元 Server 建立持久出站 WebSocket 连接，使用与注册相同的 `--server-url` 端点，通过自身令牌认证，并在连接中断时自动重连。
+2. 乾元 Server 在代理端口运行 HTTP/HTTPS 代理（默认 `30079`，通过 `--proxy-port` 设置）。
+3. 网关需要访问隧道模式 Worker 上的模型实例时，会将请求路由到乾元 Server 的代理端口，再通过已有隧道转发到 Worker。
 
-由于 Worker 只主动向外连接，Worker 侧无需开放任何入站端口。它只需能够访问 GPUStack Server 的 API 端口，同时网关必须能够访问 GPUStack Server 的代理端口。
+由于 Worker 只主动向外连接，Worker 侧无需开放任何入站端口。它只需能够访问乾元 Server 的 API 端口，同时网关必须能够访问乾元 Server 的代理端口。
 
 要启用此模式，请将 Worker 的 `proxy_mode` 设置为 `tunnel`：
 

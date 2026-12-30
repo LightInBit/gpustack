@@ -4,7 +4,7 @@ translation_status: translated
 
 # Ağdan Yalıtılmış Kurulum { #air-gapped-installation }
 
-GPUStack, internet erişimi olmayan, ağdan yalıtılmış (çevrimdışı) bir ortama kurulabilir.
+TokenOrigin, internet erişimi olmayan, ağdan yalıtılmış (çevrimdışı) bir ortama kurulabilir.
 
 Çalıştırıldığında bu dokümantasyonu kendisi sunar — aşağıdaki [Belgeler](#documentation)'e bakın.
 
@@ -24,7 +24,7 @@ Sisteminiz bir kapsayıcı araç setini destekliyorsa, bunu gerektiği şekilde 
 
 ### Konteyner İmajları { #container-images }
 
-GPUStack, kullanıcıların indirmek istedikleri imajları kolayca seçmelerine yardımcı olmak için bir [İmaj Seçici](../image-selector/index.html) sunar. Tamamen tarayıcıda bu belgelerle birlikte gönderilen verilere göre çalışır, dolayısıyla internet erişimi olmadan çalışır; sürüm listesi yalnızca birlikte gönderildiği sürüme kadar olan sürümleri kapsar. Daha gelişmiş veya otomatik senkronizasyon için GPUStack ayrıca imaj yönetimi komutları da sağlar:
+TokenOrigin, kullanıcıların indirmek istedikleri imajları kolayca seçmelerine yardımcı olmak için bir [İmaj Seçici](../image-selector/index.html) sunar. Tamamen tarayıcıda bu belgelerle birlikte gönderilen verilere göre çalışır, dolayısıyla internet erişimi olmadan çalışır; sürüm listesi yalnızca birlikte gönderildiği sürüme kadar olan sürümleri kapsar. Daha gelişmiş veya otomatik senkronizasyon için TokenOrigin ayrıca imaj yönetimi komutları da sağlar:
 
 - `gpustack copy-images`: İmajları bir kayıt defterinden diğerine senkronize edin
 - `gpustack save-images`: İmajları indirin ve yerel olarak kaydedin
@@ -35,9 +35,9 @@ Aşağıda bu CLI komutlarının nasıl kullanılacağına ilişkin detaylar yer
 
 - **İmajları Kopyala**
 
-GPUStack, farklı bileşenler ve çıkarım arka uçları için [Docker Hub](https://hub.docker.com/u/gpustack) ve [Quay.io](https://quay.io/user/gpustack/)'de bulunan çeşitli konteyner imajları sağlar.
+TokenOrigin, farklı bileşenler ve çıkarım arka uçları için [Docker Hub](https://hub.docker.com/u/gpustack) ve [Quay.io](https://quay.io/user/gpustack/)'de bulunan çeşitli konteyner imajları sağlar.
 
-Gerekli konteyner imajlarıni internet erişimi olan bir makineden dahili kayıt defterinize aktarmak için GPUStack `copy-images` komutunu kullanın:
+Gerekli konteyner imajlarıni internet erişimi olan bir makineden dahili kayıt defterinize aktarmak için TokenOrigin `copy-images` komutunu kullanın:
 
 ```bash
 sudo docker run --rm -it --entrypoint "" gpustack/gpustack \
@@ -84,7 +84,7 @@ Görüntülenen imaj listesi, desteklenen tüm hızlandırıcıları, çıkarım
 
 Hedef ortamınız ağdan yalıtılmış ise veya internet erişimi yoksa, öncelikle gerekli imajları internet bağlantısı olan bir makineye indirebilir, daha sonra çevrimdışı ortama aktarıp yükleyebilirsiniz.
 
-GPUStack, bu iş akışı için `save-images` ve `load-images` komutlarını sağlar.
+TokenOrigin, bu iş akışı için `save-images` ve `load-images` komutlarını sağlar.
 
 **İmajları Kopyala**
 
@@ -132,7 +132,7 @@ sudo docker run --rm -it --entrypoint "" \
     /gpustack-air-gapped
 ```
 
-Bu komut, tüm imaj paketlerini belirtilen dizinden yerel Docker arka plan programına aktararak onları GPUStack için kullanılabilir hale getirir.
+Bu komut, tüm imaj paketlerini belirtilen dizinden yerel Docker arka plan programına aktararak onları TokenOrigin için kullanılabilir hale getirir.
 
 !!! note
 
@@ -142,7 +142,7 @@ Bu komut, tüm imaj paketlerini belirtilen dizinden yerel Docker arka plan progr
 
 ## Kurulum { #installation }
 
-Gerekli imajlarla dahili konteyner kayıt defterini hazırladıktan sonra ağdan yalıtılmış ortamda GPUStack kurulumunu yapabilirsiniz.
+Gerekli imajlarla dahili konteyner kayıt defterini hazırladıktan sonra ağdan yalıtılmış ortamda TokenOrigin kurulumunu yapabilirsiniz.
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -158,7 +158,7 @@ Gerekli imajlarla dahili konteyner kayıt defterini hazırladıktan sonra ağdan
 ### Güvenli Kayıt Defterinden Çıkarım Arka Uç İmajlarıni Çekme { #pulling-inference-backend-images-from-a-secure-registry }
 
 Dahili konteyner kayıt defteriniz kimlik doğrulama gerektiriyorsa,
-GPUStack çalışanını çalıştırıcı imajını çekmesine izin vermek için başlatırken aşağıdaki ortam değişkenlerini ayarlayın.
+TokenOrigin çalışanını çalıştırıcı imajını çekmesine izin vermek için başlatırken aşağıdaki ortam değişkenlerini ayarlayın.
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -173,7 +173,7 @@ GPUStack çalışanını çalıştırıcı imajını çekmesine izin vermek içi
 ### Varsayılan olmayan Ad Alanından Çıkarım Arka Uç İmajlarıni Çekme { #pulling-inference-backend-images-from-non-default-namespace }
 
 Dahili kapsayıcı kayıt defteriniz varsayılan `gpustack`'den farklı bir ad alanı kullanıyorsa,
-GPUStack çalışanını çalıştırırken koşucu imajını çekmesine izin vermek için aşağıdaki ortam değişkenini ayarlayın.
+TokenOrigin çalışanını çalıştırırken koşucu imajını çekmesine izin vermek için aşağıdaki ortam değişkenini ayarlayın.
 
 ```diff
  sudo docker run -d --name gpustack \
@@ -183,7 +183,7 @@ GPUStack çalışanını çalıştırırken koşucu imajını çekmesine izin ve
      --system-default-container-registry <your_internal_registry>
 ```
 
-GPUStack kümesi tarafından yönetilen çalışanlar için bunun yerine kümenin [Worker Configuration YAML](../user-guide/cluster-management.md#worker-configuration-yaml) yapılandırmasında `container_namespace` ayarlanabilir. Bu ayar, ad alanını varsayılan çalışan, çalıştırıcı ve çalışma zamanı imajlarına uygular; çalışan imajının kendi depo geçersiz kılmasına ihtiyacı olmadığı sürece ayrıca `image_repo` ayarlamak gerekmez.
+TokenOrigin kümesi tarafından yönetilen çalışanlar için bunun yerine kümenin [Worker Configuration YAML](../user-guide/cluster-management.md#worker-configuration-yaml) yapılandırmasında `container_namespace` ayarlanabilir. Bu ayar, ad alanını varsayılan çalışan, çalıştırıcı ve çalışma zamanı imajlarına uygular; çalışan imajının kendi depo geçersiz kılmasına ihtiyacı olmadığı sürece ayrıca `image_repo` ayarlamak gerekmez.
 
 `container_namespace` ayarlandığında, çalışan tarafından çözümlenen `benchmark-runner` ve önbellek hizmeti imajları da dahil olmak üzere diğer varsayılan `gpustack/*` imajlarına da uygulanır. Kullandığınız iş yüklerinin gerektirdiği tüm imajları yansılayın.
 

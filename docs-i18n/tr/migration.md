@@ -6,9 +6,9 @@ translation_status: translated
 
 !!! note
 
-    v2.0.0'dan bu yana, GPUStack Worker resmi olarak yalnızca Linux'u desteklemektedir. Windows veya macOS kullanıyorsanız taşıma işlemini gerçekleştirmek için lütfen veri dizininizi bir Linux sistemine taşıyın.
+    v2.0.0'dan bu yana, TokenOrigin Worker resmi olarak yalnızca Linux'u desteklemektedir. Windows veya macOS kullanıyorsanız taşıma işlemini gerçekleştirmek için lütfen veri dizininizi bir Linux sistemine taşıyın.
 
-    Windows ve macOS'ta GPUStack Sunucusu (katıştırılmış çalışan olmadan) Docker Desktop kullanılarak çalıştırılabilir.
+    Windows ve macOS'ta TokenOrigin Sunucusu (katıştırılmış çalışan olmadan) Docker Desktop kullanılarak çalıştırılabilir.
 
 ## Geçişten Önce { #before-migration }
 
@@ -16,7 +16,7 @@ translation_status: translated
 
 #### 1. Ollama Model Kaynağının Kaldırılması (v0.7.x'ten beri) { #1-removal-of-ollama-model-source-since-v07x }
 
-- **Değişiklik:** Sürüm 0.7'den başlayarak, GPUStack artık model kaynağı olarak `ollama`'yi desteklememektedir.
+- **Değişiklik:** Sürüm 0.7'den başlayarak, TokenOrigin artık model kaynağı olarak `ollama`'yi desteklememektedir.
 - **Etki:** Kaynağı `ollama` olan Modeller, Model Dosyaları ve Model Örnekleri, yükseltme işlemi sırasında korunmayacaktır.
 - **Gerekli Eylem:** v0.7'den önceki bir sürümden yükseltme yapıyorsanız ve halihazırda `ollama` kaynağından dağıtılan modeller varsa, yükseltmeden önce bu modelleri manuel olarak taşımalısınız.
   Etkilenen modellerin desteklenen kaynaklardan birini kullanarak yeniden dağıtılmasını öneririz:
@@ -24,7 +24,7 @@ translation_status: translated
     - ModelScope
     - Yerel yol
 
-    Yükseltmeyi başlatmadan önce modelleri **GPUStack UI** aracılığıyla yeniden dağıtarak bu geçişi gerçekleştirebilirsiniz.
+    Yükseltmeyi başlatmadan önce modelleri **TokenOrigin UI** aracılığıyla yeniden dağıtarak bu geçişi gerçekleştirebilirsiniz.
 
 ### Verilerinizi Yedekleyin { #backup-your-data }
 
@@ -32,7 +32,7 @@ translation_status: translated
 
       **Önce Yedekleme:** Sunucu geçişine başlamadan önce veritabanınızı yedeklemeniz önemle tavsiye edilir.
 
-      V0.7 veya önceki sürümlerdeki varsayılan kurulumlar için, GPUStack sunucusunu durdurun ve şu adresteki kapsayıcının içinde bulunan veri dizininin bir yedeğini oluşturun:
+      V0.7 veya önceki sürümlerdeki varsayılan kurulumlar için, TokenOrigin sunucusunu durdurun ve şu adresteki kapsayıcının içinde bulunan veri dizininin bir yedeğini oluşturun:
 
       ```
       /var/lib/gpustack
@@ -40,15 +40,15 @@ translation_status: translated
 
 Lütfen taşıma işlemine başlamadan önce [Yükleme Gereksinimleri](./installation/requirements.md) bölümüne gidin.
 
-V0.7.1'den önceki sürümlerde GPUStack **Docker** olmadan kullandıysanız (örneğin, pip kurulumu veya kurulum komut dosyası yoluyla), lütfen geçiş işlemine devam etmeden önce Docker Engine [Kurulum Kılavuzu](https://docs.docker.com/engine/install/)'i takip ederek Docker'ı yükleyin.
+V0.7.1'den önceki sürümlerde TokenOrigin **Docker** olmadan kullandıysanız (örneğin, pip kurulumu veya kurulum komut dosyası yoluyla), lütfen geçiş işlemine devam etmeden önce Docker Engine [Kurulum Kılavuzu](https://docs.docker.com/engine/install/)'i takip ederek Docker'ı yükleyin.
 
-v0.7.1'den önce GPUStack'te çıkarım için GPU hızlandırmayı kullandıysanız, lütfen Docker'ı yükledikten sonra ilgili hızlandırıcı çalışma zamanının Container Toolkit'ini veya Container Runtime'ı yüklemeniz gerekip gerekmediğini kontrol edin. Bunları kontrol etmek ve yüklemek için **Kurulum Gereksinimleri** bölümündeki adımları takip edebilirsiniz.
+v0.7.1'den önce TokenOrigin'te çıkarım için GPU hızlandırmayı kullandıysanız, lütfen Docker'ı yükledikten sonra ilgili hızlandırıcı çalışma zamanının Container Toolkit'ini veya Container Runtime'ı yüklemeniz gerekip gerekmediğini kontrol edin. Bunları kontrol etmek ve yüklemek için **Kurulum Gereksinimleri** bölümündeki adımları takip edebilirsiniz.
 
 ## Geçiş Adımları { #migration-steps }
 
 ### Eski Veri Dizininizi Belirleyin { #identify-your-legacy-data-directory }
 
-Önceki GPUStack kurulumunuz tarafından kullanılan veri dizinini bulun. Varsayılan yol:
+Önceki TokenOrigin kurulumunuz tarafından kullanılan veri dizinini bulun. Varsayılan yol:
 
 ```
 /var/lib/gpustack
@@ -74,9 +74,9 @@ V2.0.0'dan bu yana, sunucu veya çalışan imajları için artık GPU hesaplama 
 
 #### Gömülü Veritabanı Geçişi (SQLite → PostgreSQL) { #embedded-database-migration-sqlite-postgresql }
 
-v0.7 ve öncesinde GPUStack, yönetim verilerini depolamak için varsayılan olarak yerleşik bir SQLite veritabanı kullanıyordu. GPUStack, v2.0.0'dan itibaren SQLite desteğini kaldırdı ve artık gelişmiş performans ve ölçeklenebilirlik için varsayılan olarak yerleşik bir PostgreSQL veritabanı kullanıyor.
+v0.7 ve öncesinde TokenOrigin, yönetim verilerini depolamak için varsayılan olarak yerleşik bir SQLite veritabanı kullanıyordu. TokenOrigin, v2.0.0'dan itibaren SQLite desteğini kaldırdı ve artık gelişmiş performans ve ölçeklenebilirlik için varsayılan olarak yerleşik bir PostgreSQL veritabanı kullanıyor.
 
-Gömülü veritabanı geçişini etkinleştirmek için GPUStack'i `GPUSTACK_DATA_MIGRATION=true` ile başlatın. `${your-data-dir}`'i orijinal SQLite veritabanını ve ilgili dosyaları içeren eski veri dizininizle değiştirin:
+Gömülü veritabanı geçişini etkinleştirmek için TokenOrigin'i `GPUSTACK_DATA_MIGRATION=true` ile başlatın. `${your-data-dir}`'i orijinal SQLite veritabanını ve ilgili dosyaları içeren eski veri dizininizle değiştirin:
 
 ```bash
 sudo docker run -d --name gpustack \
@@ -105,7 +105,7 @@ Veri dizininin `--data-dir` veya `GPUSTACK_DATA_DIR` aracılığıyla özelleşt
 
 #### Harici Veritabanı Taşıma { #external-database-migration }
 
-GPUStack, yönetim verilerini depolamak için harici bir veritabanı kullanılmasını destekler. Daha önce GPUStack'i harici bir veritabanıyla dağıttıysanız sunucuyu aşağıdaki komutla başlatın:
+TokenOrigin, yönetim verilerini depolamak için harici bir veritabanı kullanılmasını destekler. Daha önce TokenOrigin'i harici bir veritabanıyla dağıttıysanız sunucuyu aşağıdaki komutla başlatın:
 
 ```bash
 sudo docker run -d --name gpustack-server \
@@ -138,7 +138,7 @@ sudo docker run -d --name gpustack-worker \
 
 Lütfen docker komutuna hem `--volume /var/run/docker.sock:/var/run/docker.sock` hem de `--runtime nvidia` eklendiğinden emin olun. Bunlar önceki sürüm için gerekli değildir. Farklı hızlandırıcı çalışma ortamları için, `--runtime nvidia`'den farklı bir seçenek kullanmak için [Diğer GPU Mimarileri](#other-gpu-architectures)'e bakın.
 
-Bu, mevcut verilerinizi kullanarak GPUStack çalışanını başlatacak ve onu belirtilen sunucuya bağlayacaktır.
+Bu, mevcut verilerinizi kullanarak TokenOrigin çalışanını başlatacak ve onu belirtilen sunucuya bağlayacaktır.
 
 ### Diğer GPU Mimarileri { #other-gpu-architectures }
 
@@ -172,13 +172,13 @@ Yükseltme tamamlandıktan sonra mevcut Model Örnekleri `Starting` durumunda ta
 
 ### Özel Arka Uç Sürümlerinden Geçiş { #migration-from-custom-backend-versions }
 
-V2.0.0'dan önceki GPUStack sürümlerinde özel bir arka uç sürümü kullanıyorsanız lütfen bu sürümlerin, v2.0.0 itibarıyla **artık desteklenmeyen** Python sanal ortamlarına dayandığını unutmayın. Tüm çıkarım arka uçları artık kapsayıcıya alınmış ortamlarda çalışıyor.
+V2.0.0'dan önceki TokenOrigin sürümlerinde özel bir arka uç sürümü kullanıyorsanız lütfen bu sürümlerin, v2.0.0 itibarıyla **artık desteklenmeyen** Python sanal ortamlarına dayandığını unutmayın. Tüm çıkarım arka uçları artık kapsayıcıya alınmış ortamlarda çalışıyor.
 
 Modellerinizi kullanmaya devam etmek için aşağıdaki yaklaşımlardan birini kullanarak onları **yeniden oluşturmanız** gerekir:
 
 **Seçenek 1 - Yerleşik Arka Uç Sürümünü Kullan:**
 
-GPUStack v2.0.0+, yerleşik çıkarım arka uçlarının birden fazla önceden yapılandırılmış sürümünü sağlar. Model dağıtımınızı yeniden oluşturun ve modelinizin gereksinimlerine en iyi uyan yerleşik arka uç sürümünü seçin.
+TokenOrigin v2.0.0+, yerleşik çıkarım arka uçlarının birden fazla önceden yapılandırılmış sürümünü sağlar. Model dağıtımınızı yeniden oluşturun ve modelinizin gereksinimlerine en iyi uyan yerleşik arka uç sürümünü seçin.
 
 **Seçenek 2 - Yerleşik Arka Uca Özel Sürüm Ekleme:**
 

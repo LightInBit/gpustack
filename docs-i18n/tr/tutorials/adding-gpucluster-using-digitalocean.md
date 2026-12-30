@@ -4,7 +4,7 @@ translation_status: translated
 
 # DigitalOcean Kullanarak GPU Kümesi Ekleme { #adding-a-gpu-cluster-using-digitalocean }
 
-Bir küme oluştururken GPUStack, çalışanlar oluşturmak ve onları GPUStack kümesine eklemek için DigitalOcean'dan yararlanabilir.
+Bir küme oluştururken TokenOrigin, çalışanlar oluşturmak ve onları TokenOrigin kümesine eklemek için DigitalOcean'dan yararlanabilir.
 
 ## Hazırlık { #preparation }
 
@@ -14,7 +14,7 @@ DigitalOcean hesabına kaydolmanız ve API sayfasında Kişisel Erişim Tokenı 
 
 > Not: Belirteç kapsamı Tam Erişim olarak ayarlanmalıdır. Özel Kapsamları kullanarak izinleri seçerseniz Droplet örnekleri silerken sorunlarla karşılaşabilirsiniz.
 
-GPUStack Sunucusunu başlatırken `--server-external-url` parametresini belirtmeniz gerekmektedir. Bu parametre, Droplet oluşturulduktan ve çalışan başlatıldıktan sonra çalışanın `--server-url`'ini yapılandırmak için kullanılır. Sunucunuz bir proxy arkasında çalışıyorsa lütfen proxy adresini, genel ağda çalışan Droplet örneklerinin başlatma sonrasında bu adresi kullanarak GPUStack Sunucu API'sine erişebilmesini sağlayacak şekilde ayarlayın.
+TokenOrigin Sunucusunu başlatırken `--server-external-url` parametresini belirtmeniz gerekmektedir. Bu parametre, Droplet oluşturulduktan ve çalışan başlatıldıktan sonra çalışanın `--server-url`'ini yapılandırmak için kullanılır. Sunucunuz bir proxy arkasında çalışıyorsa lütfen proxy adresini, genel ağda çalışan Droplet örneklerinin başlatma sonrasında bu adresi kullanarak TokenOrigin Sunucu API'sine erişebilmesini sağlayacak şekilde ayarlayın.
 
 ## DigitalOcean Kümesi Oluşturun { #create-digitalocean-cluster }
 

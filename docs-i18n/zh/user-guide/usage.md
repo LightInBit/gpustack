@@ -4,7 +4,7 @@ translation_status: translated
 
 # 用量 { #usage }
 
-**Usage** 页面报告 GPUStack 资源随时间变化的消耗情况，包括 LLM token、GPU/CPU 实例运行时长和存储容量，便于跟踪使用情况、将消耗归属到用户，并评估成本。
+**Usage** 页面报告乾元资源随时间变化的消耗情况，包括 LLM token、GPU/CPU 实例运行时长和存储容量，便于跟踪使用情况、将消耗归属到用户，并评估成本。
 
 ## 访问用量页面 { #accessing-the-usage-page }
 
@@ -30,7 +30,7 @@ translation_status: translated
 
 ## 可见范围 { #visibility }
 
-GPUStack 有两种角色：**Admin** 和 **User**（参见[用户管理](user-management.md)）：
+乾元有两种角色：**Admin** 和 **User**（参见[用户管理](user-management.md)）：
 
 - **Admin**——可以查看所有用户的用量，并通过 **Filter by user** 控件缩小查看范围。
 - **User**——只能查看自己的用量，无法使用按用户细分的视图。
@@ -124,7 +124,7 @@ Summary 选项卡依次展示 **Tokens**、**Compute** 和 **Storage** 三个部
 
 ## 时区 { #timezone }
 
-Usage 页面中的所有日期和时间，包括趋势时间桶、**Last Active** 和资源事件时间，都采用统一且可配置的**汇总时区**显示，确保每个选项卡使用相同的日历边界。它由 GPUStack Server 环境变量 `GPUSTACK_TIMEZONE` 控制（旧版 `GPUSTACK_USAGE_ROLLUP_TIMEZONE` 仍作为已弃用的别名生效），默认使用 GPUStack Server 操作系统的本地时区。详情及夏令时说明参见[环境变量](../environment-variables.md#usage-tracking-configuration)。
+Usage 页面中的所有日期和时间，包括趋势时间桶、**Last Active** 和资源事件时间，都采用统一且可配置的**汇总时区**显示，确保每个选项卡使用相同的日历边界。它由乾元 Server 环境变量 `GPUSTACK_TIMEZONE` 控制（旧版 `GPUSTACK_USAGE_ROLLUP_TIMEZONE` 仍作为已弃用的别名生效），默认使用乾元 Server 操作系统的本地时区。详情及夏令时说明参见[环境变量](../environment-variables.md#usage-tracking-configuration)。
 
 ## 数据保留 { #data-retention }
 

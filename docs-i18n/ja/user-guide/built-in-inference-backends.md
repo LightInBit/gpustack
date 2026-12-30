@@ -4,7 +4,7 @@ translation_status: translated
 
 # 組み込みの推論バックエンド { #built-in-inference-backends }
 
-GPUStack は次の推論バックエンドをサポートしています。
+TokenOrigin は次の推論バックエンドをサポートしています。
 
 - [vLLM](#vllm)
 - [SGLang](#sglang)
@@ -35,13 +35,13 @@ vLLM は、次のような最新のオープンソースモデルの多くをサ
 - 埋め込みモデル（例: `Qwen3-Embedding`）
 - リランカーモデル（例: `Qwen3-Reranker`）
 
-デフォルトでは、GPUStack はモデルのメタデータに基づいてモデルインスタンスに必要な VRAM を推定します。
+デフォルトでは、TokenOrigin はモデルのメタデータに基づいてモデルインスタンスに必要な VRAM を推定します。
 
 必要に応じてパラメーターを調整できます。次の vLLM パラメーターが役立ちます。
 
 - `--gpu-memory-utilization`（デフォルト: 0.9）: モデルインスタンスが使用する GPU メモリの割合です。
-- `--max-model-len`: モデルのコンテキスト長です。コンテキスト長の大きいモデルでは、特にリソースが限られた環境でデプロイを容易にするため、GPUStack が自動的に `8192` に設定します。必要に応じて変更できます。
-- `--tensor-parallel-size`: テンソル並列レプリカの数です。デフォルトでは、GPUStack が利用可能な GPU リソースとモデルに必要なメモリの推定値に基づいて設定します。必要に応じて変更できます。
+- `--max-model-len`: モデルのコンテキスト長です。コンテキスト長の大きいモデルでは、特にリソースが限られた環境でデプロイを容易にするため、TokenOrigin が自動的に `8192` に設定します。必要に応じて変更できます。
+- `--tensor-parallel-size`: テンソル並列レプリカの数です。デフォルトでは、TokenOrigin が利用可能な GPU リソースとモデルに必要なメモリの推定値に基づいて設定します。必要に応じて変更できます。
 
 詳細は [vLLM CLI リファレンス](https://docs.vllm.ai/en/stable/cli/serve/)を参照してください。
 
@@ -60,27 +60,27 @@ vLLM は、次のような最新のオープンソースモデルの多くをサ
 - **動画タスク**: 動画の生成と編集（例: `Wan2.2`）
 - **音声タスク**: 音声合成、音声クローンなど（例: `Qwen3-TTS`）
 
-GPUStack は vLLM-Omni と連携し、オムニモーダルモデルのデプロイと管理を円滑に行えるようにします。vLLM バックエンドでモデルをデプロイすると、GPUStack はメタデータからオムニモーダルモデルかどうかを自動検出し、vLLM-Omni に必要なパラメーターを設定します。 `video` カテゴリーのデプロイには `--omni` が自動的に追加されます。選択した runner イメージには互換性のある vLLM-Omni が含まれている必要があります。
+TokenOrigin は vLLM-Omni と連携し、オムニモーダルモデルのデプロイと管理を円滑に行えるようにします。vLLM バックエンドでモデルをデプロイすると、TokenOrigin はメタデータからオムニモーダルモデルかどうかを自動検出し、vLLM-Omni に必要なパラメーターを設定します。 `video` カテゴリーのデプロイには `--omni` が自動的に追加されます。選択した runner イメージには互換性のある vLLM-Omni が含まれている必要があります。
 
 #### ワーカー間の分散推論（実験的機能） { #distributed-inference-across-workers-experimental }
 
-1 台のワーカーにモデルをホストするための VRAM や計算能力が不足している場合、vLLM は 1 つのモデルインスタンスを複数のワーカーに分割し、協調して推論を実行できます。GPUStack はこれらのノード間プロセスを 1 つのモデルインスタンスとして管理し、外部には引き続き 1 つの OpenAI 互換エンドポイントを公開します。
+1 台のワーカーにモデルをホストするための VRAM や計算能力が不足している場合、vLLM は 1 つのモデルインスタンスを複数のワーカーに分割し、協調して推論を実行できます。TokenOrigin はこれらのノード間プロセスを 1 つのモデルインスタンスとして管理し、外部には引き続き 1 つの OpenAI 互換エンドポイントを公開します。
 
 モデルのデプロイ時に `Allow Distributed Inference Across Workers` を選択すると有効になります。
 
-GPUStack は vLLM の分散推論に 2 つの実行方式を提供し、vLLM の `--distributed-executor-backend` パラメーターで選択します。通常は、コンテナーイメージと vLLM のバージョンに基づいて GPUStack が自動選択するため、手動で設定する必要はありません。
+TokenOrigin は vLLM の分散推論に 2 つの実行方式を提供し、vLLM の `--distributed-executor-backend` パラメーターで選択します。通常は、コンテナーイメージと vLLM のバージョンに基づいて TokenOrigin が自動選択するため、手動で設定する必要はありません。
 
 ##### Ray バックエンド { #ray-backend }
 
-- **使用する場合**: GPUStack の公式 runner イメージでのデフォルトの方式です。runner イメージには、vLLM のバージョンにかかわらず Ray が同梱されています。また、バックエンドパラメーターで `--distributed-executor-backend` を明示的に `ray`、または `mp` 以外の値（例: `external_launcher`）に設定した場合も使用します。
-- **仕組み**: GPUStack は参加する各ノードで [Ray](https://ray.io) のサイドカープロセスを起動してクラスターを構成します。リーダーノードがメインの vLLM プロセスを実行して API サーバーを公開し、Ray がノード間のタスクスケジューリングを調整します。
+- **使用する場合**: TokenOrigin の公式 runner イメージでのデフォルトの方式です。runner イメージには、vLLM のバージョンにかかわらず Ray が同梱されています。また、バックエンドパラメーターで `--distributed-executor-backend` を明示的に `ray`、または `mp` 以外の値（例: `external_launcher`）に設定した場合も使用します。
+- **仕組み**: TokenOrigin は参加する各ノードで [Ray](https://ray.io) のサイドカープロセスを起動してクラスターを構成します。リーダーノードがメインの vLLM プロセスを実行して API サーバーを公開し、Ray がノード間のタスクスケジューリングを調整します。
 
 ##### MultiProcessing バックエンド { #multiprocessing-backend }
 
-- **使用する場合**: バックエンドパラメーターで `--distributed-executor-backend=mp` を明示的に設定した場合、または vLLM ≥ `0.18.0` でカスタムイメージ（バックエンドのバージョンに `-custom` 接尾辞が付くもの）を実行する場合です。vLLM は `0.18.0` でデフォルトの依存関係から Ray を削除したため、カスタムイメージには Ray が含まれないことがあります。GPUStack は起動の失敗を避けるために `mp` にフォールバックします。
-- **仕組み**: Ray のサイドカーを使わず、vLLM のマルチプロセスベースのマルチノード実行を直接利用します。GPUStack はクラスター構成に基づいて `--nnodes`、`--node-rank`、`--master-addr`、`--master-port` などのトポロジー引数を注入します。
+- **使用する場合**: バックエンドパラメーターで `--distributed-executor-backend=mp` を明示的に設定した場合、または vLLM ≥ `0.18.0` でカスタムイメージ（バックエンドのバージョンに `-custom` 接尾辞が付くもの）を実行する場合です。vLLM は `0.18.0` でデフォルトの依存関係から Ray を削除したため、カスタムイメージには Ray が含まれないことがあります。TokenOrigin は起動の失敗を避けるために `mp` にフォールバックします。
+- **仕組み**: Ray のサイドカーを使わず、vLLM のマルチプロセスベースのマルチノード実行を直接利用します。TokenOrigin はクラスター構成に基づいて `--nnodes`、`--node-rank`、`--master-addr`、`--master-port` などのトポロジー引数を注入します。
 - **ヘッドレスのフォロワー**: フォロワーとしてスケジュールされたインスタンスには、自動的に `--headless` が付与されます。**そのため、分散計算にのみ参加し、OpenAI API サーバーは起動しません**。HTTP エンドポイントを公開するのはリーダーだけです。外部からのすべてのリクエストはリーダーを経由し、フォロワーに振り分けられます。フォロワーインスタンスのログに `--headless` が表示されるのは想定どおりの動作であり、フォロワーが API ポートを使用しない理由でもあります。
-- **トポロジーの構成**: GPUStack は並列処理の設定（TP / PP / DP）に基づいて、`dp_only`、`mp_only`、`nested` のいずれかのパラメーター構成を自動選択します。
+- **トポロジーの構成**: TokenOrigin は並列処理の設定（TP / PP / DP）に基づいて、`dp_only`、`mp_only`、`nested` のいずれかのパラメーター構成を自動選択します。
 
 !!! warning "既知の制限"
 
@@ -106,15 +106,15 @@ vLLM がサポートするパラメーターの全一覧は[こちら](https://d
 
 単一 GPU から大規模な分散クラスターまで、幅広い構成で低遅延かつ高スループットの推論を提供するよう設計されています。
 
-デフォルトでは、GPUStack はモデルのメタデータに基づいてモデルインスタンスに必要な VRAM を推定します。
+デフォルトでは、TokenOrigin はモデルのメタデータに基づいてモデルインスタンスに必要な VRAM を推定します。
 
-必要に応じて、GPUStack はコンテキスト長の大きいモデルの一部のパラメーターも自動設定します。主な SGLang パラメーターは次のとおりです。
+必要に応じて、TokenOrigin はコンテキスト長の大きいモデルの一部のパラメーターも自動設定します。主な SGLang パラメーターは次のとおりです。
 
 - `--mem-fraction-static`（デフォルト: `0.9`）: GPU ごとに割り当て可能な VRAM の割合です。スケジューラーはこの値をリソースの照合と候補選択に使用します。モデルの `backend_parameters` で上書きできます。
-- `--context-length`: モデルのコンテキスト長です。コンテキスト長の大きいモデルで、自動推定されたコンテキスト長がデバイスの能力を超える場合、GPUStack はリソースの限られた環境でのデプロイを容易にするために `8192` に設定します。必要に応じて変更できます。
-- `--tp-size`: テンソル並列サイズです。明示的に指定されていない場合、GPUStack は選択した GPU に基づいて推定し、設定します。
-- `--pp-size`: パイプライン並列サイズです。マルチノードのデプロイでは、GPUStack がモデルとクラスター設定に応じて `--tp-size` と `--pp-size` の組み合わせを決定します。
-- マルチノード引数: `--nnodes`、`--node-rank`、`--dist-init-addr`。分散推論を有効にすると、GPUStack はマルチノード通信を初期化するためにこれらの引数を注入します。
+- `--context-length`: モデルのコンテキスト長です。コンテキスト長の大きいモデルで、自動推定されたコンテキスト長がデバイスの能力を超える場合、TokenOrigin はリソースの限られた環境でのデプロイを容易にするために `8192` に設定します。必要に応じて変更できます。
+- `--tp-size`: テンソル並列サイズです。明示的に指定されていない場合、TokenOrigin は選択した GPU に基づいて推定し、設定します。
+- `--pp-size`: パイプライン並列サイズです。マルチノードのデプロイでは、TokenOrigin がモデルとクラスター設定に応じて `--tp-size` と `--pp-size` の組み合わせを決定します。
+- マルチノード引数: `--nnodes`、`--node-rank`、`--dist-init-addr`。分散推論を有効にすると、TokenOrigin はマルチノード通信を初期化するためにこれらの引数を注入します。
 
 詳細は [SGLang のドキュメント](https://docs.sglang.ai/index.html)を参照してください。
 
@@ -128,7 +128,7 @@ SGLang Diffusion は画像生成と動画生成にも対応しています。検
 
 #### ワーカー間の分散推論（実験的機能） { #distributed-inference-across-workers-experimental_1 }
 
-GPUStack では、複数のワーカー間での SGLang 分散推論を有効にできます。
+TokenOrigin では、複数のワーカー間での SGLang 分散推論を有効にできます。
 
 !!! warning "既知の制限"
 
@@ -171,7 +171,7 @@ SGLang がサポートするパラメーターの全一覧は[こちら](https:/
 
 MindIE は[こちら](https://www.hiascend.com/software/mindie/modellist)に掲載されている各種モデルをサポートしています。
 
-GPUStack では、[大規模言語モデル（LLM）](https://www.hiascend.com/software/mindie/modellist)と[マルチモーダル言語モデル（VLM）](https://www.hiascend.com/software/mindie/modellist)をサポートしています。
+TokenOrigin では、[大規模言語モデル（LLM）](https://www.hiascend.com/software/mindie/modellist)と[マルチモーダル言語モデル（VLM）](https://www.hiascend.com/software/mindie/modellist)をサポートしています。
 
 ただし、_埋め込みモデル_と_マルチモーダル生成モデル_はまだサポートしていません。
 
@@ -179,7 +179,7 @@ GPUStack では、[大規模言語モデル（LLM）](https://www.hiascend.com/s
 
 MindIE は[こちら](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0001.html)に示すさまざまな機能を備えています。
 
-現在、GPUStack はそれらのうち次の機能をサポートしています。
+現在、TokenOrigin はそれらのうち次の機能をサポートしています。
 [量子化](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0279.html)、
 [コンテキストサイズの拡張](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0295.html)、
 [分散推論](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0296.html)、
@@ -209,7 +209,7 @@ MindIE は[こちら](https://www.hiascend.com/document/detail/zh/mindie/22RC1/m
 
 MindIE には設定可能な[パラメーター](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_service0285.html)と[環境変数](https://www.hiascend.com/document/detail/zh/mindie/22RC1/mindiellm/llmdev/mindie_llm0416.html)があります。
 
-JSON を直接編集せずに設定できるように、GPUStack は次のコマンドラインパラメーターを提供しています。
+JSON を直接編集せずに設定できるように、TokenOrigin は次のコマンドラインパラメーターを提供しています。
 
 | パラメーター | デフォルト | 範囲 | 適用範囲 | 説明 |
 |---|---|---|---|---|
@@ -274,9 +274,9 @@ JSON を直接編集せずに設定できるように、GPUStack は次のコマ
 
 !!! note
 
-    GPUStack では、モデルのデプロイ時にカスタム環境変数を注入できます。ただし、一部の変数は GPUStack の管理と競合する場合があります。
+    TokenOrigin では、モデルのデプロイ時にカスタム環境変数を注入できます。ただし、一部の変数は TokenOrigin の管理と競合する場合があります。
 
-    そのため、GPUStack はそれらの変数を上書きまたは抑止します。モデルインスタンスのログ出力が想定どおりかを確認してください。
+    そのため、TokenOrigin はそれらの変数を上書きまたは抑止します。モデルインスタンスのログ出力が想定どおりかを確認してください。
 
 ## VoxBox { #voxbox }
 
