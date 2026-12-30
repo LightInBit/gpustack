@@ -1,8 +1,8 @@
 [project]
 name = "gpustack"
 version = "v0.0.0"
-description = "GPUStack"
-authors = [{name = "GPUStack Authors", email = "contact@gpustack.ai"}]
+description = "Token Origin"
+authors = [{name = "Token Origin", email = "contact@gpustack.ai"}]
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 dependencies = [

@@ -629,7 +629,7 @@ class MetricExporter(Collector):
 
             # Start FastAPI server
             app = FastAPI(
-                title="GPUStack Worker Metrics Exporter",
+                title="Token Origin Worker Metrics Exporter",
                 response_model_exclude_unset=True,
                 docs_url=None if self._config.disable_openapi_docs else "/docs",
                 redoc_url=None if self._config.disable_openapi_docs else "/redoc",

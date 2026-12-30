@@ -283,7 +283,7 @@ class Server:
         return self._config
 
     async def start(self):
-        logger.info("Starting GPUStack server.")
+        logger.info("Starting Token Origin server.")
 
         if self._config.external_auth_insecure_skip_tls_verify:
             logger.warning(
@@ -358,15 +358,17 @@ class Server:
 
         setup_logging()
         logger.info(f"Gateway mode: {self._config.gateway_mode.value}.")
-        serving_api_message = f"Serving GPUStack API on {config.host}:{config.port}."
+        serving_api_message = (
+            f"Serving Token Origin API on {config.host}:{config.port}."
+        )
         if self._config.gateway_mode == GatewayModeEnum.embedded:
             logger.debug(serving_api_message)
             logger.info(
-                f"GPUStack Server will serve on 0.0.0.0:{self._config.get_gateway_port()}."
+                f"Token Origin Server will serve on 0.0.0.0:{self._config.get_gateway_port()}."
             )
             if self._config.get_tls_secret_name() is not None:
                 logger.info(
-                    f"GPUStack Server will serve TLS on 0.0.0.0:{self._config.tls_port}."
+                    f"Token Origin Server will serve TLS on 0.0.0.0:{self._config.tls_port}."
                 )
         else:
             logger.info(serving_api_message)
@@ -822,7 +824,7 @@ class Server:
         ports = [self._config.port]
         if self._config.get_tls_secret_name() is not None:
             ports.append(self._config.tls_port)
-        logger.info(f"Waiting for ports {ports} of GPUStack to be ready...")
+        logger.info(f"Waiting for ports {ports} of Token Origin to be ready...")
         try:
             # wait for gateway ready for about 60s
             await self._check_ports_ready(*ports)
@@ -837,7 +839,7 @@ class Server:
                 e,
             )
             return
-        logger.info("GPUStack Server is ready.")
+        logger.info("Token Origin Server is ready.")
 
     @tenacity.retry(
         stop=tenacity.stop_after_attempt(GATEWAY_PORT_CHECK_RETRY_COUNT),
@@ -1340,7 +1342,7 @@ class Server:
         hashed_suffix = secrets.token_hex(6)
         default_cluster = Cluster(
             name="Default Cluster",
-            description="The default cluster for GPUStack",
+            description="The default cluster for Token Origin",
             provider=provider,
             state=ClusterStateEnum.READY,
             hashed_suffix=hashed_suffix,

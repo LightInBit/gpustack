@@ -42,8 +42,8 @@ class OptionalBoolAction(argparse.Action):
 def setup_reload_config_cmd(subparsers: argparse._SubParsersAction):
     parser: argparse.ArgumentParser = subparsers.add_parser(
         "reload-config",
-        help="Reload GPUStack configuration.",
-        description=("Reload GPUStack configuration via --set, --file, or --list."),
+        help="Reload Token Origin configuration.",
+        description=("Reload Token Origin configuration via --set, --file, or --list."),
     )
 
     parser.add_argument(
@@ -86,13 +86,13 @@ def setup_reload_config_cmd(subparsers: argparse._SubParsersAction):
     parser.add_argument(
         "--server-port",
         type=int,
-        help="Port of the GPUStack API server to target.",
+        help="Port of the Token Origin API server to target.",
         default=get_gpustack_env("API_PORT"),
     )
     parser.add_argument(
         "--worker-port",
         type=int,
-        help="Port of the GPUStack worker to target.",
+        help="Port of the Token Origin worker to target.",
         default=get_gpustack_env("WORKER_PORT"),
     )
 
@@ -109,7 +109,7 @@ def run(args):
         setup_logging(cfg.debug)
         logger.info("Starting configuration reload...")
         version, git_commit = resolve_version_info()
-        logger.info(f"GPUStack version: {version} ({git_commit})")
+        logger.info(f"Token Origin version: {version} ({git_commit})")
 
         payload = build_runtime_update_payload(cfg, config_data)
         if not payload:

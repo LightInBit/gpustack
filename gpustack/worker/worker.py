@@ -259,7 +259,7 @@ class Worker:
         Start the worker.
         """
 
-        logger.info("Starting GPUStack worker.")
+        logger.info("Starting Token Origin worker.")
 
         add_signal_handlers_in_loop()
 
@@ -358,7 +358,7 @@ class Worker:
 
         # wait for a while to let other tasks start
         await asyncio.sleep(0.5)
-        logger.info("GPUStack worker startup completed.")
+        logger.info("Token Origin worker startup completed.")
 
         await asyncio.gather(*self._async_tasks)
 
@@ -385,7 +385,7 @@ class Worker:
                 await kube_session.close()
 
         app = FastAPI(
-            title="GPUStack Worker",
+            title="Token Origin Worker",
             response_model_exclude_unset=True,
             lifespan=lifespan,
             docs_url=None if self._config.disable_openapi_docs else "/docs",

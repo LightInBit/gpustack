@@ -1,9 +1,9 @@
 # Project information
-site_name: GPUStack
+site_name: Token Origin
 site_url: https://docs.gpustack.ai
-site_author: GPUStack.ai
+site_author: Token Origin
 site_description: >-
-  GPUStack is an open-source GPU cluster manager designed for efficient AI model deployment.
+  Token Origin is an open-source GPU cluster manager designed for efficient AI model deployment.
   It lets you run models efficiently on your own GPU hardware by choosing the best inference engines,
   scheduling GPU resources, analyzing model architectures, and automatically configuring deployment parameters.
 
@@ -17,7 +17,7 @@ repo_name: gpustack/gpustack
 repo_url: https://github.com/gpustack/gpustack
 
 # Copyright
-copyright: Copyright &copy; 2026 GPUStack.ai
+copyright: Copyright &copy; 2026 Token Origin
 
 theme:
   name: material

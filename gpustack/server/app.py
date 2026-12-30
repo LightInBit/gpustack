@@ -47,7 +47,7 @@ def create_app(cfg: Config) -> FastAPI:
         await app.state.http_client_no_proxy.close()
 
     app = FastAPI(
-        title="GPUStack",
+        title="Token Origin",
         lifespan=lifespan,
         response_model_exclude_unset=True,
         version=resolve_version_info()[0],

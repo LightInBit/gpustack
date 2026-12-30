@@ -38,8 +38,8 @@ class OptionalBoolAction(argparse.Action):
 def setup_start_cmd(subparsers: argparse._SubParsersAction):
     parser_server: argparse.ArgumentParser = subparsers.add_parser(
         "start",
-        help="Run GPUStack server or worker.",
-        description="Run GPUStack server or worker.",
+        help="Run Token Origin server or worker.",
+        description="Run Token Origin server or worker.",
     )
     start_cmd_options(parser_server)
 
@@ -67,7 +67,7 @@ def start_cmd_options(parser_server: argparse.ArgumentParser):
     common_group.add_argument(
         "--api-port",
         type=int,
-        help="Port to bind the GPUStack API server to.",
+        help="Port to bind the Token Origin API server to.",
         default=get_gpustack_env("API_PORT"),
     )
     common_group.add_argument(
@@ -122,37 +122,37 @@ def start_cmd_options(parser_server: argparse.ArgumentParser):
     common_group.add_argument(
         "--insecure-tls",
         action=OptionalBoolAction,
-        help="Skip TLS verification on GPUStack's own HTTPS connections (worker to server, server to external-auth IdP). For trusted networks where the server certificate cannot be verified otherwise.",
+        help="Skip TLS verification on Token Origin's own HTTPS connections (worker to server, server to external-auth IdP). For trusted networks where the server certificate cannot be verified otherwise.",
         default=get_gpustack_env_bool("INSECURE_TLS"),
     )
     common_group.add_argument(
         "--system-default-container-registry",
         type=str,
-        help="Default container registry for GPUStack to pull system and inference images. The default is 'docker.io'. Keep all GPUStack business images under the 'gpustack' namespace; if a multi-level namespace is required, keep 'gpustack' as the last level (e.g. 'awesome.com/amazing-group/amazing-subgroup/gpustack') and set this to the parent path (e.g. 'awesome.com/amazing-group/amazing-subgroup'). If the images cannot stay under the 'gpustack' namespace, set the container_namespace config key to change it for GPUStack worker, runner and runtime images; use --image-repo and --benchmark-image-repo for repository-specific overrides.",
+        help="Default container registry for Token Origin to pull system and inference images. The default is 'docker.io'. Keep all Token Origin business images under the 'gpustack' namespace; if a multi-level namespace is required, keep 'gpustack' as the last level (e.g. 'awesome.com/amazing-group/amazing-subgroup/gpustack') and set this to the parent path (e.g. 'awesome.com/amazing-group/amazing-subgroup'). If the images cannot stay under the 'gpustack' namespace, set the container_namespace config key to change it for Token Origin worker, runner and runtime images; use --image-repo and --benchmark-image-repo for repository-specific overrides.",
         default=get_gpustack_env("SYSTEM_DEFAULT_CONTAINER_REGISTRY"),
     )
     common_group.add_argument(
         "--container-namespace",
         type=str,
-        help="Default namespace for GPUStack worker, runner, runtime, benchmark and cache service images.",
+        help="Default namespace for Token Origin worker, runner, runtime, benchmark and cache service images.",
         default=get_gpustack_env("CONTAINER_NAMESPACE"),
     )
     common_group.add_argument(
         "--image-name-override",
         type=str,
-        help="Override the default image name for the GPUStack container.",
+        help="Override the default image name for the Token Origin container.",
         default=get_gpustack_env("IMAGE_NAME_OVERRIDE"),
     )
     common_group.add_argument(
         "--image-repo",
         type=str,
-        help="Override the default image repository gpustack/gpustack for the GPUStack container (do not include the tag; GPUStack appends the version tag automatically). If the image lives outside the 'gpustack' namespace (e.g. 'awesome.com/amazing-group/amazing-subgroup/gpustack-ai/gpustack:<tag>'), set --system-default-container-registry to the parent path (e.g. 'awesome.com/amazing-group/amazing-subgroup') first, then set this to 'gpustack-ai/gpustack'.",
+        help="Override the default image repository gpustack/gpustack for the Token Origin container (do not include the tag; Token Origin appends the version tag automatically). If the image lives outside the 'gpustack' namespace (e.g. 'awesome.com/amazing-group/amazing-subgroup/gpustack-ai/gpustack:<tag>'), set --system-default-container-registry to the parent path (e.g. 'awesome.com/amazing-group/amazing-subgroup') first, then set this to 'gpustack-ai/gpustack'.",
         default=get_gpustack_env("IMAGE_REPO"),
     )
     common_group.add_argument(
         "--benchmark-image-repo",
         type=str,
-        help="Override the default benchmark image repository gpustack/benchmark-runner for the GPUStack benchmark container. Unlike --image-repo, this value is used as-is, so include the tag. If the image lives outside the 'gpustack' namespace (e.g. 'awesome.com/amazing-group/amazing-subgroup/gpustack-ai/benchmark-runner:<tag>'), set --system-default-container-registry to the parent path (e.g. 'awesome.com/amazing-group/amazing-subgroup') first, then set this to 'gpustack-ai/benchmark-runner:<tag>'.",
+        help="Override the default benchmark image repository gpustack/benchmark-runner for the Token Origin benchmark container. Unlike --image-repo, this value is used as-is, so include the tag. If the image lives outside the 'gpustack' namespace (e.g. 'awesome.com/amazing-group/amazing-subgroup/gpustack-ai/benchmark-runner:<tag>'), set --system-default-container-registry to the parent path (e.g. 'awesome.com/amazing-group/amazing-subgroup') first, then set this to 'gpustack-ai/benchmark-runner:<tag>'.",
         default=get_gpustack_env("BENCHMARK_IMAGE_REPO"),
     )
     common_group.add_argument(
@@ -187,7 +187,7 @@ def start_cmd_options(parser_server: argparse.ArgumentParser):
     common_group.add_argument(
         "--namespace",
         type=str,
-        help="Kubernetes namespace for GPUStack to deploy gateway routing rules and model instances.",
+        help="Kubernetes namespace for Token Origin to deploy gateway routing rules and model instances.",
         default=os.getenv("POD_NAMESPACE"),
     )
 
@@ -226,13 +226,13 @@ def start_cmd_options(parser_server: argparse.ArgumentParser):
     server_group.add_argument(
         "--disable-worker",
         action=OptionalBoolAction,
-        help="(DEPRECATED) Disable the embedded worker for the GPUStack server. New installations will not have the embedded worker by default. Use '--enable-worker' to enable the embedded worker if needed. If neither flag is set, for backward compatibility, the embedded worker will be enabled by default for legacy installations prior to v2.0.1.",
+        help="(DEPRECATED) Disable the embedded worker for the Token Origin server. New installations will not have the embedded worker by default. Use '--enable-worker' to enable the embedded worker if needed. If neither flag is set, for backward compatibility, the embedded worker will be enabled by default for legacy installations prior to v2.0.1.",
         default=get_gpustack_env_bool("DISABLE_WORKER"),
     )
     server_group.add_argument(
         "--enable-worker",
         action=OptionalBoolAction,
-        help="Enable the embedded worker for the GPUStack server.",
+        help="Enable the embedded worker for the Token Origin server.",
         default=get_gpustack_env_bool("ENABLE_WORKER"),
     )
 
@@ -560,7 +560,7 @@ def start_cmd_options(parser_server: argparse.ArgumentParser):
     server_group.add_argument(
         "--cas-username-attribute",
         type=str,
-        help="CAS XML attribute name to use as the GPUStack username. Defaults to the CAS `cas:user` element when unset.",
+        help="CAS XML attribute name to use as the Token Origin username. Defaults to the CAS `cas:user` element when unset.",
         default=get_gpustack_env("CAS_USERNAME_ATTRIBUTE"),
     )
     server_group.add_argument(
@@ -857,7 +857,7 @@ def run(args: argparse.Namespace):
         multiprocessing.set_start_method('spawn')
 
         version, git_commit = resolve_version_info()
-        logger.info(f"GPUStack version: {version} ({git_commit})")
+        logger.info(f"Token Origin version: {version} ({git_commit})")
 
         if cfg.server_url:
             run_worker(cfg)

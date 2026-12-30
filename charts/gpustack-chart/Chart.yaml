@@ -1,7 +1,7 @@
 apiVersion: v2
 name: gpustack-chart
 version: 0.1.0
-description: A Helm chart for gpustack
+description: A Helm chart for Token Origin
 appVersion: "2.2.0"
 keywords:
   - ai

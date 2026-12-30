@@ -35,7 +35,9 @@ logger = logging.getLogger(__name__)
 def setup_prerun_cmd(subparsers: argparse._SubParsersAction):
     parser_server: argparse.ArgumentParser = subparsers.add_parser(
         "prerun",
-        description="Perform pre-run checks and setup s6-overlay configuration for GPUStack.",
+        description=(
+            "Perform pre-run checks and setup s6-overlay configuration for Token Origin."
+        ),
     )
     # following args are hidden and used for debugging or advanced usage
     parser_server.add_argument(
@@ -54,7 +56,7 @@ def run(args: argparse.Namespace):
         cfg = parse_args(args)
         setup_logging(cfg.debug)
         logger.info(
-            "Starting pre-run checks and setup s6-overlay configuration for GPUStack..."
+            "Starting pre-run checks and setup s6-overlay configuration for Token Origin..."
         )
         s6_base_path = args.s6_base_path or "/etc/s6-overlay/s6-rc.d"
         enabled_services = determine_enabled_services(cfg)
