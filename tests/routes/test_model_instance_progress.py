@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -21,6 +22,7 @@ from gpustack.client.model_instance_client import ModelInstanceClient
 from gpustack.schemas.model_files import ModelFileStateEnum
 from gpustack.schemas.models import (
     BackendEnum,
+    DisaggregationSpec,
     DistributedServerCoordinateModeEnum,
     DistributedServers,
     ModelInstance,
@@ -31,9 +33,13 @@ from gpustack.schemas.models import (
     ModelInstanceStateEnum,
     ModelInstanceSubordinateWorker,
     ModelInstanceUpdate,
+    PDRevisionState,
+    RouterCPURejection,
+    SGLangRoutingPlan,
     SourceEnum,
 )
 from gpustack.schemas.principals import PrincipalType
+from gpustack.schemas.workers import WorkerStatus
 from gpustack.server.deps import get_session, get_tenant_context
 from gpustack.server.controllers import (
     sync_instance_files_state,
@@ -143,6 +149,7 @@ async def test_instance_deleted_watch_filters_private_changes(data):
         data=data,
         changed_fields={
             'model_config_snapshot': (None, {}),
+            'adapter_state': (None, {'motor_v1': {'next_id': 2}}),
             'state': ('running', 'error'),
         },
     )
@@ -205,9 +212,38 @@ async def _apply_report(instance, report):
         current_principal_id=None,
         org_role=None,
     )
+    worker_ids = {
+        wid
+        for wid in [
+            instance.worker_id,
+            *(
+                sw.worker_id
+                for sw in (
+                    (instance.distributed_servers.subordinate_workers or [])
+                    if instance.distributed_servers
+                    else []
+                )
+            ),
+        ]
+        if wid is not None
+    }
+    workers = [
+        SimpleNamespace(
+            id=wid,
+            name=f"worker-{wid}",
+            ip=f"10.0.0.{wid}",
+            advertise_address=None,
+            ifname="eth0",
+        )
+        for wid in sorted(worker_ids)
+    ]
     with (
         patch.object(ModelInstance, "one_by_id", AsyncMock(return_value=instance)),
         patch.object(ModelInstance, "save", AsyncMock()),
+        patch(
+            "gpustack.routes.model_instances.Worker.all_by_fields",
+            AsyncMock(return_value=workers),
+        ),
         patch(
             "gpustack.routes.model_instances.ModelInstanceService", return_value=service
         ),
@@ -221,6 +257,7 @@ async def test_state_report_preserves_controller_download_progress(progress):
     instance = new_model_instance(
         13, "qwen3-8b", 2, worker_id=2, state=ModelInstanceStateEnum.DOWNLOADING
     )
+    instance.cluster_id = 1
     instance.source = SourceEnum.HUGGING_FACE
     instance.huggingface_repo_id = "Qwen/Qwen3-8B"
     instance.download_progress = 97.95
@@ -250,17 +287,31 @@ async def test_state_report_preserves_controller_download_progress(progress):
     )
     service = MagicMock()
     service.update = AsyncMock()
+    workers = [
+        SimpleNamespace(
+            id=wid,
+            name=f"worker-{wid}",
+            ip=f"10.0.0.{wid}",
+            advertise_address=None,
+            ifname="eth0",
+        )
+        for wid in (1, 2, 3)
+    ]
     with (
         patch.object(
             ModelInstance, "one_by_id", AsyncMock(return_value=instance)
         ) as get,
+        patch(
+            "gpustack.routes.model_instances.Worker.all_by_fields",
+            AsyncMock(return_value=workers),
+        ),
         patch(
             "gpustack.routes.model_instances.ModelInstanceService", return_value=service
         ),
     ):
         await update_model_instance(session, ctx, instance.id, report)
 
-    get.assert_awaited_once_with(session, instance.id, for_update=True)
+    get.assert_awaited_once_with(session, instance.id, for_update=True, refresh=True)
     service.update.assert_awaited_once()
     updated = service.update.call_args.args[1]
     assert updated.download_progress == progress
@@ -438,7 +489,14 @@ def test_missing_workloads_keeps_legacy_contract():
     ],
 )
 def test_manifest_round_trips_through_existing_json_column(dialect, workloads):
-    servers = DistributedServers(workloads=workloads)
+    servers = DistributedServers(
+        workloads=workloads,
+        sglang_routing_plan=(
+            {"ranks": 2, "attention": True, "router": "native"}
+            if workloads == []
+            else None
+        ),
+    )
     column_type = ModelInstance.__table__.c.distributed_servers.type
     stored = column_type.bind_processor(dialect)(servers)
     restored = column_type.result_processor(dialect, None)(stored)
@@ -497,6 +555,7 @@ def test_headless_report_can_arrive_before_main():
         {'observations': []},
         {'preparation': {'pid': 123}},
         {'backend_version': '0.32.0'},
+        {'smg_create_attempt': 0},
     ],
 )
 def test_flat_workload_report_accepts_each_reporting_phase(fields):
@@ -511,6 +570,10 @@ def test_flat_workload_report_accepts_each_reporting_phase(fields):
         {'workloads': [], 'observations': []},
         {'preparation': {'pid': 123}, 'workloads': []},
         {'preparation': {'pid': 123}, 'observations': []},
+        {'smg_create_attempt': 0, 'observations': []},
+        {'smg_create_attempt': 1, 'workloads': []},
+        {'smg_create_attempt': 0, 'state_message': 'starting'},
+        {'smg_create_attempt': 0, 'preparation': {'pid': 123}},
     ],
 )
 def test_flat_workload_report_rejects_mixed_phases(fields):
@@ -563,8 +626,16 @@ def test_full_update_cannot_silently_discard_workload_report(field):
         )
 
 
+@pytest.fixture(scope="module")
+def _report_app():
+    app = FastAPI()
+    register_handlers(app)
+    app.include_router(routes.router, prefix="/model-instances")
+    return app
+
+
 @pytest.fixture
-def report_api(monkeypatch):
+def report_api(_report_app, monkeypatch):
     instance = new_model_instance(7, "instance", 1, worker_id=1, gpu_indexes=[0])
     instance.source = SourceEnum.LOCAL_PATH
     instance.created_at = instance.updated_at = datetime.now(timezone.utc)
@@ -619,9 +690,8 @@ def report_api(monkeypatch):
             )
         ),
     )
-    app = FastAPI()
-    register_handlers(app)
-    app.include_router(routes.router, prefix="/model-instances")
+    app = _report_app
+    monkeypatch.setattr(app, "dependency_overrides", {})
     session = MagicMock()
     app.dependency_overrides[get_session] = lambda: session
     session.get = AsyncMock(
@@ -642,6 +712,108 @@ def report_api(monkeypatch):
         service=service,
         session=session,
     )
+
+
+def _unbound_pd_api_model(api, monkeypatch):
+    api.instance.group_id = "1-v1"
+    api.instance.role = "prefill"
+    model = new_model(
+        1,
+        "test",
+        huggingface_repo_id="org/repo",
+        disaggregation=DisaggregationSpec(mode="vllm-nixl"),
+        pd_revision_state=None,
+    )
+    monkeypatch.setattr(routes.Model, "one_by_id", AsyncMock(return_value=model))
+    return model
+
+
+@pytest.mark.asyncio
+async def test_unbound_v23_pd_member_can_retry_and_launch_without_preview(
+    report_api, monkeypatch
+):
+    api = report_api
+    _unbound_pd_api_model(api, monkeypatch)
+    api.instance.distributed_servers = None
+    api.instance.state = ModelInstanceStateEnum.ERROR
+    monkeypatch.setattr(routes, "model_members_stale", AsyncMock(return_value=False))
+    payload = {
+        **api.instance.model_dump(mode="json"),
+        "state": "scheduled",
+        "restart_count": 1,
+    }
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        response = await client.put("/model-instances/7", json=payload)
+        assert response.status_code == 200, response.text
+        assert api.instance.state == "scheduled"
+        checked = await client.get("/model-instances/7?check_configuration=true")
+        assert checked.status_code == 200, checked.text
+
+    api.instance.distributed_servers = DistributedServers(workloads=[])
+    registered = await put(api, generation=1)
+    assert registered.status_code == 200, registered.text
+
+
+@pytest.mark.asyncio
+async def test_bound_registration_reads_launch_revision_with_pending_edits(
+    report_api, monkeypatch
+):
+    api = report_api
+    model = _unbound_pd_api_model(api, monkeypatch)
+    model.pd_revision_state = PDRevisionState(running_revision_id=11, execution_id="v1")
+    model.backend_parameters = ["--tensor-parallel-size=4"]
+    api.instance.pd_revision_id = 11
+    frozen = model.model_copy(
+        update={"backend_parameters": ["--tensor-parallel-size=1"]}
+    )
+    resolve = AsyncMock(return_value=frozen)
+    monkeypatch.setattr(routes, "load_pd_execution_model", resolve, raising=False)
+    monkeypatch.setattr(routes, "model_members_stale", AsyncMock(return_value=True))
+    validate = MagicMock()
+    monkeypatch.setattr(routes, "_validate_external_rank_layout", validate)
+
+    response = await put(api)
+
+    assert response.status_code == 200, response.text
+    resolve.assert_awaited_once_with(api.session, model, 11)
+    assert validate.call_args.args[1].backend_parameters == ["--tensor-parallel-size=1"]
+    assert model.backend_parameters == ["--tensor-parallel-size=4"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("binding", ["bound", "superseded", "orphan_group"])
+@pytest.mark.parametrize("principal", [PrincipalType.USER, PrincipalType.SYSTEM])
+async def test_pd_instance_delete_allows_bound_members_without_stale_check(
+    report_api, monkeypatch, binding, principal
+):
+    api = report_api
+    api.ctx.user.kind = principal
+    if principal == PrincipalType.USER:
+        api.ctx.is_platform_admin = True
+        api.ctx.scoped_cluster_id = None
+    model = _unbound_pd_api_model(api, monkeypatch)
+    api.instance.state = ModelInstanceStateEnum.RUNNING
+    api.instance.pd_revision_id = 11
+    api.instance.group_id = "1-prior" if binding == "orphan_group" else "1-v1"
+    model.pd_revision_state = PDRevisionState(
+        running_revision_id=11,
+        target_revision_id=12 if binding == "superseded" else None,
+        execution_id="next" if binding == "superseded" else "v1",
+    )
+    stale = AsyncMock(return_value=True)
+    monkeypatch.setattr(routes, "model_members_stale", stale)
+    api.service.delete = AsyncMock(return_value=True)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        response = await client.delete("/model-instances/7")
+
+    assert response.status_code == 200, response.text
+    api.service.delete.assert_awaited_once_with(api.instance)
+    stale.assert_not_awaited()
 
 
 async def put(api, items=None, generation=0, **fields):
@@ -684,6 +856,7 @@ def _legacy_report_instance(api):
         (BackendEnum.VLLM, '--enable-fault-tolerance'),
         (BackendEnum.VLLM, '--distributed-executor-backend=custom.Executor'),
         (BackendEnum.SGLANG, '--elastic-ep-backend=mooncake'),
+        ('vendor-sglang', '--elastic-ep-backend=mooncake'),
     ],
 )
 @pytest.mark.parametrize('group_recovery', [False, True])
@@ -691,6 +864,7 @@ async def test_running_member_uses_launch_policy_after_model_edit(
     report_api, monkeypatch, worker_id, backend, flag, group_recovery
 ):
     from gpustack.schemas.models import ModelConfigSnapshot
+    from gpustack.schemas.inference_backend import InferenceBackend
     from gpustack.utils.model_instance_workers import (
         requires_group_recovery,
         build_member_state_report,
@@ -708,9 +882,24 @@ async def test_running_member_uses_launch_policy_after_model_edit(
         huggingface_repo_id='org/repo',
         cluster_id=1,
         backend=backend,
+        owner_principal_id=api.instance.owner_principal_id,
         backend_parameters=[flag] if group_recovery else [],
     )
     monkeypatch.setattr(routes.Model, 'one_by_id', AsyncMock(return_value=model))
+    if backend == 'vendor-sglang':
+        monkeypatch.setattr(
+            InferenceBackend,
+            'one_by_fields',
+            AsyncMock(
+                side_effect=lambda _, fields: (
+                    InferenceBackend(
+                        backend_name=backend, backend_family=BackendEnum.SGLANG
+                    )
+                    if fields['owner_principal_id'] == model.owner_principal_id
+                    else None
+                )
+            ),
+        )
     api.ctx.user.worker.id = worker_id
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=api.app), base_url='http://test'
@@ -771,6 +960,121 @@ async def test_snapshot_cannot_change_server_recovery_policy(report_api, policy)
 
 
 @pytest.mark.asyncio
+async def test_running_vllm_reports_snapshot_after_family_removal(
+    report_api, monkeypatch
+):
+    api = report_api
+    _legacy_report_instance(api)
+    api.instance.backend = "vendor"
+    api.instance.distributed_servers.recovery_backend = BackendEnum.VLLM
+    api.instance.distributed_servers.group_recovery = True
+    lookup = AsyncMock(return_value=None)
+    monkeypatch.setattr(routes, "resolve_backend_family_name", lookup)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        response = await client.put(
+            "/model-instances/7/workload-report",
+            json={
+                "restart_count": 0,
+                "model_config_snapshot": {"backend_parameters": ["--tp=2"]},
+            },
+        )
+    assert response.status_code == 200, response.text
+    assert api.instance.model_config_snapshot.backend_parameters == ["--tp=2"]
+    routes.Model.one_by_id.assert_not_awaited()
+    lookup.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_worker_cannot_replace_the_recovery_engine(report_api):
+    api = report_api
+    _legacy_report_instance(api)
+    api.instance.backend = "vendor"
+    api.instance.distributed_servers.group_recovery = False
+    api.instance.distributed_servers.recovery_backend = BackendEnum.SGLANG
+    payload = api.instance.model_dump(mode="json")
+    payload["distributed_servers"]["recovery_backend"] = "vLLM"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        response = await client.put("/model-instances/7", json=payload)
+    assert response.status_code == 409
+    assert api.instance.distributed_servers.recovery_backend == BackendEnum.SGLANG
+    api.service.update.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('elastic_launch, expected', [(True, 200), (False, 409)])
+@pytest.mark.parametrize('role', [None, 'decode'])
+@pytest.mark.parametrize("recorded_engine", [None, BackendEnum.SGLANG])
+async def test_independent_sglang_snapshot_uses_scoped_family_and_launch_parameters(
+    report_api, monkeypatch, elastic_launch, expected, role, recorded_engine
+):
+    from gpustack.schemas.inference_backend import InferenceBackend
+    from gpustack.schemas.models import RoleSpec
+
+    api = report_api
+    _legacy_report_instance(api)
+    api.instance.backend = 'vendor-sglang'
+    api.instance.role = role
+    api.instance.distributed_servers.group_recovery = False
+    api.instance.distributed_servers.recovery_backend = recorded_engine
+    elastic = ['--elastic-ep-backend=mooncake']
+    model = new_model(
+        api.instance.model_id,
+        'sg',
+        huggingface_repo_id='org/sg',
+        backend='vLLM' if role else api.instance.backend,
+        owner_principal_id=api.instance.owner_principal_id,
+        backend_parameters=[] if elastic_launch else elastic,
+    )
+    if role:
+        model.roles = [
+            RoleSpec(
+                name=role,
+                backend=api.instance.backend,
+                backend_parameters=model.backend_parameters,
+            )
+        ]
+    monkeypatch.setattr(routes.Model, 'one_by_id', AsyncMock(return_value=model))
+    lookup = AsyncMock(
+        side_effect=lambda _, fields: (
+            InferenceBackend(
+                backend_name=api.instance.backend,
+                backend_family=BackendEnum.SGLANG,
+                owner_principal_id=model.owner_principal_id,
+            )
+            if fields['owner_principal_id'] == model.owner_principal_id
+            else None
+        )
+    )
+    monkeypatch.setattr(InferenceBackend, 'one_by_fields', lookup)
+    payload = ModelInstanceUpdate(**api.instance.model_dump()).model_dump(mode='json')
+    payload['model_config_snapshot'] = {
+        'backend_parameters': elastic if elastic_launch else []
+    }
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url='http://test'
+    ) as client:
+        response = await client.put('/model-instances/7', json=payload)
+    assert response.status_code == expected, response.text
+    if recorded_engine is None:
+        assert lookup.await_args.args[1] == {
+            'backend_name': api.instance.backend,
+            'owner_principal_id': model.owner_principal_id,
+        }
+    else:
+        lookup.assert_not_awaited()
+    if elastic_launch:
+        assert api.instance.model_config_snapshot.backend_parameters == elastic
+        assert api.instance.distributed_servers.group_recovery is False
+    else:
+        assert 'Launch configuration differs from recovery policy' in response.text
+        api.service.update.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('policy', [False, True])
 @pytest.mark.parametrize('missing', ['field', 'null', 'servers'])
 async def test_old_snapshot_cannot_erase_server_recovery_policy(
@@ -792,6 +1096,106 @@ async def test_old_snapshot_cannot_erase_server_recovery_policy(
         response = await client.put('/model-instances/7', json=payload)
     assert response.status_code == 200, response.text
     assert response.json()['distributed_servers']['group_recovery'] is policy
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('role', [None, 'decode'])
+@pytest.mark.parametrize(
+    'family,parameters,snapshot_round,stored,expected',
+    [
+        (None, [], None, None, False),
+        (BackendEnum.VLLM, [], None, None, True),
+        (BackendEnum.VLLM, ['--enable_elastic_ep'], None, None, False),
+        (BackendEnum.SGLANG, [], None, None, True),
+        (BackendEnum.SGLANG, ['--elastic-ep-backend=mooncake'], None, None, False),
+        (BackendEnum.SGLANG, [], 3, None, False),
+        (BackendEnum.SGLANG, [], 2, None, True),
+        (None, [], None, True, True),
+        (BackendEnum.SGLANG, [], None, False, False),
+    ],
+)
+async def test_legacy_recovery_backfill_uses_scoped_family_and_snapshot_round(
+    report_api, monkeypatch, role, family, parameters, snapshot_round, stored, expected
+):
+    from gpustack.schemas.inference_backend import InferenceBackend
+    from gpustack.schemas.models import (
+        ModelConfigSnapshot,
+        ModelInstanceLaunchIdentity,
+        RoleSpec,
+    )
+
+    api = report_api
+    _legacy_report_instance(api)
+    instance = api.instance
+    instance.backend = 'vendor-engine'
+    instance.role = role
+    instance.restart_count = 3
+    instance.distributed_servers.group_recovery = stored
+    model = new_model(
+        instance.model_id,
+        'engine',
+        huggingface_repo_id='org/engine',
+        backend=BackendEnum.VLLM if role else instance.backend,
+        owner_principal_id=41,
+        backend_parameters=[] if role else parameters,
+    )
+    if role:
+        model.roles = [
+            RoleSpec(name=role, backend=instance.backend, backend_parameters=parameters)
+        ]
+    if snapshot_round is not None:
+        instance.model_config_snapshot = ModelConfigSnapshot(
+            backend_parameters=['--elastic-ep-backend=mooncake'],
+            launch_identity=ModelInstanceLaunchIdentity(
+                instance_id=instance.id,
+                worker_id=instance.worker_id,
+                pid=15,
+                restart_count=snapshot_round,
+            ),
+        )
+    parent = AsyncMock(return_value=model)
+    monkeypatch.setattr(routes.Model, 'one_by_id', parent)
+    lookup = AsyncMock(
+        side_effect=lambda _, fields: (
+            InferenceBackend(backend_name=instance.backend, backend_family=family)
+            if family and fields['owner_principal_id'] == 41
+            else None
+        )
+    )
+    monkeypatch.setattr(InferenceBackend, 'one_by_fields', lookup)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url='http://test'
+    ) as client:
+        result = await client.get('/model-instances/7')
+
+    assert result.status_code == 200, result.text
+    assert result.json()['distributed_servers']['group_recovery'] is expected
+    assert instance.distributed_servers.group_recovery is expected
+    if stored is None:
+        assert [call.args[1] for call in lookup.await_args_list] == [
+            {'backend_name': instance.backend, 'owner_principal_id': owner}
+            for owner in (None, 41)
+        ]
+    else:
+        parent.assert_not_awaited()
+        lookup.assert_not_awaited()
+
+
+@pytest.mark.parametrize('role', [None, 'decode'])
+@pytest.mark.parametrize('stored', [None, False, True])
+def test_unhydrated_independent_legacy_round_does_not_guess_vllm(
+    report_api, role, stored
+):
+    from gpustack.utils.model_instance_workers import requires_group_recovery
+
+    _legacy_report_instance(report_api)
+    instance = report_api.instance
+    instance.backend = 'vendor-engine'
+    instance.role = role
+    instance.distributed_servers.group_recovery = stored
+
+    assert requires_group_recovery(instance) is (stored is True)
 
 
 @pytest.mark.asyncio
@@ -853,10 +1257,12 @@ async def test_member_report_uses_shared_preparation_for_each_legacy_member(
             json={
                 'restart_count': 0,
                 'state': 'starting',
+                'smg_create_attempt': None,
                 'preparation': preparation,
             },
         )
     assert response.status_code == 200, response.text
+    assert 'smg_create_attempt' not in api.service.update.await_args.args[1]
     member = (
         api.instance
         if worker_id == 1
@@ -901,7 +1307,7 @@ async def test_member_report_keeps_managed_instance_authority(report_api, fields
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('field', ['workloads', 'observations'])
+@pytest.mark.parametrize('field', ['workloads', 'observations', 'smg_create_attempt'])
 async def test_member_report_cannot_register_managed_tasks_for_legacy(
     report_api, field
 ):
@@ -912,7 +1318,10 @@ async def test_member_report_cannot_register_managed_tasks_for_legacy(
     ) as client:
         response = await client.put(
             '/model-instances/7/workload-report',
-            json={'restart_count': 0, field: []},
+            json={
+                'restart_count': 0,
+                field: 0 if field == 'smg_create_attempt' else [],
+            },
         )
     assert response.status_code == 400, response.text
     api.service.update.assert_not_awaited()
@@ -969,6 +1378,61 @@ async def test_legacy_worker_reports_respect_maintenance_serving_path(
     assert api.instance.port == 23456
     if reported == "error":
         assert api.instance.state_message == state_message
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("group_recovery", [False, True])
+@pytest.mark.parametrize(
+    "mode, proxy_address, unreachable, expected",
+    [
+        ("worker", None, True, "unreachable"),
+        ("worker", "http://proxy", False, "running"),
+        ("tunnel", None, False, "unreachable"),
+        ("tunnel", "http://proxy", True, "unreachable"),
+        ("tunnel", "http://proxy", False, "running"),
+        ("direct", None, True, "running"),
+    ],
+)
+async def test_legacy_worker_readiness_requires_reachable_serving_path(
+    report_api, group_recovery, mode, proxy_address, unreachable, expected
+):
+    api = report_api
+    if group_recovery:
+        _legacy_report_instance(api)
+        api.instance.distributed_servers.group_recovery = True
+    else:
+        api.instance.distributed_servers = None
+    api.instance.state = ModelInstanceStateEnum.UNREACHABLE
+    api.instance.state_message = "Worker is unreachable from the server"
+    worker = SimpleNamespace(
+        id=1,
+        cluster_id=1,
+        system_principal_id=api.ctx.user.id,
+        deleted_at=None,
+        state="ready",
+        proxy_mode=mode,
+        proxy_address=proxy_address,
+        unreachable=unreachable,
+        maintenance=None,
+    )
+    api.session.get.side_effect = None
+    api.session.get.return_value = worker
+    payload = dict(state="running", state_message="", port=23456)
+    path = "/model-instances/7"
+    if group_recovery:
+        path += "/workload-report"
+        payload.update(restart_count=0, preparation={"port": payload.pop("port")})
+    else:
+        payload = api.instance.model_dump(mode="json") | payload
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        response = await client.put(path, json=payload)
+    assert response.status_code == 200, response.text
+    assert api.instance.state == expected
+    assert api.instance.port == 23456
+    if expected == "unreachable":
+        assert api.instance.state_message == "Worker is unreachable from the server"
 
 
 @pytest.mark.asyncio
@@ -1465,6 +1929,9 @@ async def test_legacy_update_cannot_enable_managed_path(report_api):
 @pytest.mark.asyncio
 async def test_create_cannot_bypass_manifest_registration(report_api):
     api = report_api
+    api.ctx.user.kind = PrincipalType.USER
+    api.ctx.is_platform_admin = True
+    api.ctx.scoped_cluster_id = None
     payload = api.instance.model_dump(mode="json")
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=api.app), base_url="http://test"
@@ -1744,10 +2211,25 @@ async def test_managed_preparation_failure_before_manifest_is_reportable(report_
 
 
 @pytest.mark.asyncio
-async def test_external_rank_registration_matches_allocation(report_api, monkeypatch):
+@pytest.mark.parametrize('backend', ['vLLM', 'vendor-vllm'])
+async def test_external_rank_registration_matches_allocation(
+    report_api, monkeypatch, backend
+):
+    from gpustack.schemas.inference_backend import InferenceBackend
     from gpustack.schemas.models import BackendEnum, PortBand
 
+    if backend == 'vendor-vllm':
+        monkeypatch.setattr(
+            InferenceBackend,
+            'one_by_fields',
+            AsyncMock(
+                return_value=InferenceBackend(
+                    backend_name=backend, backend_family=BackendEnum.VLLM
+                )
+            ),
+        )
     api = report_api
+    api.instance.backend = backend
     api.instance.gpu_indexes = [0, 1, 2, 3]
     api.instance.distributed_servers.subordinate_workers[0].gpu_indexes = [0, 1, 2, 3]
     api.instance.named_ports = {'_vllm_external_api': PortBand(base=41000, count=2)}
@@ -1759,7 +2241,7 @@ async def test_external_rank_registration_matches_allocation(report_api, monkeyp
                 1,
                 'moe',
                 huggingface_repo_id='org/moe',
-                backend=BackendEnum.VLLM,
+                backend=backend,
                 backend_parameters=[
                     '--data-parallel-external-lb',
                     '--dp=2',
@@ -1785,13 +2267,50 @@ async def test_external_rank_registration_matches_allocation(report_api, monkeyp
             name=f'worker-{worker_id}',
             dp_rank_placements=placements,
         )
-        if worker_id == 2:
-            bad = dict(
-                item, dp_rank_placements=[dict(p, node_rank=2) for p in placements]
-            )
+        invalid = (
+            [{'api_port': 41999}, {'gpu_indexes': [0, 4]}]
+            if worker_id == 1
+            else [{'node_rank': 2}]
+        )
+        for change in invalid:
+            bad_placements = [{**placements[0], **change}, placements[1]]
+            bad = dict(item, dp_rank_placements=bad_placements)
             assert (await put(api, [bad])).status_code == 400
         assert (await put(api, [item])).status_code == 200
     assert len(api.instance.distributed_servers.workloads) == 2
+
+
+@pytest.mark.asyncio
+async def test_external_registration_rejects_a_removed_backend_family(
+    report_api, monkeypatch
+):
+    from gpustack.schemas.inference_backend import InferenceBackend
+    from gpustack.schemas.models import PortBand
+
+    api = report_api
+    backend = 'vendor-vllm'
+    api.instance.backend = backend
+    api.instance.gpu_indexes = [0]
+    api.instance.port = 40000
+    api.instance.ports = [40000, 40001]
+    api.instance.named_ports = {'_vllm_external_api': PortBand(base=40000, count=2)}
+    monkeypatch.setattr(InferenceBackend, 'one_by_fields', AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        routes.Model,
+        'one_by_id',
+        AsyncMock(
+            return_value=new_model(
+                1,
+                'moe',
+                huggingface_repo_id='org/moe',
+                backend=backend,
+                backend_parameters=['--data-parallel-external-lb', '--dp=2', '--tp=1'],
+            )
+        ),
+    )
+    response = await put(api, [new_model_instance_workload()])
+    assert response.status_code == 409, response.text
+    assert api.instance.distributed_servers.workloads == []
 
 
 @pytest.mark.asyncio
@@ -1835,6 +2354,7 @@ async def test_manager_and_backend_preparation_use_real_report_api(report_api):
     assert api.instance.state == ModelInstanceStateEnum.INITIALIZING
     assert api.instance.port == 41000
     backend = SimpleNamespace(
+        _backend_family=BackendEnum.VLLM,
         _clientset=client,
         _model_instance=api.instance.model_copy(deep=True),
         _worker=SimpleNamespace(id=1),
@@ -2072,6 +2592,24 @@ def test_legacy_stop_guard_round_trips_in_existing_json_column(dialect):
     assert restored.workloads is None
 
 
+@pytest.mark.parametrize('dialect', [mysql.dialect(), postgresql.dialect()])
+def test_router_rejection_reads_single_worker_from_existing_json(dialect):
+    legacy = json.dumps(
+        {'router_cpu_rejection': {'worker_id': 1, 'message': 'OutOfcpu'}}
+    )
+    column = ModelInstance.__table__.c.distributed_servers.type
+    read = column.result_processor(dialect, None)
+
+    restored = read(legacy)
+
+    assert restored.router_cpu_rejection.worker_ids == [1]
+    assert restored.router_cpu_rejection.message == 'OutOfcpu'
+    assert not restored.router_cpu_rejection.retry_pending
+    stored = column.bind_processor(dialect)(restored)
+    assert json.loads(stored)['router_cpu_rejection']['worker_ids'] == [1]
+    assert read(stored) == restored
+
+
 def _sg_component(kind='sglang_engine', worker_id=1, **fields):
     from gpustack.schemas.models import ModelInstanceWorkload
 
@@ -2106,7 +2644,7 @@ def test_sglang_component_has_no_fake_gpu_placements(fields):
         ('sglang_engine', {'attempt': 1}),
         ('sglang_engine', {'stop_requested': True}),
         ('sglang_engine', {'metrics_port': 40001}),
-        ('sglang_smg', {'api_port': 40000}),
+        ('sglang_smg', {'metrics_port': 40001}),
         ('sglang_smg', {'api_port': 40000, 'metrics_port': 40000}),
         ('sglang_smg', {'api_port': 40000, 'metrics_port': 40001, 'dp_size': 2}),
     ],
@@ -2114,6 +2652,19 @@ def test_sglang_component_has_no_fake_gpu_placements(fields):
 def test_sglang_component_rejects_invalid_shape(kind, fields):
     with pytest.raises(ValidationError):
         _sg_component(kind, **fields)
+
+
+@pytest.mark.parametrize(
+    'router_version,metrics_port',
+    [(None, None), ('0.3.2', None), ('0.1.0', 40002)],
+)
+def test_sglang_smg_metrics_must_match_local_router(router_version, metrics_port):
+    engine = _sg_component(
+        api_port=40000, dp_size=2, image='runner', router_version=router_version
+    )
+    smg = _sg_component('sglang_smg', api_port=40001, metrics_port=metrics_port)
+    with pytest.raises(ValidationError, match='SMG metrics'):
+        DistributedServers(workloads=[smg, engine])
 
 
 def test_sglang_component_cannot_mix_rank_placements_or_ports():
@@ -2170,6 +2721,125 @@ def test_component_report_preserves_server_recovery_state(report_api):
         )
 
 
+@pytest.mark.asyncio
+async def test_smg_create_claim_survives_reports_and_old_snapshots(report_api):
+    api = report_api
+    api.instance.state = ModelInstanceStateEnum.STARTING
+    api.instance.distributed_servers.workloads = [
+        _sg_component(api_port=40000, dp_size=2),
+        _sg_component('sglang_smg', api_port=40001, metrics_port=40002),
+    ]
+    plan = SGLangRoutingPlan(ranks=2, attention=True, router='legacy')
+    api.instance.distributed_servers.sglang_routing_plan = plan
+    payload = api.instance.model_dump(mode='json')
+    payload['distributed_servers'].pop('smg_create_attempt', None)
+    payload['distributed_servers'].pop('sglang_routing_plan')
+    claim = {'restart_count': 0, 'smg_create_attempt': 0}
+    path = '/model-instances/7/workload-report'
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url='http://test'
+    ) as client:
+        first = await client.put(path, json=claim)
+        assert first.status_code == 200, first.text
+        assert first.json()['distributed_servers']['smg_create_attempt'] == 0
+        assert (await client.put(path, json=claim)).status_code == 409
+        assert (await client.put('/model-instances/7', json=payload)).status_code == 200
+        payload['distributed_servers']['sglang_routing_plan'] = {
+            **plan.model_dump(),
+            'ranks': 4,
+        }
+        assert (await client.put('/model-instances/7', json=payload)).status_code == 409
+        payload['distributed_servers'].pop('sglang_routing_plan')
+        payload['distributed_servers']['smg_create_attempt'] = 1
+        assert (await client.put('/model-instances/7', json=payload)).status_code == 409
+    tasks = api.instance.distributed_servers.workloads
+    assert (await put(api, tasks)).status_code == 200
+    assert api.instance.distributed_servers.smg_create_attempt == 0
+    assert api.instance.distributed_servers.sglang_routing_plan == plan
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    'message,expected',
+    [
+        ('SMG creation is blocked. Upgrade the Server to support Router attempts.', ''),
+        ('Engine diagnostic', 'Engine diagnostic'),
+    ],
+)
+async def test_smg_create_claim_clears_only_upgrade_message(
+    report_api, message, expected
+):
+    api = report_api
+    api.instance.state = ModelInstanceStateEnum.STARTING
+    api.instance.state_message = message
+    api.instance.distributed_servers.workloads = [
+        _sg_component(api_port=40000, dp_size=2),
+        _sg_component('sglang_smg', api_port=40001, metrics_port=40002),
+    ]
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url='http://test'
+    ) as client:
+        response = await client.put(
+            '/model-instances/7/workload-report',
+            json={'restart_count': 0, 'smg_create_attempt': 0},
+        )
+    assert response.status_code == 200, response.text
+    assert response.json()['state_message'] == expected
+    assert api.instance.state == ModelInstanceStateEnum.STARTING
+
+
+@pytest.mark.parametrize(
+    'changed',
+    [
+        'generation',
+        'attempt',
+        'owner',
+        'stop',
+        'drain',
+        'running',
+        'instance_running',
+        'instance_error',
+        'instance_stop',
+        'deleted',
+    ],
+)
+def test_smg_create_claim_requires_current_pending_attempt(report_api, changed):
+    api = report_api
+    api.instance.state = ModelInstanceStateEnum.STARTING
+    smg = _sg_component('sglang_smg', api_port=40001, metrics_port=40002)
+    api.instance.distributed_servers.workloads = [
+        _sg_component(api_port=40000, dp_size=2),
+        smg,
+    ]
+    if changed == 'generation':
+        api.instance.restart_count = 1
+    elif changed == 'attempt':
+        smg.component.attempt = 1
+    elif changed == 'owner':
+        api.ctx.user.worker.id = 2
+    elif changed == 'stop':
+        smg.component.stop_requested = True
+    elif changed == 'drain':
+        api.instance.draining_since = datetime.now(timezone.utc)
+    elif changed == 'instance_running':
+        api.instance.state = ModelInstanceStateEnum.RUNNING
+    elif changed == 'instance_error':
+        api.instance.state = ModelInstanceStateEnum.ERROR
+    elif changed == 'instance_stop':
+        api.instance.distributed_servers.stop_requested = True
+    elif changed == 'deleted':
+        api.instance.deleted_at = datetime.now(timezone.utc)
+    else:
+        smg.state = ModelInstanceWorkloadStateEnum.RUNNING
+    with pytest.raises(ConflictException):
+        routes._merge_workload_report(
+            api.instance,
+            api.ctx,
+            ModelInstanceMemberReport(restart_count=0, smg_create_attempt=0),
+        )
+    assert api.instance.distributed_servers.smg_create_attempt is None
+
+
 @pytest.mark.parametrize(
     'change', ['attempt', 'stop', 'missing_engine', 'secondary_smg', 'primary_headless']
 )
@@ -2210,6 +2880,8 @@ def test_first_component_report_rejects_invalid_local_contract(report_api, chang
     'backend,parameters,expected',
     [
         ('SGLang', ['--dp=4'], 200),
+        ('vendor-sglang', ['--dp=4'], 200),
+        ('unbound-sglang', ['--dp=4'], 400),
         ('vLLM', ['--dp=4'], 400),
         ('SGLang', ['--tp=4'], 400),
         ('SGLang', ['--dp=2'], 400),
@@ -2219,14 +2891,31 @@ def test_first_component_report_rejects_invalid_local_contract(report_api, chang
 async def test_first_component_registration_checks_model_and_reserved_ports(
     report_api, monkeypatch, backend, parameters, expected
 ):
+    from gpustack.schemas.inference_backend import InferenceBackend
+
     model = new_model(
         1,
         'sg',
         huggingface_repo_id='org/sg',
         backend=backend,
+        owner_principal_id=report_api.instance.owner_principal_id,
         backend_parameters=parameters,
     )
     monkeypatch.setattr(routes.Model, 'one_by_id', AsyncMock(return_value=model))
+    monkeypatch.setattr(
+        InferenceBackend,
+        'one_by_fields',
+        AsyncMock(
+            side_effect=lambda _, fields: (
+                InferenceBackend(
+                    backend_name=backend, backend_family=BackendEnum.SGLANG
+                )
+                if backend == 'vendor-sglang'
+                and fields['owner_principal_id'] == model.owner_principal_id
+                else None
+            )
+        ),
+    )
     report_api.instance.port = 40000
     report_api.instance.ports = [40000, 40001, 40002]
     items = [
@@ -2413,14 +3102,14 @@ async def test_visible_dashboard_keeps_missing_grafana_configuration_error(
 @pytest.mark.parametrize(
     'fields',
     [
-        {'image': 'runner-image'},
         {'router_version': '0.3.2'},
+        {'image': '   '},
         {'image': '', 'router_version': '0.3.2'},
         {'image': '   ', 'router_version': '0.3.2'},
         {'image': 'runner-image', 'router_version': 'unknown'},
     ],
 )
-def test_engine_component_image_evidence_requires_a_known_pair(fields):
+def test_engine_component_image_evidence_rejects_invalid_values(fields):
     with pytest.raises(ValidationError):
         _sg_component(api_port=40000, dp_size=4, **fields)
 
@@ -2441,11 +3130,56 @@ def test_engine_component_image_evidence_is_optional_and_never_on_cpu():
         )
 
 
-@pytest.mark.parametrize('change', ['image', 'version', 'erase'])
-def test_registered_engine_image_evidence_is_immutable(report_api, change):
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    'router_version,metrics_port', [(None, 40002), ('0.3.2', 40002), ('0.1.0', None)]
+)
+async def test_engine_registration_persists_image_with_optional_router_version(
+    report_api, monkeypatch, router_version, metrics_port
+):
+    api = report_api
+    native = router_version == '0.1.0'
+    image = 'gpustack/runner:cuda13.0-sglang1.0.0' if native else 'vendor/sglang:ppu'
+    model = new_model(
+        1,
+        'sg',
+        huggingface_repo_id='org/sg',
+        backend='SGLang',
+        image_name=None if native else image,
+        backend_version='1.0.0' if native else None,
+        owner_principal_id=api.instance.owner_principal_id,
+        backend_parameters=['--dp=4'],
+    )
+    monkeypatch.setattr(routes.Model, 'one_by_id', AsyncMock(return_value=model))
+    api.instance.port = 40000
+    api.instance.ports = [40000, 40001] + ([metrics_port] if metrics_port else [])
     items = [
         _sg_component(
-            api_port=40000, dp_size=4, image='selected-image', router_version='0.3.2'
+            api_port=40000, dp_size=4, image=image, router_version=router_version
+        ).model_dump(mode='json'),
+        _sg_component(
+            'sglang_smg', api_port=40001, metrics_port=metrics_port
+        ).model_dump(mode='json'),
+    ]
+    response = await put(api, items)
+    assert response.status_code == 200, response.text
+    engine, smg = api.instance.distributed_servers.workloads
+    assert engine.component.image == image
+    assert engine.component.router_version == router_version
+    assert smg.component.metrics_port == metrics_port
+
+
+@pytest.mark.parametrize('change', ['image', 'version', 'erase'])
+@pytest.mark.parametrize('router_version', [None, '0.3.2'])
+def test_registered_engine_image_evidence_is_immutable(
+    report_api, change, router_version
+):
+    items = [
+        _sg_component(
+            api_port=40000,
+            dp_size=4,
+            image='selected-image',
+            router_version=router_version,
         ),
         _sg_component('sglang_smg', api_port=40001, metrics_port=40002),
     ]
@@ -2459,10 +3193,12 @@ def test_registered_engine_image_evidence_is_immutable(report_api, change):
     if change == 'image':
         payload[0].component.image = 'different-image'
     elif change == 'version':
-        payload[0].component.router_version = 'unknown'
+        payload[0].component.router_version = (
+            '0.3.2' if router_version is None else None
+        )
     else:
         payload[0].component.image = payload[0].component.router_version = None
-    with pytest.raises((ConflictException, ValidationError)):
+    with pytest.raises(ConflictException):
         routes._merge_workload_report(
             report_api.instance,
             report_api.ctx,
@@ -2471,6 +3207,7 @@ def test_registered_engine_image_evidence_is_immutable(report_api, change):
             ),
         )
     assert items[0].component.image == 'selected-image'
+    assert items[0].component.router_version == router_version
 
 
 @pytest.fixture
@@ -2957,10 +3694,20 @@ async def test_snapshot_cannot_forge_or_clear_server_stop_release(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     'intent',
-    [{'stop_requested': True}, {'group_recovery': False}, {'group_recovery': True}],
+    [
+        {'stop_requested': True},
+        {'smg_create_attempt': 0},
+        {'sglang_routing_plan': {'ranks': 2, 'attention': True, 'router': 'native'}},
+        {'group_recovery': False},
+        {'group_recovery': True},
+        {'router_cpu_rejection': {'worker_ids': [1], 'message': 'OutOfcpu'}},
+    ],
 )
 async def test_create_cannot_supply_server_recovery_intent(report_api, intent):
     api = report_api
+    api.ctx.user.kind = PrincipalType.USER
+    api.ctx.is_platform_admin = True
+    api.ctx.scoped_cluster_id = None
     payload = api.instance.model_dump(mode="json")
     payload["distributed_servers"]["workloads"] = None
     payload['distributed_servers'].update(intent)
@@ -2970,6 +3717,435 @@ async def test_create_cannot_supply_server_recovery_intent(report_api, intent):
     ) as client:
         response = await client.post("/model-instances", json=payload)
     assert response.status_code == 400, response.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('method', ['POST', 'PUT'])
+async def test_external_requests_cannot_claim_router_recovery_names(report_api, method):
+    api = report_api
+    if method == 'POST':
+        api.ctx.user.kind = PrincipalType.USER
+        api.ctx.is_platform_admin = True
+        api.ctx.scoped_cluster_id = None
+    payload = api.instance.model_dump(mode='json')
+    payload['name'] = 'router-7-1-rr'
+    payload['distributed_servers'] = None
+    path = '/model-instances' if method == 'POST' else '/model-instances/7'
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url='http://test'
+    ) as client:
+        response = await client.request(method, path, json=payload)
+
+    assert response.status_code == 400, response.text
+    assert response.json()['message'] == 'Router recovery workload names are reserved'
+    api.service.update.assert_not_awaited()
+
+
+@pytest.fixture
+def router_report_api(report_api, monkeypatch):
+    from gpustack.schemas.models import ComputedResourceClaim
+    from gpustack.server.services import ModelInstanceService
+
+    api = report_api
+    row = api.instance
+    row.role = 'router'
+    row.state = ModelInstanceStateEnum.STARTING
+    row.distributed_servers = DistributedServers()
+    row.port = 40000
+    row.ports = [40000]
+    row.computed_resource_claim = ComputedResourceClaim(ram=1024, cpu_millicores=2000)
+    api.session.get.side_effect = None
+    api.session.get.return_value = SimpleNamespace(
+        id=1,
+        cluster_id=1,
+        system_principal_id=10,
+        deleted_at=None,
+        state='ready',
+        unreachable=False,
+        status=WorkerStatus(supports_router_cpu_recovery=True),
+    )
+    model = new_model(1, 'test', huggingface_repo_id='org/repo', cluster_id=1)
+    model.replicas = 1
+    model.restart_on_error = True
+    monkeypatch.setattr(routes.Model, 'one_by_id', AsyncMock(return_value=model))
+    monkeypatch.setattr(
+        routes.Worker,
+        'all_by_fields',
+        AsyncMock(
+            return_value=[
+                SimpleNamespace(
+                    id=1,
+                    name='worker-1',
+                    ip='10.0.0.1',
+                    advertise_address=None,
+                    ifname='eth0',
+                )
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        routes.ModelInstance, 'all_by_field', AsyncMock(return_value=[row])
+    )
+    api.session.commit = AsyncMock()
+    service = ModelInstanceService(api.session)
+    api.service.prepare_router_cpu_recovery = service.prepare_router_cpu_recovery
+    monkeypatch.setattr(ModelInstanceService, 'update', api.service.update)
+    api.model = model
+    return api
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    'change, expected',
+    [
+        ({}, 200),
+        ({'restart_count': 2}, 409),
+        ({'state': ModelInstanceStateEnum.STARTING}, 409),
+        ({'worker_id': 2}, 409),
+        ({'name': 'replacement'}, 409),
+    ],
+)
+async def test_periodic_health_failure_only_updates_the_observed_running_round(
+    report_api, change, expected
+):
+    api = report_api
+    row = api.instance
+    row.distributed_servers = None
+    row.restart_count = 1
+    row.state = ModelInstanceStateEnum.RUNNING
+    payload = row.model_dump(mode='json')
+    payload.update(state='error', state_message='Inference health check failed.')
+    for key, value in change.items():
+        setattr(row, key, value)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url='http://test'
+    ) as client:
+        response = await client.put('/model-instances/7', json=payload)
+
+    assert response.status_code == expected, response.text
+    api.lookup.assert_awaited_once_with(api.session, 7, for_update=True, refresh=True)
+    if expected == 200:
+        assert row.state == ModelInstanceStateEnum.ERROR
+    else:
+        api.service.update.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('state', ['initializing', 'error'])
+async def test_conductor_snapshot_preserves_scheduler_cpu_claim(
+    router_report_api, state
+):
+    api = router_report_api
+    row = api.instance
+    row.role = 'kv-conductor'
+    row.state = ModelInstanceStateEnum.SCHEDULED
+    row.group_id = None
+    payload = row.model_dump(mode='json')
+    payload['state'] = state
+    payload['computed_resource_claim']['cpu_millicores'] = 1000
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url='http://test'
+    ) as client:
+        response = await client.put('/model-instances/7', json=payload)
+
+    assert response.status_code == 200, response.text
+    assert row.state == ModelInstanceStateEnum(state)
+    assert row.computed_resource_claim.cpu_millicores == 2000
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('subordinate_workers', [None, []], ids=['null', 'empty-list'])
+@pytest.mark.parametrize('state', ['starting', 'running', 'unreachable'])
+@pytest.mark.parametrize(
+    'restart_on_error, supports_recovery',
+    [(True, True), (True, False), (True, None), (False, True)],
+)
+async def test_router_cpu_rejection_waits_for_stop_before_requeuing(
+    router_report_api, restart_on_error, supports_recovery, subordinate_workers, state
+):
+    from gpustack.server.controllers import ModelController
+
+    api = router_report_api
+    api.model.restart_on_error = restart_on_error
+    row = api.instance
+    previous_name = row.name
+    row.state = ModelInstanceStateEnum(state)
+    row.distributed_servers.subordinate_workers = subordinate_workers
+    if state == 'starting':
+        row.distributed_servers.router_cpu_rejection = RouterCPURejection(
+            worker_ids=[2], message='Earlier rejection'
+        )
+    api.session.get.return_value.status = (
+        None
+        if supports_recovery is None
+        else (
+            WorkerStatus(supports_router_cpu_recovery=True)
+            if supports_recovery
+            else WorkerStatus()
+        )
+    )
+
+    payload = row.model_dump(mode='json')
+    # A legacy Worker may not know the CPU field in the JSON claim.
+    payload['computed_resource_claim'].pop('cpu_millicores')
+    payload.update(
+        state='error',
+        state_message=(
+            "Pod was rejected: Node didn't have enough resource: cpu, "
+            "requested: 2000, used: 6575, capacity: 8000"
+        ),
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url='http://test'
+    ) as client:
+        response = await client.put('/model-instances/7', json=payload)
+        assert response.status_code == 200, response.text
+        assert row.worker_id == 1
+        assert row.name == previous_name
+        assert row.state == ModelInstanceStateEnum.ERROR
+        assert row.state_message == f"OutOfcpu: {payload['state_message']}"
+        assert row.computed_resource_claim.cpu_millicores == 2000
+        guard = row.distributed_servers.legacy_stop
+        if not restart_on_error or not supports_recovery:
+            assert guard is None
+            if restart_on_error:
+                restart = row.model_dump(mode='json')
+                restart.update(state='scheduled', state_message='', restart_count=1)
+                assert (
+                    await client.put('/model-instances/7', json=restart)
+                ).status_code == 200
+                assert row.state == ModelInstanceStateEnum.SCHEDULED
+                assert row.worker_id == 1
+                assert row.name == previous_name
+            return
+        assert guard.worker_ids == [1]
+
+        api.service.update.reset_mock()
+        assert (await client.put('/model-instances/7', json=payload)).status_code == 200
+        api.service.update.assert_not_awaited()
+
+        # Verify the controller observes both the failure and its stop ACK.
+        await ModelController._sync_managed_model_instances(
+            None, api.session, api.model
+        )
+        assert row.worker_id == 1 and row.restart_count == 0
+        assert row.name == previous_name
+        stale = {**payload, 'state': 'scheduled', 'restart_count': 1}
+        assert (await client.put('/model-instances/7', json=stale)).status_code == 409
+        response = await client.post(
+            '/model-instances/7/stop-confirmation',
+            json={'token': str(guard.token), 'restart_count': 0},
+        )
+        assert response.status_code == 200, response.text
+        await ModelController._sync_managed_model_instances(
+            None, api.session, api.model
+        )
+
+    assert row.state == ModelInstanceStateEnum.PENDING
+    assert row.state_message.startswith('OutOfcpu:')
+    assert row.restart_count == 1
+    assert row.name != previous_name
+    assert row.name == 'router-7-1-rr'
+    assert row.worker_id is row.computed_resource_claim is row.port is row.ports is None
+    assert row.distributed_servers.legacy_stop is None
+    assert row.distributed_servers.router_cpu_rejection.worker_ids == (
+        [1, 2] if state == 'starting' else [1]
+    )
+    assert row.distributed_servers.router_cpu_rejection.retry_pending
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    'current_worker,current_generation,current_state',
+    [
+        (2, 1, 'running'),
+        (1, 1, 'starting'),
+        (1, 1, 'running'),
+        (1, 0, 'scheduled'),
+    ],
+)
+async def test_stale_router_cpu_report_does_not_write_instance(
+    router_report_api, current_worker, current_generation, current_state
+):
+    api = router_report_api
+    row = api.instance
+    payload = row.model_dump(mode='json')
+    payload.update(state='error', state_message='OutOfcpu', role=None, restart_count=0)
+    row.worker_id = current_worker
+    row.restart_count = current_generation
+    row.state = ModelInstanceStateEnum(current_state)
+    before = row.model_dump()
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url='http://test'
+    ) as client:
+        response = await client.put('/model-instances/7', json=payload)
+
+    assert response.status_code == 409, response.text
+    api.session.get.assert_awaited_once()
+    api.lookup.assert_awaited_once_with(api.session, 7, for_update=True, refresh=True)
+    api.service.update.assert_not_awaited()
+    assert row.model_dump() == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('serving_path_available', [True, False])
+async def test_running_router_clears_history_without_blocking_startup(
+    router_report_api, serving_path_available
+):
+    api = router_report_api
+    row = api.instance
+    row.state = ModelInstanceStateEnum.SCHEDULED
+    row.restart_count = 2
+    row.distributed_servers.router_cpu_rejection = RouterCPURejection(
+        worker_ids=[2, 3], message='OutOfcpu'
+    )
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url='http://test'
+    ) as client:
+        stale = row.model_dump(mode='json')
+        stale.update(state='running', restart_count=1, distributed_servers=None)
+        rejected = await client.put('/model-instances/7', json=stale)
+        assert rejected.status_code == 409, rejected.text
+        api.service.update.assert_not_awaited()
+
+        for state in ('initializing', 'starting', 'running'):
+            if state == 'running' and not serving_path_available:
+                api.session.get.return_value.state = 'maintenance'
+                api.session.get.return_value.proxy_mode = 'tunnel'
+                api.session.get.return_value.proxy_address = None
+            payload = row.model_dump(mode='json')
+            payload.update(state=state, distributed_servers=None, state_message='')
+            response = await client.put('/model-instances/7', json=payload)
+            assert response.status_code == 200, response.text
+            running = state == 'running' and serving_path_available
+            expected = 'unreachable' if state == 'running' and not running else state
+            assert row.state == expected
+            history = row.distributed_servers.router_cpu_rejection
+            assert (history is None) == running
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    'sender, reported_worker, generation, reported_state',
+    [
+        pytest.param(1, 1, 1, 'starting', id='old-worker'),
+        pytest.param(1, 2, 2, 'starting', id='wrong-sender'),
+        pytest.param(2, 2, 1, 'starting', id='old-generation'),
+        pytest.param(2, 2, 3, 'starting', id='unexpected-next-generation'),
+        pytest.param(2, 2, 2, 'scheduled', id='delayed-local-restart'),
+    ],
+)
+async def test_running_router_rejects_stale_status_without_recovery_history(
+    router_report_api, sender, reported_worker, generation, reported_state
+):
+    api = router_report_api
+    row = api.instance
+    row.state = ModelInstanceStateEnum.RUNNING
+    row.worker_id = 2
+    row.restart_count = 2
+    api.ctx.user.worker.id = sender
+    before = row.model_dump()
+    payload = row.model_dump(mode='json')
+    payload.update(
+        state=reported_state, worker_id=reported_worker, restart_count=generation
+    )
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url='http://test'
+    ) as client:
+        response = await client.put('/model-instances/7', json=payload)
+
+    assert response.status_code == 409, response.text
+    assert response.json()['reason'] == 'Conflict'
+    api.service.update.assert_not_awaited()
+    assert row.model_dump() == before
+
+
+@pytest.mark.asyncio
+async def test_active_router_worker_cannot_restore_retired_workload_name(
+    router_report_api,
+):
+    api = router_report_api
+    row = api.instance
+    previous_name = row.name
+    row.name = 'router-7-1-rr'
+    row.restart_count = 1
+    payload = row.model_dump(mode='json')
+    payload.update(state='initializing', name=previous_name)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url='http://test'
+    ) as client:
+        response = await client.put('/model-instances/7', json=payload)
+
+    assert response.status_code == 409, response.text
+    assert row.name == 'router-7-1-rr'
+    api.lookup.assert_awaited_once_with(api.session, 7, for_update=True, refresh=True)
+    api.service.update.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    'change',
+    [{'worker_id': None}, {'worker_id': 2}, {'restart_count': 0}, {'role': None}],
+)
+async def test_router_owner_update_cannot_change_recovery_identity(
+    router_report_api, change
+):
+    api = router_report_api
+    api.ctx.user.kind = PrincipalType.USER
+    row = api.instance
+    row.name = 'router-7-1-rr'
+    row.restart_count = 1
+    payload = row.model_dump(mode='json')
+    payload.update(change)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url='http://test'
+    ) as client:
+        response = await client.put('/model-instances/7', json=payload)
+
+    assert response.status_code == 409, response.text
+    api.service.update.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    'kind, state, generation, omitted, expected',
+    [
+        (PrincipalType.USER, 'starting', 2, ('worker_id', 'restart_count'), 200),
+        (PrincipalType.SYSTEM, 'running', 2, ('worker_id',), 200),
+        (PrincipalType.SYSTEM, 'running', 2, ('worker_id', 'restart_count'), 409),
+        (PrincipalType.SYSTEM, 'running', 0, ('worker_id', 'restart_count'), 200),
+    ],
+)
+async def test_router_update_with_omitted_assignment_fields(
+    router_report_api, kind, state, generation, omitted, expected
+):
+    api = router_report_api
+    api.ctx.user.kind = kind
+    row = api.instance
+    row.restart_count = generation
+    payload = row.model_dump(mode='json', exclude=set(omitted))
+    payload.update(state=state, state_message='Updated')
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url='http://test'
+    ) as client:
+        response = await client.put('/model-instances/7', json=payload)
+
+    assert response.status_code == expected, response.text
+    assert row.worker_id == 1
+    assert row.restart_count == generation
+    if expected == 200:
+        assert row.state == state
+        assert row.state_message == 'Updated'
+    else:
+        api.service.update.assert_not_awaited()
 
 
 @pytest.mark.parametrize('headless', [False, True])
@@ -3021,16 +4197,29 @@ def test_hybrid_manifest_cannot_mix_families_or_duplicate_worker(other):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('headless', [False, True])
+@pytest.mark.parametrize('backend', ['vLLM', 'vendor-vllm'])
 async def test_hybrid_reports_merge_out_of_order_and_preserve_actual_apis(
-    report_api, monkeypatch, headless
+    report_api, monkeypatch, headless, backend
 ):
+    from gpustack.schemas.inference_backend import InferenceBackend
+    from gpustack.schemas.models import BackendEnum
     from gpustack.utils.model_instance_workers import model_instance_endpoints
 
+    if backend == 'vendor-vllm':
+        monkeypatch.setattr(
+            InferenceBackend,
+            'one_by_fields',
+            AsyncMock(
+                return_value=InferenceBackend(
+                    backend_name=backend, backend_family=BackendEnum.VLLM
+                )
+            ),
+        )
     model = new_model(
         1,
         'hybrid',
         huggingface_repo_id='org/model',
-        backend='vLLM',
+        backend=backend,
         backend_parameters=[
             '--data-parallel-hybrid-lb',
             '--dp=1' if headless else '--dp=4',
@@ -3040,6 +4229,7 @@ async def test_hybrid_reports_merge_out_of_order_and_preserve_actual_apis(
     )
     monkeypatch.setattr(routes.Model, 'one_by_id', AsyncMock(return_value=model))
     api = report_api
+    api.instance.backend = backend
     api.instance.gpu_indexes = [0, 1]
     api.instance.distributed_servers.subordinate_workers[0].gpu_indexes = [0, 1]
     api.instance.port = 40000
@@ -3401,6 +4591,73 @@ async def test_hybrid_first_registration_rejects_workload_report_format(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('mode', ['external', 'hybrid'])
+@pytest.mark.parametrize('valid', [True, False])
+async def test_independent_pd_role_checks_first_workload_layout(
+    report_api, monkeypatch, mode, valid
+):
+    from gpustack.schemas.inference_backend import InferenceBackend
+    from gpustack.schemas.models import PortBand, RoleSpec
+
+    api = report_api
+    api.instance.backend = 'vendor-decode'
+    api.instance.role = 'decode'
+    api.instance.gpu_indexes = [0, 1]
+    api.instance.distributed_servers = DistributedServers(workloads=[])
+    api.instance.port = 40000
+    api.instance.ports = [40000, 40001]
+    api.instance.named_ports = {'_vllm_external_api': PortBand(base=40000)}
+    model = new_model(
+        1,
+        'pd',
+        huggingface_repo_id='org/moe',
+        backend='SGLang',
+        owner_principal_id=api.instance.owner_principal_id,
+    )
+    model.roles = [
+        RoleSpec(
+            name='decode',
+            backend='vendor-decode',
+            backend_parameters=[f'--data-parallel-{mode}-lb', '--dp=1', '--tp=2'],
+        )
+    ]
+    monkeypatch.setattr(routes.Model, 'one_by_id', AsyncMock(return_value=model))
+    monkeypatch.setattr(
+        InferenceBackend,
+        'one_by_fields',
+        AsyncMock(
+            side_effect=lambda _, fields: (
+                InferenceBackend(
+                    backend_name=fields['backend_name'],
+                    backend_family=BackendEnum.VLLM,
+                    owner_principal_id=model.owner_principal_id,
+                )
+                if fields['owner_principal_id'] == model.owner_principal_id
+                else None
+            )
+        ),
+    )
+    port = 40000 if valid else 40001
+    if mode == 'hybrid':
+        workload = new_hybrid_workload()
+        workload['component'].update(api_port=port, dp_size=1)
+    else:
+        workload = new_model_instance_workload(
+            worker_id=1,
+            state='running',
+            dp_rank_placements=[
+                dict(dp_rank=0, node_rank=0, gpu_indexes=[0, 1], api_port=port)
+            ],
+        )
+    response = await put(api, [workload])
+    assert response.status_code == (200 if valid else 400), response.text
+    if valid:
+        api.service.update.assert_awaited_once()
+    else:
+        api.service.update.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('restart_count', [0, 1])
 async def test_sglang_elastic_snapshot_accepts_old_worker_payload(
     report_api, monkeypatch, restart_count
@@ -3440,3 +4697,1339 @@ async def test_sglang_elastic_snapshot_accepts_old_worker_payload(
     assert api.instance.restart_count == restart_count
     assert api.instance.port == 40000 and api.instance.ports == [40000, 40001]
     assert api.instance.distributed_servers.legacy_stop is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "scenario",
+    ["reassigned_worker", "unassigned_instance", "wrong_cluster"],
+)
+async def test_stale_worker_non_running_snapshot_cannot_overwrite_unmanaged_instance(
+    report_api, scenario
+):
+    api = report_api
+    api.instance.distributed_servers = None
+    api.instance.state = ModelInstanceStateEnum.SCHEDULED
+    api.instance.worker_name = "worker-1"
+    api.instance.worker_ip = "10.0.0.1"
+    if scenario == "reassigned_worker":
+        api.ctx.user.worker.id = 99
+    elif scenario == "unassigned_instance":
+        api.instance.worker_id = None
+        api.instance.worker_name = None
+        api.instance.worker_ip = None
+    else:
+        api.ctx.user.worker.cluster_id = 2
+
+    payload = api.instance.model_dump(mode="json")
+    payload.update(
+        state="downloading",
+        state_message="stale downloading snapshot",
+        worker_id=api.ctx.user.worker.id,
+        gpu_indexes=[7],
+    )
+    before = api.instance.model_dump()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        response = await client.put("/model-instances/7", json=payload)
+    assert response.status_code == 409, response.text
+    assert api.instance.model_dump() == before
+    api.service.update.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_active_worker_snapshot_preserves_unmanaged_binding_fields(report_api):
+    from gpustack.schemas.models import ComputedResourceClaim
+
+    api = report_api
+    api.instance.distributed_servers = DistributedServers(
+        workloads=None,
+        subordinate_workers=[
+            ModelInstanceSubordinateWorker(
+                worker_id=2,
+                worker_name="worker-2",
+                worker_ip="10.0.0.2",
+                worker_ifname="eth0",
+                gpu_type="cuda",
+                gpu_indexes=[0, 1],
+                computed_resource_claim=ComputedResourceClaim(
+                    ram=2048, vram={0: 1024, 1: 1024}
+                ),
+            )
+        ],
+    )
+    api.instance.worker_name = "worker-1"
+    api.instance.worker_ip = "10.0.0.1"
+    api.instance.worker_ifname = "eth0"
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_indexes = [0, 1]
+    api.instance.computed_resource_claim = ComputedResourceClaim(
+        ram=4096, vram={0: 2048, 1: 2048}
+    )
+
+    # Mutating worker_id itself is rejected outright.
+    forged_worker = api.instance.model_dump(mode="json")
+    forged_worker.update(worker_id=2, state="starting")
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        resp_conflict = await client.put("/model-instances/7", json=forged_worker)
+        assert resp_conflict.status_code == 409, resp_conflict.text
+
+        # Stale worker identity/card/claim fields on a normal state update are ignored.
+        payload = api.instance.model_dump(mode="json")
+        payload.update(
+            state="starting",
+            state_message="booting",
+            pid=4321,
+            worker_name="stale-worker",
+            worker_ip="9.9.9.9",
+            worker_ifname="eth9",
+            gpu_type="rocm",
+            gpu_indexes=[5],
+            computed_resource_claim={"ram": 1, "vram": {"5": 1}},
+        )
+        payload["distributed_servers"]["subordinate_workers"][0].update(
+            worker_name="forged-sub",
+            worker_ip="8.8.8.8",
+            gpu_type="rocm",
+            gpu_indexes=[7],
+            computed_resource_claim={"ram": 2, "vram": {"7": 2}},
+        )
+        resp_ok = await client.put("/model-instances/7", json=payload)
+
+    assert resp_ok.status_code == 200, resp_ok.text
+    assert api.instance.state == ModelInstanceStateEnum.STARTING
+    assert api.instance.state_message == "booting"
+    assert api.instance.pid == 4321
+    assert api.instance.worker_id == 1
+    assert api.instance.worker_name == "worker-1"
+    assert api.instance.worker_ip == "10.0.0.1"
+    assert api.instance.worker_ifname == "eth0"
+    assert api.instance.gpu_type == "cuda"
+    assert api.instance.gpu_indexes == [0, 1]
+    assert api.instance.computed_resource_claim == ComputedResourceClaim(
+        ram=4096, vram={0: 2048, 1: 2048}
+    )
+    sub = api.instance.distributed_servers.subordinate_workers[0]
+    assert sub.worker_name == "worker-2"
+    assert sub.worker_ip == "10.0.0.2"
+    assert sub.gpu_type == "cuda"
+    assert sub.gpu_indexes == [0, 1]
+    assert sub.computed_resource_claim == ComputedResourceClaim(
+        ram=2048, vram={0: 1024, 1: 1024}
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("initial_indexes", [None, [0]])
+@pytest.mark.parametrize("role_level_selector", [False, True])
+async def test_active_worker_single_vgpu_rekey_put_is_accepted(
+    report_api, monkeypatch, initial_indexes, role_level_selector
+):
+    from gpustack.schemas.models import ComputedResourceClaim, GPUTypeSelector, RoleSpec
+
+    api = report_api
+    selector = GPUTypeSelector(type="a100-slice")
+    if role_level_selector:
+        api.instance.role = "prefill"
+        model = new_model(
+            1,
+            "m",
+            huggingface_repo_id="org/m",
+            roles=[RoleSpec(name="prefill", replicas=1, gpu_type_selector=selector)],
+        )
+    else:
+        model = new_model(
+            1,
+            "m",
+            huggingface_repo_id="org/m",
+            gpu_type_selector=selector,
+        )
+    monkeypatch.setattr(routes.Model, "one_by_id", AsyncMock(return_value=model))
+    workers_by_id = {
+        1: SimpleNamespace(
+            id=1,
+            status=SimpleNamespace(
+                gpu_devices=[SimpleNamespace(index=2, uuid="GPU-uuid-2", type="cuda")]
+            ),
+        ),
+        2: SimpleNamespace(
+            id=2,
+            status=SimpleNamespace(
+                gpu_devices=[SimpleNamespace(index=3, uuid="GPU-uuid-3", type="cuda")]
+            ),
+        ),
+    }
+    monkeypatch.setattr(
+        routes.Worker,
+        "one_by_id",
+        AsyncMock(side_effect=lambda _s, wid, **_kw: workers_by_id.get(wid)),
+    )
+
+    vram_bytes = 42949672960
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_indexes = initial_indexes
+    api.instance.gpu_addresses = ["GPU-uuid-init"] if initial_indexes else None
+    api.instance.computed_resource_claim = ComputedResourceClaim(vram={0: vram_bytes})
+    api.instance.distributed_servers = DistributedServers(
+        workloads=None,
+        subordinate_workers=[
+            ModelInstanceSubordinateWorker(
+                worker_id=2,
+                worker_name="worker-2",
+                worker_ip="10.0.0.2",
+                gpu_type="cuda",
+                gpu_indexes=initial_indexes,
+                gpu_addresses=["GPU-uuid-sub-init"] if initial_indexes else None,
+                computed_resource_claim=ComputedResourceClaim(vram={0: vram_bytes}),
+            )
+        ],
+    )
+
+    payload = api.instance.model_dump(mode="json")
+    payload.update(
+        state="starting",
+        gpu_addresses=["GPU-uuid-2"],
+        gpu_indexes=[2],
+        computed_resource_claim={"vram": {"2": vram_bytes}},
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        resp_primary = await client.put("/model-instances/7", json=payload)
+        assert resp_primary.status_code == 200, resp_primary.text
+        assert api.instance.gpu_indexes == [2]
+        assert api.instance.gpu_addresses == ["GPU-uuid-2"]
+        assert api.instance.computed_resource_claim.vram == {2: vram_bytes}
+
+        # Now subordinate worker 2 rekeys its own single-vGPU allocation.
+        api.ctx.user.worker.id = 2
+        sub_payload = api.instance.model_dump(mode="json")
+        sub_payload["distributed_servers"]["subordinate_workers"][0].update(
+            gpu_addresses=["GPU-uuid-3"],
+            gpu_indexes=[3],
+            computed_resource_claim={"vram": {"3": vram_bytes}},
+        )
+        resp_sub = await client.put("/model-instances/7", json=sub_payload)
+        assert resp_sub.status_code == 200, resp_sub.text
+
+    sub = api.instance.distributed_servers.subordinate_workers[0]
+    assert sub.gpu_indexes == [3]
+    assert sub.gpu_addresses == ["GPU-uuid-3"]
+    assert sub.computed_resource_claim.vram == {3: vram_bytes}
+
+
+@pytest.mark.asyncio
+async def test_active_worker_cannot_rekey_physical_single_gpu_binding(
+    report_api, monkeypatch
+):
+    from gpustack.schemas.models import ComputedResourceClaim
+
+    api = report_api
+    model = new_model(
+        1,
+        "m",
+        huggingface_repo_id="org/m",
+        gpu_type_selector=None,
+    )
+    monkeypatch.setattr(routes.Model, "one_by_id", AsyncMock(return_value=model))
+
+    vram_bytes = 42949672960
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_indexes = [0]
+    api.instance.gpu_addresses = ["GPU-uuid-0"]
+    api.instance.computed_resource_claim = ComputedResourceClaim(vram={0: vram_bytes})
+    api.instance.distributed_servers = DistributedServers(
+        workloads=None,
+        subordinate_workers=[
+            ModelInstanceSubordinateWorker(
+                worker_id=2,
+                worker_name="worker-2",
+                worker_ip="10.0.0.2",
+                gpu_type="cuda",
+                gpu_indexes=[1],
+                gpu_addresses=["GPU-uuid-1"],
+                computed_resource_claim=ComputedResourceClaim(vram={1: vram_bytes}),
+            )
+        ],
+    )
+
+    payload = api.instance.model_dump(mode="json")
+    payload.update(
+        state="starting",
+        gpu_addresses=["GPU-uuid-2"],
+        gpu_indexes=[2],
+        computed_resource_claim={"vram": {"2": vram_bytes}},
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        resp_primary = await client.put("/model-instances/7", json=payload)
+        assert resp_primary.status_code == 200, resp_primary.text
+        assert api.instance.gpu_indexes == [0]
+        assert api.instance.gpu_addresses == ["GPU-uuid-0"]
+        assert api.instance.computed_resource_claim.vram == {0: vram_bytes}
+
+        api.ctx.user.worker.id = 2
+        sub_payload = api.instance.model_dump(mode="json")
+        sub_payload["distributed_servers"]["subordinate_workers"][0].update(
+            gpu_addresses=["GPU-uuid-3"],
+            gpu_indexes=[3],
+            computed_resource_claim={"vram": {"3": vram_bytes}},
+        )
+        resp_sub = await client.put("/model-instances/7", json=sub_payload)
+        assert resp_sub.status_code == 200, resp_sub.text
+
+    sub = api.instance.distributed_servers.subordinate_workers[0]
+    assert sub.gpu_indexes == [1]
+    assert sub.gpu_addresses == ["GPU-uuid-1"]
+    assert sub.computed_resource_claim.vram == {1: vram_bytes}
+
+
+@pytest.mark.asyncio
+async def test_active_worker_gpu_type_selector_still_isolates_cross_worker_and_identity(
+    report_api, monkeypatch
+):
+    from gpustack.schemas.models import ComputedResourceClaim, GPUTypeSelector
+
+    api = report_api
+    model = new_model(
+        1,
+        "m",
+        huggingface_repo_id="org/m",
+        gpu_type_selector=GPUTypeSelector(type="a100-slice"),
+    )
+    monkeypatch.setattr(routes.Model, "one_by_id", AsyncMock(return_value=model))
+    workers_by_id = {
+        1: SimpleNamespace(
+            id=1,
+            status=SimpleNamespace(
+                gpu_devices=[SimpleNamespace(index=2, uuid="GPU-uuid-2", type="cuda")]
+            ),
+        ),
+        2: SimpleNamespace(
+            id=2,
+            status=SimpleNamespace(
+                gpu_devices=[SimpleNamespace(index=1, uuid="GPU-uuid-1", type="cuda")]
+            ),
+        ),
+    }
+    monkeypatch.setattr(
+        routes.Worker,
+        "one_by_id",
+        AsyncMock(side_effect=lambda _s, wid, **_kw: workers_by_id.get(wid)),
+    )
+
+    vram_bytes = 42949672960
+    api.instance.worker_name = "worker-1"
+    api.instance.worker_ip = "10.0.0.1"
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_indexes = [0]
+    api.instance.gpu_addresses = ["GPU-uuid-0"]
+    api.instance.computed_resource_claim = ComputedResourceClaim(vram={0: vram_bytes})
+    api.instance.distributed_servers = DistributedServers(
+        workloads=None,
+        subordinate_workers=[
+            ModelInstanceSubordinateWorker(
+                worker_id=2,
+                worker_name="worker-2",
+                worker_ip="10.0.0.2",
+                gpu_type="cuda",
+                gpu_indexes=[1],
+                gpu_addresses=["GPU-uuid-1"],
+                computed_resource_claim=ComputedResourceClaim(vram={1: vram_bytes}),
+            )
+        ],
+    )
+
+    # Primary worker 1 can update its own GPU binding fields, while worker identity
+    # and subordinate worker 2's GPU binding fields stay preserved.
+    payload = api.instance.model_dump(mode="json")
+    payload.update(
+        state="starting",
+        worker_name="forged-worker",
+        worker_ip="9.9.9.9",
+        gpu_addresses=["GPU-uuid-2"],
+        gpu_indexes=[2],
+        computed_resource_claim={"vram": {"2": vram_bytes}},
+    )
+    payload["distributed_servers"]["subordinate_workers"][0].update(
+        worker_name="forged-sub",
+        gpu_addresses=["GPU-uuid-sub-forged"],
+        gpu_indexes=[3],
+        computed_resource_claim={"vram": {"3": 1}},
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        resp_primary = await client.put("/model-instances/7", json=payload)
+        assert resp_primary.status_code == 200, resp_primary.text
+        assert api.instance.worker_name == "worker-1"
+        assert api.instance.worker_ip == "10.0.0.1"
+        assert api.instance.gpu_indexes == [2]
+        assert api.instance.gpu_addresses == ["GPU-uuid-2"]
+        sub = api.instance.distributed_servers.subordinate_workers[0]
+        assert sub.worker_name == "worker-2"
+        assert sub.gpu_indexes == [1]
+        assert sub.gpu_addresses == ["GPU-uuid-1"]
+        assert sub.computed_resource_claim.vram == {1: vram_bytes}
+
+        # Subordinate worker 2 cannot overwrite primary worker 1's GPU binding.
+        api.ctx.user.worker.id = 2
+        sub_payload = api.instance.model_dump(mode="json")
+        sub_payload.update(
+            gpu_addresses=["GPU-uuid-primary-forged"],
+            gpu_indexes=[4],
+            computed_resource_claim={"vram": {"4": 1}},
+        )
+        resp_sub = await client.put("/model-instances/7", json=sub_payload)
+        assert resp_sub.status_code == 200, resp_sub.text
+
+    assert api.instance.gpu_indexes == [2]
+    assert api.instance.gpu_addresses == ["GPU-uuid-2"]
+    assert api.instance.computed_resource_claim.vram == {2: vram_bytes}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stored_servers", ["none", "empty"])
+async def test_active_worker_snapshot_clears_stale_subordinates_when_single_worker(
+    report_api, stored_servers
+):
+    from gpustack.schemas.models import ComputedResourceClaim
+
+    api = report_api
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_indexes = [0, 1]
+    api.instance.gpu_addresses = ["GPU-uuid-0", "GPU-uuid-1"]
+    api.instance.computed_resource_claim = ComputedResourceClaim(
+        vram={0: 2048, 1: 2048}
+    )
+    api.instance.distributed_servers = (
+        None
+        if stored_servers == "none"
+        else DistributedServers(workloads=None, subordinate_workers=[])
+    )
+
+    payload = api.instance.model_dump(mode="json")
+    payload["state"] = "starting"
+    payload["distributed_servers"] = {
+        "mode": "delegated",
+        "subordinate_workers": [
+            {
+                "worker_id": 2,
+                "worker_name": "stale-sub",
+                "worker_ip": "10.0.0.2",
+                "gpu_type": "cuda",
+                "gpu_indexes": [0],
+                "computed_resource_claim": {"ram": 1024, "vram": {"0": 1024}},
+            }
+        ],
+    }
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        response = await client.put("/model-instances/7", json=payload)
+
+    assert response.status_code == 200, response.text
+    if stored_servers == "none":
+        assert api.instance.distributed_servers is None
+    else:
+        assert api.instance.distributed_servers is not None
+        assert api.instance.distributed_servers.subordinate_workers == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "shape", ["per_card", "collapsed_with_devices", "collapsed_missing_device"]
+)
+async def test_active_worker_multi_card_gpu_type_selector_rekey_succeeds(
+    report_api, monkeypatch, shape
+):
+    from gpustack.policies.resource_view import ResourceView
+    from gpustack.scheduler import scheduler
+    from gpustack.schemas.models import ComputedResourceClaim, GPUTypeSelector
+    from gpustack.schemas.workers import (
+        GPUDeviceStatus,
+        MemoryInfo,
+        SystemReserved,
+        Worker,
+        WorkerStateEnum,
+        WorkerStatus,
+    )
+
+    api = report_api
+    model = new_model(
+        1,
+        "m",
+        huggingface_repo_id="org/m",
+        gpu_type_selector=GPUTypeSelector(type="h100-whole"),
+    )
+    monkeypatch.setattr(routes.Model, "one_by_id", AsyncMock(return_value=model))
+
+    per_card = 80 * 1024**3
+    worker_devices = [
+        GPUDeviceStatus(
+            index=3,
+            uuid="GPU-uuid-3",
+            name="H100",
+            type="cuda",
+            vendor="NVIDIA",
+            memory=MemoryInfo(total=per_card),
+        ),
+    ]
+    if shape != "collapsed_missing_device":
+        worker_devices.append(
+            GPUDeviceStatus(
+                index=4,
+                uuid="GPU-uuid-4",
+                name="H100",
+                type="cuda",
+                vendor="NVIDIA",
+                memory=MemoryInfo(total=per_card),
+            )
+        )
+    worker = Worker(
+        id=1,
+        name="worker-1",
+        ip="10.0.0.1",
+        ifname="eth0",
+        cluster_id=1,
+        state=WorkerStateEnum.READY,
+        system_reserved=SystemReserved(ram=0, vram=0),
+        status=WorkerStatus(
+            memory=MemoryInfo(total=256 * 1024**3, is_unified_memory=False),
+            gpu_devices=worker_devices,
+        ),
+    )
+    monkeypatch.setattr(routes.Worker, "one_by_id", AsyncMock(return_value=worker))
+
+    api.instance.distributed_servers = None
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_indexes = None
+    api.instance.gpu_addresses = None
+    api.instance.computed_resource_claim = ComputedResourceClaim(
+        vram={0: per_card, 1: per_card}
+    )
+
+    payload = api.instance.model_dump(mode="json")
+    payload["state"] = "starting"
+    payload["gpu_addresses"] = ["GPU-uuid-3", "GPU-uuid-4"]
+    if shape == "per_card":
+        payload["gpu_indexes"] = [3, 4]
+        payload["computed_resource_claim"] = {"vram": {"3": per_card, "4": per_card}}
+    else:
+        payload["gpu_indexes"] = [3]
+        payload["computed_resource_claim"] = {"vram": {"3": per_card * 2}}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        response = await client.put("/model-instances/7", json=payload)
+
+    assert response.status_code == 200, response.text
+    if shape == "collapsed_missing_device":
+        assert api.instance.gpu_addresses is None
+        assert api.instance.gpu_indexes is None
+        assert api.instance.computed_resource_claim.vram == {0: per_card, 1: per_card}
+        return
+
+    assert api.instance.gpu_addresses == ["GPU-uuid-3", "GPU-uuid-4"]
+    assert api.instance.gpu_indexes == [3, 4]
+    assert api.instance.computed_resource_claim.vram == {3: per_card, 4: per_card}
+
+    # Neither card can admit a competing 79 GiB claim after read-back.
+    alloc = ResourceView([api.instance]).allocated(1, "cuda")
+    assert alloc.vram == {3: per_card, 4: per_card}
+    for gpu_idx in (3, 4):
+        competing = {
+            99: SimpleNamespace(
+                worker=worker,
+                overcommit=False,
+                gpu_type="cuda",
+                gpu_indexes=[gpu_idx],
+                computed_resource_claim=ComputedResourceClaim(
+                    vram={gpu_idx: 79 * 1024**3}
+                ),
+                subordinate_workers=None,
+            )
+        }
+        assert not scheduler._vram_reservations_fit(
+            {1: worker},
+            {1: {"cuda": {gpu_idx: 79 * 1024**3}}},
+            [api.instance],
+            competing,
+        )
+
+
+@pytest.mark.asyncio
+async def test_active_worker_physical_gpu_preserves_addresses_when_mutated(
+    report_api, monkeypatch
+):
+    from gpustack.schemas.models import ComputedResourceClaim
+
+    api = report_api
+    model = new_model(
+        1,
+        "m",
+        huggingface_repo_id="org/m",
+        gpu_type_selector=None,
+    )
+    monkeypatch.setattr(routes.Model, "one_by_id", AsyncMock(return_value=model))
+
+    per_card = 80 * 1024**3
+    stored_claim = ComputedResourceClaim(vram={0: per_card, 1: per_card})
+    api.instance.distributed_servers = None
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_indexes = [0, 1]
+    api.instance.gpu_addresses = ["GPU-uuid-0", "GPU-uuid-1"]
+    api.instance.computed_resource_claim = stored_claim
+
+    payload = api.instance.model_dump(mode="json")
+    payload["state"] = "starting"
+    payload["gpu_indexes"] = [3, 4]
+    payload["gpu_addresses"] = ["GPU-uuid-3", "GPU-uuid-4"]
+    payload["computed_resource_claim"] = {"vram": {"3": per_card, "4": per_card}}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        response = await client.put("/model-instances/7", json=payload)
+
+    assert response.status_code == 200, response.text
+    assert api.instance.gpu_indexes == [0, 1]
+    assert api.instance.gpu_addresses == ["GPU-uuid-0", "GPU-uuid-1"]
+    assert api.instance.computed_resource_claim == stored_claim
+
+
+@pytest.mark.asyncio
+async def test_active_worker_gpu_type_selector_ignores_delayed_preallocation_snapshot(
+    report_api, monkeypatch
+):
+    from gpustack.policies.resource_view import ResourceView
+    from gpustack.schemas.models import ComputedResourceClaim, GPUTypeSelector
+
+    api = report_api
+    model = new_model(
+        1,
+        "m",
+        huggingface_repo_id="org/m",
+        gpu_type_selector=GPUTypeSelector(type="a100-slice"),
+    )
+    monkeypatch.setattr(routes.Model, "one_by_id", AsyncMock(return_value=model))
+
+    vram_bytes = 42949672960
+    resolved_primary_claim = ComputedResourceClaim(vram={3: vram_bytes}, ram=1024)
+    resolved_sub_claim = ComputedResourceClaim(vram={4: vram_bytes}, ram=1024)
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_indexes = [3]
+    api.instance.gpu_addresses = ["GPU-uuid-3"]
+    api.instance.computed_resource_claim = resolved_primary_claim
+    api.instance.distributed_servers = DistributedServers(
+        workloads=None,
+        subordinate_workers=[
+            ModelInstanceSubordinateWorker(
+                worker_id=2,
+                worker_name="worker-2",
+                worker_ip="10.0.0.2",
+                gpu_type="cuda",
+                gpu_indexes=[4],
+                gpu_addresses=["GPU-uuid-4"],
+                computed_resource_claim=resolved_sub_claim,
+            )
+        ],
+    )
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        # Delayed pre-allocation snapshot from primary lacks device assignments.
+        primary_stale = api.instance.model_dump(mode="json")
+        primary_stale.update(
+            state="starting",
+            gpu_indexes=None,
+            gpu_addresses=None,
+            computed_resource_claim={"vram": {"0": vram_bytes}, "ram": 1024},
+        )
+        resp = await client.put("/model-instances/7", json=primary_stale)
+        assert resp.status_code == 200, resp.text
+        assert api.instance.gpu_indexes == [3]
+        assert api.instance.gpu_addresses == ["GPU-uuid-3"]
+        assert api.instance.computed_resource_claim == resolved_primary_claim
+        assert ResourceView([api.instance]).allocated(1).vram == {3: vram_bytes}
+
+        # Delayed pre-allocation snapshot from subordinate also preserves its binding.
+        api.ctx.user.worker.id = 2
+        sub_stale = api.instance.model_dump(mode="json")
+        sub_stale["distributed_servers"]["subordinate_workers"][0].update(
+            gpu_indexes=None,
+            gpu_addresses=None,
+            computed_resource_claim={"vram": {"0": vram_bytes}, "ram": 1024},
+        )
+        resp_sub = await client.put("/model-instances/7", json=sub_stale)
+        assert resp_sub.status_code == 200, resp_sub.text
+
+    sub = api.instance.distributed_servers.subordinate_workers[0]
+    assert sub.gpu_indexes == [4]
+    assert sub.gpu_addresses == ["GPU-uuid-4"]
+    assert sub.computed_resource_claim == resolved_sub_claim
+    assert ResourceView([api.instance]).allocated(2).vram == {4: vram_bytes}
+    routes.Model.one_by_id.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("target_role", ["primary", "subordinate"])
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "null_claim",
+        "reduced_vram",
+        "changed_ram",
+        "changed_gpu_type",
+        "mismatched_vram_key",
+        "missing_addresses",
+        "unequal_multicard_split",
+        "uneven_expansion",
+    ],
+)
+async def test_active_worker_gpu_type_selector_rejects_invalid_rekey_mutations(
+    report_api, monkeypatch, target_role, mutation
+):
+    from gpustack.schemas.models import ComputedResourceClaim, GPUTypeSelector
+
+    api = report_api
+    model = new_model(
+        1,
+        "m",
+        huggingface_repo_id="org/m",
+        gpu_type_selector=GPUTypeSelector(type="h100-whole"),
+    )
+    monkeypatch.setattr(routes.Model, "one_by_id", AsyncMock(return_value=model))
+
+    per_card = 80 * 1024**3
+    stored_claim = ComputedResourceClaim(
+        ram=2048,
+        offload_layers=64,
+        total_layers=64,
+        vram={0: per_card, 1: per_card},
+    )
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_indexes = None
+    api.instance.gpu_addresses = None
+    api.instance.computed_resource_claim = stored_claim
+    api.instance.distributed_servers = DistributedServers(
+        workloads=None,
+        subordinate_workers=[
+            ModelInstanceSubordinateWorker(
+                worker_id=2,
+                worker_name="worker-2",
+                worker_ip="10.0.0.2",
+                gpu_type="cuda",
+                gpu_indexes=None,
+                gpu_addresses=None,
+                computed_resource_claim=stored_claim.model_copy(deep=True),
+            )
+        ],
+    )
+
+    bad_claim = {
+        "ram": 2048,
+        "offload_layers": 64,
+        "total_layers": 64,
+        "vram": {"3": per_card, "4": per_card},
+    }
+    bad_fields = {
+        "gpu_type": "cuda",
+        "gpu_indexes": [3, 4],
+        "gpu_addresses": ["GPU-uuid-3", "GPU-uuid-4"],
+        "computed_resource_claim": bad_claim,
+    }
+    if mutation == "null_claim":
+        bad_fields["computed_resource_claim"] = None
+    elif mutation == "reduced_vram":
+        bad_claim["vram"] = {"3": per_card - 1, "4": per_card}
+    elif mutation == "changed_ram":
+        bad_claim["ram"] = 1024
+    elif mutation == "changed_gpu_type":
+        bad_fields["gpu_type"] = "rocm"
+    elif mutation == "mismatched_vram_key":
+        bad_claim["vram"] = {"5": per_card, "6": per_card}
+    elif mutation == "missing_addresses":
+        bad_fields["gpu_addresses"] = ["GPU-uuid-3"]
+    elif mutation == "unequal_multicard_split":
+        bad_claim["vram"] = {"3": per_card * 2, "4": 0}
+    elif mutation == "uneven_expansion":
+        bad_claim["vram"] = {"3": per_card * 2 - 1, "4": 1}
+
+    payload = api.instance.model_dump(mode="json")
+    payload["state"] = "starting"
+    if target_role == "primary":
+        payload.update(bad_fields)
+    else:
+        api.ctx.user.worker.id = 2
+        payload["distributed_servers"]["subordinate_workers"][0].update(bad_fields)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        resp = await client.put("/model-instances/7", json=payload)
+
+    assert resp.status_code == 200, resp.text
+    target = (
+        api.instance
+        if target_role == "primary"
+        else api.instance.distributed_servers.subordinate_workers[0]
+    )
+    assert target.gpu_type == "cuda"
+    assert target.gpu_indexes is None
+    assert target.gpu_addresses is None
+    assert target.computed_resource_claim == stored_claim
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stored_shape", ["per_card", "legacy_collapsed"])
+async def test_active_worker_multi_card_gpu_type_selector_second_rekey_succeeds(
+    report_api, monkeypatch, stored_shape
+):
+    from gpustack.schemas.models import ComputedResourceClaim, GPUTypeSelector
+
+    api = report_api
+    model = new_model(
+        1,
+        "m",
+        huggingface_repo_id="org/m",
+        gpu_type_selector=GPUTypeSelector(type="h100-whole"),
+    )
+    monkeypatch.setattr(routes.Model, "one_by_id", AsyncMock(return_value=model))
+    monkeypatch.setattr(
+        routes.Worker,
+        "one_by_id",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                id=1,
+                status=SimpleNamespace(
+                    gpu_devices=[
+                        SimpleNamespace(index=5, uuid="GPU-uuid-5", type="cuda"),
+                        SimpleNamespace(index=6, uuid="GPU-uuid-6", type="cuda"),
+                    ]
+                ),
+            )
+        ),
+    )
+
+    per_card = 80 * 1024**3
+    api.instance.distributed_servers = None
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_addresses = ["GPU-uuid-3", "GPU-uuid-4"]
+    if stored_shape == "legacy_collapsed":
+        api.instance.gpu_indexes = [3]
+        api.instance.computed_resource_claim = ComputedResourceClaim(
+            ram=1024, vram={3: per_card * 2}
+        )
+    else:
+        api.instance.gpu_indexes = [3, 4]
+        api.instance.computed_resource_claim = ComputedResourceClaim(
+            ram=1024, vram={3: per_card, 4: per_card}
+        )
+
+    payload = api.instance.model_dump(mode="json")
+    payload.update(
+        state="starting",
+        gpu_indexes=[5, 6],
+        gpu_addresses=["GPU-uuid-5", "GPU-uuid-6"],
+        computed_resource_claim={"ram": 1024, "vram": {"5": per_card, "6": per_card}},
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        response = await client.put("/model-instances/7", json=payload)
+
+    assert response.status_code == 200, response.text
+    assert api.instance.gpu_addresses == ["GPU-uuid-5", "GPU-uuid-6"]
+    assert api.instance.gpu_indexes == [5, 6]
+    assert api.instance.computed_resource_claim == ComputedResourceClaim(
+        ram=1024, vram={5: per_card, 6: per_card}
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("revision_has_selector", [True, False])
+async def test_active_worker_gpu_type_selector_uses_bound_pd_revision(
+    report_api, monkeypatch, revision_has_selector
+):
+    from gpustack.schemas.models import ComputedResourceClaim, GPUTypeSelector, RoleSpec
+
+    api = report_api
+    selector = GPUTypeSelector(type="a100-slice")
+    live_model = new_model(
+        1,
+        "m",
+        huggingface_repo_id="org/m",
+        roles=[
+            RoleSpec(
+                name="prefill",
+                replicas=1,
+                gpu_type_selector=None if revision_has_selector else selector,
+            )
+        ],
+    )
+    revision_model = new_model(
+        1,
+        "m",
+        huggingface_repo_id="org/m",
+        roles=[
+            RoleSpec(
+                name="prefill",
+                replicas=1,
+                gpu_type_selector=selector if revision_has_selector else None,
+            )
+        ],
+    )
+    monkeypatch.setattr(routes.Model, "one_by_id", AsyncMock(return_value=live_model))
+    monkeypatch.setattr(
+        routes.Worker,
+        "one_by_id",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                id=1,
+                status=SimpleNamespace(
+                    gpu_devices=[
+                        SimpleNamespace(index=2, uuid="GPU-uuid-2", type="cuda")
+                    ]
+                ),
+            )
+        ),
+    )
+    load_rev = AsyncMock(return_value=revision_model)
+    monkeypatch.setattr(routes, "load_pd_execution_model", load_rev)
+
+    vram_bytes = 42949672960
+    stored_claim = ComputedResourceClaim(vram={0: vram_bytes})
+    api.instance.distributed_servers = None
+    api.instance.role = "prefill"
+    api.instance.pd_revision_id = 23
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_indexes = [0]
+    api.instance.gpu_addresses = ["GPU-uuid-0"]
+    api.instance.computed_resource_claim = stored_claim
+
+    payload = api.instance.model_dump(mode="json")
+    payload.update(
+        state="starting",
+        gpu_indexes=[2],
+        gpu_addresses=["GPU-uuid-2"],
+        computed_resource_claim={"vram": {"2": vram_bytes}},
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        response = await client.put("/model-instances/7", json=payload)
+
+    assert response.status_code == 200, response.text
+    load_rev.assert_awaited_once_with(api.session, live_model, 23)
+    if revision_has_selector:
+        assert api.instance.gpu_indexes == [2]
+        assert api.instance.gpu_addresses == ["GPU-uuid-2"]
+        assert api.instance.computed_resource_claim.vram == {2: vram_bytes}
+    else:
+        assert api.instance.gpu_indexes == [0]
+        assert api.instance.gpu_addresses == ["GPU-uuid-0"]
+        assert api.instance.computed_resource_claim == stored_claim
+
+
+@pytest.mark.asyncio
+async def test_active_worker_rejects_older_restart_count_and_allows_local_restart(
+    report_api, monkeypatch
+):
+    from gpustack.policies.resource_view import ResourceView
+    from gpustack.schemas.models import ComputedResourceClaim, GPUTypeSelector
+
+    api = report_api
+    model = new_model(
+        1,
+        "m",
+        huggingface_repo_id="org/m",
+        gpu_type_selector=GPUTypeSelector(type="a100-slice"),
+    )
+    monkeypatch.setattr(routes.Model, "one_by_id", AsyncMock(return_value=model))
+
+    vram_bytes = 42949672960
+    resolved_claim = ComputedResourceClaim(vram={3: vram_bytes})
+    api.instance.distributed_servers = None
+    api.instance.state = ModelInstanceStateEnum.RUNNING
+    api.instance.restart_count = 2
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_indexes = [3]
+    api.instance.gpu_addresses = ["GPU-uuid-3"]
+    api.instance.computed_resource_claim = resolved_claim
+
+    # Delayed STARTING snapshot from an earlier restart round returns 409.
+    stale_payload = api.instance.model_dump(mode="json")
+    stale_payload.update(
+        restart_count=1,
+        state="starting",
+        gpu_indexes=[0],
+        gpu_addresses=["GPU-uuid-0"],
+        computed_resource_claim={"vram": {"0": vram_bytes}},
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        stale_resp = await client.put("/model-instances/7", json=stale_payload)
+        assert stale_resp.status_code == 409
+        assert api.instance.restart_count == 2
+        assert api.instance.state == ModelInstanceStateEnum.RUNNING
+        assert ResourceView([api.instance]).allocated(1).vram == {3: vram_bytes}
+
+        # Legitimate local restart from ERROR -> SCHEDULED advancing restart_count succeeds.
+        api.instance.state = ModelInstanceStateEnum.ERROR
+        restart_payload = api.instance.model_dump(mode="json")
+        restart_payload.update(restart_count=3, state="scheduled")
+        ok_resp = await client.put("/model-instances/7", json=restart_payload)
+
+    assert ok_resp.status_code == 200, ok_resp.text
+    assert api.instance.restart_count == 3
+    assert api.instance.state == ModelInstanceStateEnum.SCHEDULED
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["mismatched_indexes", "unresolvable_uuid"])
+async def test_active_worker_direct_rekey_rejects_mismatched_or_unresolvable_device_indexes(
+    report_api, monkeypatch, case
+):
+    from gpustack.scheduler import scheduler
+    from gpustack.schemas.models import ComputedResourceClaim, GPUTypeSelector
+    from gpustack.schemas.workers import (
+        GPUDeviceStatus,
+        MemoryInfo,
+        SystemReserved,
+        Worker,
+        WorkerStateEnum,
+        WorkerStatus,
+    )
+
+    api = report_api
+    model = new_model(
+        1,
+        "m",
+        huggingface_repo_id="org/m",
+        gpu_type_selector=GPUTypeSelector(type="h100-whole"),
+    )
+    monkeypatch.setattr(routes.Model, "one_by_id", AsyncMock(return_value=model))
+
+    per_card = 80 * 1024**3
+    worker = Worker(
+        id=1,
+        name="worker-1",
+        ip="10.0.0.1",
+        ifname="eth0",
+        cluster_id=1,
+        state=WorkerStateEnum.READY,
+        system_reserved=SystemReserved(ram=0, vram=0),
+        status=WorkerStatus(
+            memory=MemoryInfo(total=256 * 1024**3, is_unified_memory=False),
+            gpu_devices=[
+                GPUDeviceStatus(
+                    index=3,
+                    uuid="GPU-uuid-3",
+                    name="H100",
+                    type="cuda",
+                    vendor="NVIDIA",
+                    memory=MemoryInfo(total=per_card),
+                ),
+                GPUDeviceStatus(
+                    index=4,
+                    uuid="GPU-uuid-4",
+                    name="H100",
+                    type="cuda",
+                    vendor="NVIDIA",
+                    memory=MemoryInfo(total=per_card),
+                ),
+            ],
+        ),
+    )
+    monkeypatch.setattr(routes.Worker, "one_by_id", AsyncMock(return_value=worker))
+
+    stored_claim = ComputedResourceClaim(vram={3: per_card, 4: per_card})
+    api.instance.distributed_servers = None
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_indexes = [3, 4]
+    api.instance.gpu_addresses = ["GPU-uuid-3", "GPU-uuid-4"]
+    api.instance.computed_resource_claim = stored_claim
+
+    payload = api.instance.model_dump(mode="json")
+    payload["state"] = "starting"
+    if case == "mismatched_indexes":
+        payload["gpu_indexes"] = [5, 6]
+        payload["computed_resource_claim"] = {"vram": {"5": per_card, "6": per_card}}
+    else:
+        payload["gpu_addresses"] = ["GPU-uuid-3", "GPU-uuid-unknown"]
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        response = await client.put("/model-instances/7", json=payload)
+
+    assert response.status_code == 200, response.text
+    assert api.instance.gpu_indexes == [3, 4]
+    assert api.instance.gpu_addresses == ["GPU-uuid-3", "GPU-uuid-4"]
+    assert api.instance.computed_resource_claim == stored_claim
+    competing = {
+        99: SimpleNamespace(
+            worker=worker,
+            overcommit=False,
+            gpu_type="cuda",
+            gpu_indexes=[4],
+            computed_resource_claim=ComputedResourceClaim(vram={4: 79 * 1024**3}),
+            subordinate_workers=None,
+        )
+    }
+    assert not scheduler._vram_reservations_fit(
+        {1: worker}, {1: {"cuda": {4: 79 * 1024**3}}}, [api.instance], competing
+    )
+
+
+@pytest.mark.asyncio
+async def test_active_worker_unchanged_legacy_collapsed_snapshot_repairs_both_cards(
+    report_api, monkeypatch
+):
+    from gpustack.policies.resource_view import ResourceView
+    from gpustack.scheduler import scheduler
+    from gpustack.schemas.models import ComputedResourceClaim, GPUTypeSelector
+    from gpustack.schemas.workers import (
+        GPUDeviceStatus,
+        MemoryInfo,
+        SystemReserved,
+        Worker,
+        WorkerStateEnum,
+        WorkerStatus,
+    )
+
+    api = report_api
+    model = new_model(
+        1,
+        "m",
+        huggingface_repo_id="org/m",
+        gpu_type_selector=GPUTypeSelector(type="h100-whole"),
+    )
+    model_lookup = AsyncMock(return_value=model)
+    monkeypatch.setattr(routes.Model, "one_by_id", model_lookup)
+
+    per_card = 80 * 1024**3
+    worker = Worker(
+        id=1,
+        name="worker-1",
+        ip="10.0.0.1",
+        ifname="eth0",
+        cluster_id=1,
+        state=WorkerStateEnum.READY,
+        system_reserved=SystemReserved(ram=0, vram=0),
+        status=WorkerStatus(
+            memory=MemoryInfo(total=256 * 1024**3, is_unified_memory=False),
+            gpu_devices=[
+                GPUDeviceStatus(
+                    index=3,
+                    uuid="GPU-uuid-3",
+                    name="H100",
+                    type="cuda",
+                    vendor="NVIDIA",
+                    memory=MemoryInfo(total=per_card),
+                ),
+                GPUDeviceStatus(
+                    index=4,
+                    uuid="GPU-uuid-4",
+                    name="H100",
+                    type="cuda",
+                    vendor="NVIDIA",
+                    memory=MemoryInfo(total=per_card),
+                ),
+            ],
+        ),
+    )
+    worker_lookup = AsyncMock(return_value=worker)
+    monkeypatch.setattr(routes.Worker, "one_by_id", worker_lookup)
+
+    api.instance.distributed_servers = None
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_addresses = ["GPU-uuid-3", "GPU-uuid-4"]
+    api.instance.gpu_indexes = [3]
+    api.instance.computed_resource_claim = ComputedResourceClaim(vram={3: per_card * 2})
+
+    # Replaying the identical legacy collapsed snapshot repairs it to per-card claims.
+    replayed_collapsed = api.instance.model_dump(mode="json")
+    replayed_collapsed["state"] = "starting"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        repair_resp = await client.put("/model-instances/7", json=replayed_collapsed)
+        assert repair_resp.status_code == 200, repair_resp.text
+        assert api.instance.gpu_indexes == [3, 4]
+        assert api.instance.gpu_addresses == ["GPU-uuid-3", "GPU-uuid-4"]
+        assert api.instance.computed_resource_claim.vram == {3: per_card, 4: per_card}
+        assert ResourceView([api.instance]).allocated(1, "cuda").vram == {
+            3: per_card,
+            4: per_card,
+        }
+        for gpu_idx in (3, 4):
+            competing = {
+                99: SimpleNamespace(
+                    worker=worker,
+                    overcommit=False,
+                    gpu_type="cuda",
+                    gpu_indexes=[gpu_idx],
+                    computed_resource_claim=ComputedResourceClaim(
+                        vram={gpu_idx: 79 * 1024**3}
+                    ),
+                    subordinate_workers=None,
+                )
+            }
+            assert not scheduler._vram_reservations_fit(
+                {1: worker},
+                {1: {"cuda": {gpu_idx: 79 * 1024**3}}},
+                [api.instance],
+                competing,
+            )
+
+        # Already-normalized unchanged snapshot hits the fast path without DB lookups.
+        model_lookup.reset_mock()
+        worker_lookup.reset_mock()
+        normalized_snapshot = api.instance.model_dump(mode="json")
+        normalized_resp = await client.put(
+            "/model-instances/7", json=normalized_snapshot
+        )
+        assert normalized_resp.status_code == 200, normalized_resp.text
+
+    model_lookup.assert_not_awaited()
+    worker_lookup.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("report_kind", ["stale_cached_indexes", "fresh_db_indexes"])
+async def test_active_worker_rekey_uses_fresh_worker_inventory_over_auth_cache(
+    report_api, monkeypatch, report_kind
+):
+    from gpustack.scheduler import scheduler
+    from gpustack.schemas.models import ComputedResourceClaim, GPUTypeSelector
+    from gpustack.schemas.workers import (
+        GPUDeviceStatus,
+        MemoryInfo,
+        SystemReserved,
+        Worker,
+        WorkerStateEnum,
+    )
+
+    api = report_api
+    model = new_model(
+        1,
+        "m",
+        huggingface_repo_id="org/m",
+        gpu_type_selector=GPUTypeSelector(type="h100-whole"),
+    )
+    monkeypatch.setattr(routes.Model, "one_by_id", AsyncMock(return_value=model))
+
+    per_card = 80 * 1024**3
+    api.ctx.user.worker.status = WorkerStatus(
+        memory=MemoryInfo(total=256 * 1024**3, is_unified_memory=False),
+        gpu_devices=[
+            GPUDeviceStatus(
+                index=5,
+                uuid="GPU-uuid-3",
+                name="H100",
+                type="cuda",
+                vendor="NVIDIA",
+                memory=MemoryInfo(total=per_card),
+            ),
+            GPUDeviceStatus(
+                index=6,
+                uuid="GPU-uuid-4",
+                name="H100",
+                type="cuda",
+                vendor="NVIDIA",
+                memory=MemoryInfo(total=per_card),
+            ),
+        ],
+    )
+
+    fresh_worker = Worker(
+        id=1,
+        name="worker-1",
+        ip="10.0.0.1",
+        ifname="eth0",
+        cluster_id=1,
+        state=WorkerStateEnum.READY,
+        system_reserved=SystemReserved(ram=0, vram=0),
+        status=WorkerStatus(
+            memory=MemoryInfo(total=256 * 1024**3, is_unified_memory=False),
+            gpu_devices=[
+                GPUDeviceStatus(
+                    index=3,
+                    uuid="GPU-uuid-3",
+                    name="H100",
+                    type="cuda",
+                    vendor="NVIDIA",
+                    memory=MemoryInfo(total=per_card),
+                ),
+                GPUDeviceStatus(
+                    index=4,
+                    uuid="GPU-uuid-4",
+                    name="H100",
+                    type="cuda",
+                    vendor="NVIDIA",
+                    memory=MemoryInfo(total=per_card),
+                ),
+            ],
+        ),
+    )
+    worker_lookup = AsyncMock(return_value=fresh_worker)
+    monkeypatch.setattr(routes.Worker, "one_by_id", worker_lookup)
+
+    stored_claim = ComputedResourceClaim(vram={0: per_card, 1: per_card})
+    api.instance.distributed_servers = None
+    api.instance.gpu_type = "cuda"
+    api.instance.gpu_indexes = None
+    api.instance.gpu_addresses = None
+    api.instance.computed_resource_claim = stored_claim
+
+    payload = api.instance.model_dump(mode="json")
+    payload["state"] = "starting"
+    payload["gpu_addresses"] = ["GPU-uuid-3", "GPU-uuid-4"]
+    if report_kind == "stale_cached_indexes":
+        payload["gpu_indexes"] = [5, 6]
+        payload["computed_resource_claim"] = {"vram": {"5": per_card, "6": per_card}}
+    else:
+        payload["gpu_indexes"] = [3, 4]
+        payload["computed_resource_claim"] = {"vram": {"3": per_card, "4": per_card}}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://test"
+    ) as client:
+        response = await client.put("/model-instances/7", json=payload)
+
+    assert response.status_code == 200, response.text
+    worker_lookup.assert_awaited_once_with(api.session, 1, refresh=True)
+    if report_kind == "stale_cached_indexes":
+        assert api.instance.gpu_indexes is None
+        assert api.instance.gpu_addresses is None
+        assert api.instance.computed_resource_claim.vram == {0: per_card, 1: per_card}
+    else:
+        assert api.instance.gpu_indexes == [3, 4]
+        assert api.instance.gpu_addresses == ["GPU-uuid-3", "GPU-uuid-4"]
+        assert api.instance.computed_resource_claim.vram == {3: per_card, 4: per_card}
+        competing = {
+            99: SimpleNamespace(
+                worker=fresh_worker,
+                overcommit=False,
+                gpu_type="cuda",
+                gpu_indexes=[4],
+                computed_resource_claim=ComputedResourceClaim(vram={4: 79 * 1024**3}),
+                subordinate_workers=None,
+            )
+        }
+        assert not scheduler._vram_reservations_fit(
+            {1: fresh_worker},
+            {1: {"cuda": {4: 79 * 1024**3}}},
+            [api.instance],
+            competing,
+        )

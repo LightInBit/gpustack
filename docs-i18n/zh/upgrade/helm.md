@@ -16,9 +16,29 @@
 
     如果使用外部数据库（`server.externalDatabaseURL`），请改用数据库提供方的备份流程。
 
+!!! note
+
+    请将 Helm values 和包含 `GPUSTACK_SYSTEM_SETTINGS_KEY` 的 Secret 与数据库分开备份。
+
+    如果当前版本已支持设置页，请先使用当前 Chart 版本和原有配置执行一次 `helm upgrade`，加上 [`--set-string server.environmentConfig.GPUSTACK_SYSTEM_SETTINGS_READ_ONLY=true`](../environment-variables.md#authentication-security)。等待所有 Server Pod 重启并进入只读模式后，再升级版本。
+
+    保持各副本使用相同的密钥和部署参数。如果部署参数将覆盖尚未挂起的在线配置组，新副本会在就绪前停止启动。撤销冲突参数后重试。升级期间保持只读。所有 Server 都升级完成后，更新 UI，再将该参数设为 `false`，等待所有 Server Pod 滚动更新完成。
+
+    若要回退到仅支持 Loki 查询 URL 的版本，请先在当前版本允许写入时，通过设置页清除查询凭据。若目标版本不支持设置页，请在回退前通过部署参数恢复必要的集成。
+
+## Helm 升级中的追踪存储 { #trace-storage-on-helm-upgrades }
+
+使用内置 Tempo 时，请在每个 Server Pod 内为 Worker 的追踪上报预留 TCP 端口 `30082`。端口冲突会导致 Server 启动失败。如需更换内部端口，请在升级前修改 values 文件中的 `server.environmentConfig.GPUSTACK_TRACE_INGEST_PORT`。如需关闭追踪，请设置 `tracing.enabled=false`。
+
+内置 Tempo 作为独立工作负载运行。升级原先在 Server Pod 内运行 Tempo 的 release 时，新 Tempo 工作负载会使用自己的存储卷。Helm 将旧的 `<data_dir>/tempo` 文件留在 Server 数据卷上。若需保留历史 Trace，请单独备份这些文件。
+
+新 Tempo Pod 默认使用 `emptyDir`，每次替换 Pod 时都会从空的追踪存储开始。若要在后续替换 Pod 时保留 Trace，请在升级前将 `tracing.tempo.existingClaim` 设为已有的 PVC。参见[配置 Helm](../user-guide/observability.md#configure-helm)。
+
 ## 升级 Release { #upgrade-the-release }
 
-始终通过 `--version <chart-version>` 固定目标版本，以确保升级到已知且可重复部署的版本（Chart 版本与乾元发布版本对应，例如 `2.2.0`），并通过传入安装时使用的相同 `-f values.yaml` 和/或 `--set` 参数复用配置，也可以使用 `--reuse-values` 保留之前应用的值。release 名称取决于安装时遵循的文档——旧版文档使用 `gpustack`，当前文档使用 `gpustack-server`——因此下面的命令会从命名空间内各 StatefulSet 的 `meta.helm.sh/release-name` 注解中自动推导该名称（通过乾元集群注册产生的 worker-only release 不拥有 StatefulSet，会被匹配模式排除），且只有在恰好找到一个匹配的 release 时才会执行升级：
+如果为内置 Tempo 配置了 `tracing.tempo.queryTLSSecretName`，请先更新该 Secret，再升级。将 `tls.crt` 和 `tls.key` 的值分别设为与 `client.crt` 和 `client.key` 相同。内置 Higress 使用这两个字段向 Tempo 进行身份认证。
+
+始终通过 `--version <chart-version>` 固定目标版本，以确保升级到已知且可重复部署的版本（Chart 版本与乾元 发布版本对应，例如 `2.2.0`），并通过传入安装时使用的相同 `-f values.yaml` 和/或 `--set` 参数复用配置，也可以使用 `--reuse-values` 保留之前应用的值。release 名称取决于安装时遵循的文档——旧版文档使用 `gpustack`，当前文档使用 `gpustack-server`——因此下面的命令会从命名空间内各 StatefulSet 的 `meta.helm.sh/release-name` 注解中自动推导该名称（通过乾元 集群注册产生的 worker-only release 不拥有 StatefulSet，会被匹配模式排除），且只有在恰好找到一个匹配的 release 时才会执行升级：
 
 ```bash
 RELEASE_NAME=$(kubectl get statefulset -n gpustack-system \

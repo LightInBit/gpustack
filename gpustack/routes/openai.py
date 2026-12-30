@@ -2,13 +2,16 @@ import json
 import re
 import random
 import asyncio
+from contextlib import aclosing
 from typing import Any, AsyncGenerator, Coroutine, List, Optional, Tuple, Union, Dict
 import aiohttp
 import logging
 
+from multidict import CIMultiDict
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from openai.types import Model as OAIModel
 from openai.pagination import SyncPage
+from pydantic import TypeAdapter
 from sqlmodel import or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.datastructures import UploadFile
@@ -24,11 +27,15 @@ from gpustack.api.exceptions import (
     ServiceUnavailableException,
     GatewayTimeoutException,
 )
-from gpustack.api.responses import StreamingResponseWithStatusCode
+from gpustack.api.responses import StreamInterrupted, StreamingResponseWithStatusCode
 from gpustack import envs
 from gpustack.http_proxy.load_balancer import LoadBalancer
+from gpustack.observability.tracing import current_inference_span, set_span_error
 from gpustack.routes.model_common import build_category_conditions
+from gpustack.schemas.images import IMAGE_GENERATION_ENDPOINTS, ImageRequestParams
+from gpustack.schemas.config import ModelInstanceProxyModeEnum
 from gpustack.schemas.models import Model, servable_instances
+from gpustack.server.cache import delete_cache_by_key
 from gpustack.utils.model_instance_workers import (
     get_model_instance_workloads,
     model_instance_endpoints,
@@ -55,7 +62,13 @@ from gpustack.server.services import (
     WorkerService,
     UserService,
 )
-from gpustack.server.worker_request import request_to_worker, stream_to_worker
+from gpustack.server.worker_request import (
+    get_worker_http_clients,
+    is_event_stream,
+    request_to_worker,
+    stream_to_worker,
+)
+from gpustack.utils.http_headers import filter_proxy_request_headers
 from gpustack.gateway.utils import (
     model_instance_prefix,
     openai_model_prefixes,
@@ -63,6 +76,55 @@ from gpustack.gateway.utils import (
 )
 
 logger = logging.getLogger(__name__)
+
+_STREAM_BOOL = TypeAdapter(bool)
+
+
+# A worker that is down or unroutable fails the connect quickly; the total
+# budget is for generation, which can legitimately run long. This bounds the
+# socket the server itself opens: the worker's for a direct-mode worker, the
+# local proxy listener's for a tunnel-mode one, whose connect through the
+# tunnel has its own timeouts in the websocket proxy.
+_WORKER_CONNECT_TIMEOUT = 10
+
+
+def _proxy_timeout() -> aiohttp.ClientTimeout:
+    return aiohttp.ClientTimeout(
+        total=envs.PROXY_TIMEOUT, sock_connect=_WORKER_CONNECT_TIMEOUT
+    )
+
+
+async def _get_dispatch_worker(
+    session: AsyncSession, worker_id: int
+) -> Optional[Worker]:
+    """Return the worker to dispatch to, with a current tunnel address.
+
+    The cached worker can predate its tunnel reconnecting: the cache entry is
+    dropped when the address is written, but a read that raced the write can
+    put the old row back for the cache's whole TTL. A tunnel-mode worker
+    without an address cannot be dispatched to at all, so that case is
+    re-read from the database before it is treated as disconnected.
+
+    The re-read is one attempt, in the request's own transaction: where that
+    reads from a snapshot (REPEATABLE READ, the MySQL default) it can still
+    miss an address committed after the transaction began. That request gets a
+    503, and the next one sees the address.
+    """
+    service = WorkerService(session)
+    worker = await service.get_by_id(worker_id)
+    if (
+        worker is None
+        or getattr(worker, "proxy_mode", None) != ModelInstanceProxyModeEnum.TUNNEL
+        or worker.proxy_address
+    ):
+        return worker
+    fresh = await Worker.one_by_id(session, worker_id, refresh=True)
+    if fresh is not None and fresh.proxy_address:
+        await delete_cache_by_key(service.get_by_id, worker_id, sync_coordinator=False)
+        session.expunge(fresh)
+        return fresh
+    return worker
+
 
 load_balancer = LoadBalancer()
 
@@ -74,11 +136,26 @@ load_balancer = LoadBalancer()
 # stays on the generic model proxy.
 _server_managed_elsewhere = {"/rerank", "/videos"}
 
+# vLLM serves these at the worker root rather than under /v1. The gateway
+# strips the version for both spellings; the direct worker proxy must do the
+# same when it rebuilds the upstream path.
+_root_model_endpoints = {
+    prefix.lstrip("/")
+    for route_prefix in openai_model_prefixes
+    if route_prefix.strip_version
+    for prefix in route_prefix.prefixes
+}
+
 
 def get_api_router() -> APIRouter:
     """Full OpenAI-compatible endpoint set, mounted at /v1."""
     router = APIRouter()
     router.add_api_route("/models", list_models, methods=["GET"])
+    # Must come before the next route, which would match "/models/" with an empty id.
+    router.add_api_route(
+        "/models/", list_models, methods=["GET"], include_in_schema=False
+    )
+    router.add_api_route("/models/{model:path}", retrieve_model, methods=["GET"])
     for rp in openai_model_prefixes:
         for endpoint in rp.prefixes:
             if endpoint in _server_managed_elsewhere:
@@ -153,6 +230,21 @@ async def list_models(
     return SyncPage[OAIModel](data=models, object="list")
 
 
+async def retrieve_model(
+    model: str,
+    request: Request,
+    user: CurrentUserDep,
+    session: SessionDep,
+    ctx: TenantContextDep,
+) -> OAIModel:
+    # Reads from list_models to apply the same access rules.
+    page = await list_models(request, user, session, ctx, categories=[], with_meta=None)
+    for oai_model in page.data:
+        if oai_model.id == model:
+            return oai_model
+    raise NotFoundException(message="Model not found", is_openai_exception=True)
+
+
 def _route_to_oai_model(
     route, principal_by_id: Dict[int, Principal], with_meta: Optional[bool]
 ) -> OAIModel:
@@ -194,6 +286,49 @@ async def _prefetch_owner_principals(
     return {p.id: p for p in rows}
 
 
+async def _capture_image_request_params(
+    request: Request, endpoint: str, body_json: Optional[Dict[str, Any]]
+) -> None:
+    """Keep the ``n`` and ``size`` of an image generation request for metering.
+
+    Image usage is metered per image, which the response alone cannot always
+    tell (streamed responses, ``size`` is only on the request).
+    ``request.form()`` is cached by Starlette, so this re-read is free.
+
+    Args:
+        request: The inference request.
+        endpoint: The OpenAI endpoint path after the ``v1`` prefix.
+        body_json: The parsed JSON body, or ``None`` for a multipart request.
+    """
+    if endpoint not in IMAGE_GENERATION_ENDPOINTS:
+        return
+    request.state.image_request_params = ImageRequestParams.from_mapping(
+        body_json if body_json is not None else await request.form()
+    )
+
+
+async def _attribute_unavailable_route(
+    model_route_service: ModelRouteService, model_route: ModelRoute
+) -> None:
+    """Attribute an unavailable route when it has exactly one local model."""
+    span = current_inference_span()
+    if not span.is_recording() or getattr(model_route, "deleted_at", None) is not None:
+        return
+
+    try:
+        model_ids = await model_route_service.get_live_target_model_ids(model_route.id)
+    except Exception:
+        logger.warning(
+            "Failed to load targets for unavailable model route %s",
+            model_route.id,
+            exc_info=True,
+        )
+        return
+
+    if len(model_ids) == 1 and model_ids[0] is not None:
+        span.set_attribute("gpustack.model_id", model_ids[0])
+
+
 async def proxy_request_by_model(
     request: Request,
     user: CurrentUserDep,
@@ -206,22 +341,19 @@ async def proxy_request_by_model(
     after the initial lookups, preventing long-lived streaming inference
     responses from holding a database connection.
     """
-    endpoint = re.sub(r"^.*/(?:v1|v1-openai)/", "", request.url.path)
+    endpoint = re.sub(r"^.*/(?:v1|v1-openai)/", "", request.url.path).lstrip("/")
     model_name, stream, body_json, form_data = await parse_request_body(request)
+    await _capture_image_request_params(request, endpoint, body_json)
 
     async with async_session() as session:
-        # The per-user access list is a USER question, and one caller is not a
-        # user: the benchmark proxy is entered with a worker token, by a load
-        # generator this server told a worker to start. Its own prefix carries
-        # the exemption (see `internal_inference` in routes.py) rather than the
-        # check learning about principal kinds -- so nothing about `/v1`'s gate
-        # changes, and the exemption cannot be reached from `/v1`.
-        if not getattr(request.state, "internal_inference", False) and not (
-            await UserService(session).model_allowed_for_user(
-                model_name=model_name,
-                user_id=user.id,
-                api_key=getattr(request.state, "api_key", None),
-            )
+        # Every caller is checked, including the benchmark proxy's worker
+        # principal: `model_allowed_for_user` grants a worker only the routes
+        # its own live route-mode benchmarks drive, so the proxy cannot reach
+        # any other Org's models.
+        if not await UserService(session).model_allowed_for_user(
+            model_name=model_name,
+            user_id=user.id,
+            api_key=getattr(request.state, "api_key", None),
         ):
             raise NotFoundException(
                 message="Model not found",
@@ -231,6 +363,7 @@ async def proxy_request_by_model(
         route_targets: List[RouteTargetResolution] = (
             await model_route_service.resolve_route_targets(model_name)
         )
+        _check_assistant_deployment(request, route_targets)
         if not route_targets:
             # resolve_route_targets filters on TargetStateEnum.ACTIVE, so an
             # empty result means either no such route or every target sitting
@@ -238,11 +371,13 @@ async def proxy_request_by_model(
             # misses /healthz does that to every model on it; a group with a
             # role at zero ready members does it too). 404 would tell the
             # caller a deployed model is gone and not to retry, so split them.
-            if await model_route_service.get_by_name(model_name) is None:
+            model_route = await model_route_service.get_by_name(model_name)
+            if model_route is None:
                 raise NotFoundException(
                     message="Model not found",
                     is_openai_exception=True,
                 )
+            await _attribute_unavailable_route(model_route_service, model_route)
             raise ServiceUnavailableException(
                 message="No running instances available",
                 is_openai_exception=True,
@@ -263,6 +398,8 @@ async def proxy_request_by_model(
             )
         request.state.model = model
         request.state.overridden_model_name = target.overridden_model_name
+        span = current_inference_span()
+        span.set_attribute("gpustack.model_id", model.id)
 
         # Resolve the route id so downstream middleware (usage recording) can
         # attribute the request to the route it entered through. The lookup
@@ -276,10 +413,20 @@ async def proxy_request_by_model(
             session, model, target.overridden_model_name
         )
         instance, rank_endpoint = await _select_managed_endpoint(session, instance)
+        span.set_attribute("gpustack.model_instance_id", instance.id)
+        span.set_attribute("gpustack.model_instance_name", instance.name)
         lookup_worker_id = (
             rank_endpoint.worker_id if rank_endpoint else instance.worker_id
         )
-        worker: Worker = await WorkerService(session).get_by_id(lookup_worker_id)
+        access = getattr(request.state, "inference_access", None)
+        if access is not None:
+            access.update(
+                model_route_id=request.state.model_route_id,
+                model_id=model.id,
+                model_instance_id=instance.id,
+                worker_id=lookup_worker_id,
+            )
+        worker: Worker = await _get_dispatch_worker(session, lookup_worker_id)
         if not worker or getattr(worker, "deleted_at", None) is not None:
             raise InternalServerErrorException(
                 message=f"Worker with ID {lookup_worker_id} not found",
@@ -292,7 +439,7 @@ async def proxy_request_by_model(
             else f"{model_instance_prefix(instance)}.static"
         ),
     }
-    path = f"v1/{endpoint}"
+    path = endpoint if endpoint in _root_model_endpoints else f"v1/{endpoint}"
     logger.debug(
         "Proxying instance %s to Worker %s at %s:%s",
         instance.id,
@@ -309,6 +456,7 @@ async def proxy_request_by_model(
             extra_headers,
             add_stream_options=stream,
         )
+        proxy_client, no_proxy_client = get_worker_http_clients(request.app.state)
         if stream:
             return StreamingResponseWithStatusCode(
                 _stream_response(
@@ -317,8 +465,8 @@ async def proxy_request_by_model(
                     path,
                     headers,
                     data,
-                    request.app.state.http_client,
-                    request.app.state.http_client_no_proxy,
+                    proxy_client,
+                    no_proxy_client,
                 ),
                 media_type="text/event-stream",
             )
@@ -334,27 +482,15 @@ async def proxy_request_by_model(
                     worker=worker,
                     method=request.method,
                     path=path,
-                    proxy_client=request.app.state.http_client,
-                    no_proxy_client=request.app.state.http_client_no_proxy,
+                    proxy_client=proxy_client,
+                    no_proxy_client=no_proxy_client,
                     data=data,
                     headers=headers,
-                    timeout=aiohttp.ClientTimeout(total=envs.PROXY_TIMEOUT),
+                    timeout=_proxy_timeout(),
                     raise_on_error=False,
                 ),
             )
-            if result is None:
-                return Response(status_code=499)
-            resp, body = result
-            # The worker's headers must not be forwarded verbatim: aiohttp
-            # hands over an already-decoded body, so a Content-Encoding or
-            # Content-Length from the worker leg describes a body the caller
-            # never receives, and Transfer-Encoding/Connection are hop-by-hop.
-            # Starlette recomputes Content-Length for the body actually sent.
-            return Response(
-                status_code=resp.status,
-                headers=_worker_response_headers(resp.headers),
-                content=body,
-            )
+            return _worker_response(result)
     except HTTPException as exc:
         raise OpenAIAPIException(
             status_code=exc.status_code, reason="InvalidRequest", message=exc.detail
@@ -373,6 +509,35 @@ async def proxy_request_by_model(
             error_message += f": {e}"
         raise ServiceUnavailableException(
             message=error_message,
+            is_openai_exception=True,
+        )
+
+
+def _worker_response(
+    result: Optional[Tuple[aiohttp.ClientResponse, Optional[bytes]]],
+) -> Response:
+    if result is None:
+        return Response(status_code=499)
+    resp, body = result
+    # aiohttp has decoded the body. Forward only end-to-end headers that
+    # still describe the returned content and let Starlette set its length.
+    return Response(
+        status_code=resp.status,
+        headers=_worker_response_headers(resp.headers),
+        content=body,
+    )
+
+
+def _check_assistant_deployment(
+    request: Request, targets: List[RouteTargetResolution]
+) -> None:
+    deployment_id = getattr(request.state, "assistant_deployment_id", None)
+    if deployment_id is not None and any(
+        target.model_id != deployment_id or target.overridden_model_name is not None
+        for target in targets
+    ):
+        raise ServiceUnavailableException(
+            message="The assistant deployment route has changed",
             is_openai_exception=True,
         )
 
@@ -459,6 +624,12 @@ async def parse_json_body(request: Request):
         body_json = await request.json()
         model_name = body_json.get("model")
         stream = body_json.get("stream", False)
+        if stream is None:
+            # OpenAI clients can send null, but some engines require a boolean.
+            stream = body_json["stream"] = False
+        elif isinstance(stream, str):
+            # Match the engine's boolean aliases when choosing the SSE relay.
+            stream = body_json["stream"] = _STREAM_BOOL.validate_python(stream)
         return body_json, model_name, stream
     except Exception as e:
         raise BadRequestException(
@@ -535,7 +706,19 @@ def _prepare_proxy_request(
 
     Returns (headers, data) tuple.
     """
-    headers = filter_headers(request.headers)
+    headers = filter_headers(
+        request.headers,
+        internal_inference=getattr(request.state, "internal_inference", False),
+    )
+    # Restore the server-assigned X-Request-Id if a client-supplied Connection
+    # header nominated it as hop-by-hop, preserving correlation with worker spans.
+    inference_request_id = getattr(request.state, "inference_request_id", None)
+    if (
+        inference_request_id
+        and request.headers.get("x-request-id") == inference_request_id
+        and not any(key.lower() == "x-request-id" for key in headers)
+    ):
+        headers["x-request-id"] = inference_request_id
     if extra_headers:
         headers.update(extra_headers)
 
@@ -569,23 +752,38 @@ async def _stream_response(
 ) -> AsyncGenerator[Tuple[Union[bytes, str], Dict[str, str], int], None]:
     """
     Stream response from worker. Yields (chunk, headers, status) tuples.
+
+    An error after the first chunk ends an SSE response with an error event. Any
+    other response, such as streamed audio, has no place for one, so the
+    connection is closed instead.
     """
     yielded_any = False
+    event_stream = True
     try:
-        async for chunk, resp_headers, resp_status in stream_to_worker(
-            worker=worker,
-            method=method,
-            path=path,
-            proxy_client=proxy_client,
-            no_proxy_client=no_proxy_client,
-            data=data,
-            headers=headers,
-            timeout=aiohttp.ClientTimeout(total=envs.PROXY_TIMEOUT),
-        ):
-            yielded_any = True
-            yield chunk, resp_headers, resp_status
+        async with aclosing(
+            stream_to_worker(
+                worker=worker,
+                method=method,
+                path=path,
+                proxy_client=proxy_client,
+                no_proxy_client=no_proxy_client,
+                data=data,
+                headers=headers,
+                timeout=_proxy_timeout(),
+            )
+        ) as upstream:
+            async for chunk, resp_headers, resp_status in upstream:
+                if not yielded_any:
+                    event_stream = is_event_stream(
+                        CIMultiDict(resp_headers).get("content-type")
+                    )
+                yielded_any = True
+                yield chunk, resp_headers, resp_status
     except aiohttp.ClientError as e:
+        set_span_error(current_inference_span(), type(e).__name__)
         logger.error(f"Error streaming from worker {worker.id}: {e}", exc_info=True)
+        if not event_stream:
+            raise StreamInterrupted("Worker response interrupted") from e
         error_response = OpenAIAPIErrorResponse(
             error=OpenAIAPIError(
                 message="Service unavailable. Please retry your requests after a brief wait.",
@@ -597,7 +795,10 @@ async def _stream_response(
             error_response, yielded_any
         ), {}, status.HTTP_503_SERVICE_UNAVAILABLE
     except Exception as e:
+        set_span_error(current_inference_span(), type(e).__name__)
         logger.error(f"Error streaming from worker {worker.id}: {e}", exc_info=True)
+        if not event_stream:
+            raise StreamInterrupted("Worker response interrupted") from e
         error_response = OpenAIAPIErrorResponse(
             error=OpenAIAPIError(
                 message="Internal server error.",
@@ -621,16 +822,20 @@ def _error_chunk(error_response: OpenAIAPIErrorResponse, mid_stream: bool) -> st
     return f"data: {error_json}\n\n" if mid_stream else error_json
 
 
-def filter_headers(headers):
-    return {
-        key: value
-        for key, value in headers.items()
-        if key.lower() != "content-length"
-        and key.lower() != "host"
-        and key.lower() != "content-type"
-        and key.lower() != "transfer-encoding"
-        and key.lower() != "authorization"
-    }
+def filter_headers(headers, *, internal_inference: bool = False):
+    extra_excluded = ["content-length", "host", "content-type"]
+    allowed_internal = None
+    if internal_inference:
+        allowed_internal = ("x-gpustack-request-id",)
+    else:
+        # The Worker leg gets its trace context from the platform.
+        extra_excluded.extend(("traceparent", "tracestate"))
+    return filter_proxy_request_headers(
+        headers,
+        extra_excluded=extra_excluded,
+        strip_internal_prefix=True,
+        allowed_internal_headers=allowed_internal,
+    )
 
 
 # Headers that describe the worker-to-server transfer of the body. They must be
@@ -715,39 +920,10 @@ def mutate_request(
     body_json: Optional[dict],
     form_data: Optional[aiohttp.FormData],
 ):
-    path = request.url.path
     model: Model = request.state.model
-    if (
-        path == "/v1/rerank"
-        and body_json
-        and model.env
-        and model.env.get("GPUSTACK_APPLY_QWEN3_RERANKER_TEMPLATES", False)
-    ):
-        apply_qwen3_reranker_templates(body_json)
-
     override = getattr(request.state, "overridden_model_name", None) or model.name
     if model_name != override:
         if body_json is not None:
             body_json["model"] = override
         elif form_data is not None:
             form_data.add_field("model", override)
-
-
-def apply_qwen3_reranker_templates(body_json: dict):
-    """
-    Apply Qwen3 reranker templates to the request body.
-    See instructions in https://huggingface.co/Qwen/Qwen3-Reranker-0.6B.
-    Note: Once vLLM supports built-in template rendering for this model, this can be removed.
-    """
-    prefix = '<|im_start|>system\nJudge whether the Document meets the requirements based on the Query and the Instruct provided. Note that the answer can only be "yes" or "no".<|im_end|>\n<|im_start|>user\n'
-    suffix = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
-
-    query_template = "{prefix}<Instruct>: Given a web search query, retrieve relevant passages that answer the query\n<Query>: {query}\n"
-    document_template = "<Document>: {doc}{suffix}"
-    if "query" in body_json and "documents" in body_json:
-        query = body_json["query"]
-        documents = body_json["documents"]
-        body_json["query"] = query_template.format(prefix=prefix, query=query)
-        body_json["documents"] = [
-            document_template.format(doc=doc, suffix=suffix) for doc in documents
-        ]

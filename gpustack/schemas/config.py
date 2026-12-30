@@ -25,12 +25,30 @@ class GatewayModeEnum(str, Enum):
     disabled = "disabled"
 
 
+class GatewayWatchIsolationEnum(str, Enum):
+    """
+    How the server keeps its /v2 API route out of the inference Wasm filters,
+    so long-lived Watch streams stop pinning old Wasm VM generations.
+
+    auto - enable when the gateway is known to support disabling a Wasm filter
+           per route (Higress >= 2.2.8); off with a warning when the version
+           cannot be determined
+    on - enable whenever the gateway is not disabled, whatever its version
+    off - never create the resources, and delete the ones this server created
+    """
+
+    auto = "auto"
+    on = "on"
+    off = "off"
+
+
 class ModelInstanceProxyModeEnum(str, Enum):
     """
     Enum for Model Instance Proxy Mode
     WORKER - Proxy through the worker
     DIRECT - Direct access to the model instance
     DELEGATED - Preserved for proxying through cluster gateway (not implemented yet)
+    TUNNEL - Worker dials out to the server over a tunnel (for workers behind firewall/NAT)
     """
 
     WORKER = "worker"

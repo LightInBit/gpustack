@@ -4,15 +4,19 @@ repos:
     hooks:
       - id: check-yaml
         name: check-yaml (safe)
-        exclude: ^(mkdocs\.yml$|charts/.*/templates/)
+        exclude: ^(mkdocs\.yml$|charts/.*/templates/|charts/gpustack-chart/charts/higress-core/(crds|files)/)
+      - id: check-yaml
+        name: check-yaml (Higress manifests)
+        files: ^charts/gpustack-chart/charts/higress-core/crds/
+        args: [ --allow-multiple-documents ]
       - id: check-yaml
         name: check-yaml (unsafe for mkdocs)
         files: ^mkdocs\.yml$
         args: [ --unsafe ]
       - id: debug-statements
       - id: end-of-file-fixer
-        # Preserve the original bytes of the vendored upstream scripts.
-        exclude: 'CNAME|^docs/assets/katex/.*\.min\.js$'
+        # Preserve the original bytes of vendored upstream scripts and chat templates.
+        exclude: 'CNAME|^docs/assets/katex/.*\.min\.js$|^gpustack/assets/chat_templates/.*\.jinja$'
   - repo: https://github.com/pycqa/flake8
     rev: 7.0.0
     hooks:

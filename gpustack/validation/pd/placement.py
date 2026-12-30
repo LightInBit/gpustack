@@ -1,9 +1,12 @@
 """Validate topology constraints and resolve per-role placement widths."""
 
+import asyncio
+import json
 import logging
 from collections import Counter
-from typing import List, Optional, Set, Tuple, Union
+from typing import Any, List, Optional, Sequence, Set, Tuple, Union, Mapping
 
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from gpustack.api.exceptions import BadRequestException
@@ -14,9 +17,15 @@ from gpustack.schemas.models import (
     ModelCreate,
     ModelSpecBase,
     ModelUpdate,
+    get_backend_family,
     role_effective_model,
+    find_role,
 )
 from gpustack.schemas.workers import Worker
+from gpustack.server.cluster_load import (
+    resolve_worker_statuses,
+    session_dialect_name,
+)
 from gpustack.validation.pd.common import effective_model_spec
 
 logger = logging.getLogger(__name__)
@@ -26,6 +35,7 @@ async def validate_gather_layer(
     session: AsyncSession,
     model_in: Union[ModelCreate, ModelUpdate, ModelSpecBase],
     *,
+    backend_families: Optional[Mapping[str, str]] = None,
     cluster_id: Optional[int] = None,
     stored: Optional[Model] = None,
 ) -> None:
@@ -62,7 +72,9 @@ async def validate_gather_layer(
     )
 
     if layer == NODE_LAYER:
-        await _refuse_a_floor_no_member_can_meet(session, model_in, cluster_id)
+        await _refuse_a_floor_no_member_can_meet(
+            session, model_in, cluster_id, backend_families=backend_families
+        )
         return
 
     effective_cluster_id = cluster_id or getattr(model_in, "cluster_id", None)
@@ -91,6 +103,8 @@ async def _refuse_a_floor_no_member_can_meet(
     session: AsyncSession,
     model_in: Union[ModelCreate, ModelUpdate, ModelSpecBase],
     cluster_id: Optional[int],
+    *,
+    backend_families: Optional[Mapping[str, str]] = None,
 ) -> None:
     """Refuse «all members on one machine» when a member cannot fit on one.
 
@@ -118,7 +132,9 @@ async def _refuse_a_floor_no_member_can_meet(
         # that has to span simply misses it and says so afterwards.
         return
 
-    spanning, widest = await roles_that_must_span(session, model_in, cluster_id)
+    spanning, widest = await roles_that_must_span(
+        session, model_in, cluster_id, backend_families=backend_families
+    )
     if spanning:
         requirements = ", ".join(
             f"{name!r} needs {width} GPUs" for name, width in spanning
@@ -138,6 +154,8 @@ async def roles_that_must_span(
     session: AsyncSession,
     model_in: Union[ModelCreate, ModelUpdate, ModelSpecBase],
     cluster_id: Optional[int] = None,
+    *,
+    backend_families: Optional[Mapping[str, str]] = None,
 ) -> Tuple[List[Tuple[str, int]], int]:
     """Which roles cannot fit one machine, and how wide the widest machine is.
 
@@ -161,25 +179,88 @@ async def roles_that_must_span(
     # Widths first: a deployment that never stated one cannot span anything,
     # and asking the cluster about it would be a query for nothing.
     widths = [
-        (spec.name, _role_gpu_width(model_in, spec.name))
+        (
+            spec.name,
+            _role_gpu_width(model_in, spec.name, backend_families=backend_families),
+        )
         for spec in getattr(model_in, "roles", None) or []
     ]
     widths = [(name, width) for name, width in widths if width]
     if not widths:
         return [], 0
 
-    workers = await Worker.all_by_field(session, "cluster_id", effective_cluster_id)
     from gpustack.policies.worker_filters.pd_mode_filter import required_vendors
 
     wanted = required_vendors(model_in)
-    widest = max(
-        (_worker_gpu_capacity(worker, wanted) for worker in workers),
-        default=0,
-    )
+    if session_dialect_name(session) is not None:
+        res = await session.exec(
+            select(Worker.id, Worker.updated_at)
+            .where(
+                Worker.cluster_id == effective_cluster_id,
+                Worker.deleted_at.is_(None),
+            )
+            .execution_options(autoflush=False)
+        )
+        light_rows = res.all() if res is not None else []
+        statuses_by_id = await resolve_worker_statuses(session, light_rows)
+        raw_statuses = [statuses_by_id.get(row[0]) for row in light_rows]
+        if len(raw_statuses) > 100:
+            widest = await asyncio.to_thread(
+                _widest_gpu_capacity_from_raw_statuses, raw_statuses, wanted
+            )
+        else:
+            widest = _widest_gpu_capacity_from_raw_statuses(raw_statuses, wanted)
+    else:
+        workers = await Worker.all_by_field(session, "cluster_id", effective_cluster_id)
+        widest = max(
+            (_worker_gpu_capacity(worker, wanted) for worker in workers),
+            default=0,
+        )
     if widest == 0:
         return [], 0
 
     return [(name, width) for name, width in widths if width > widest], widest
+
+
+def _raw_status_gpu_capacity(raw_status: Any, wanted: Optional[Set[str]]) -> int:
+    if wanted == set() or raw_status is None:
+        return 0
+    if isinstance(raw_status, (str, bytes, bytearray)):
+        try:
+            raw_status = json.loads(raw_status)
+        except (TypeError, ValueError):
+            return 0
+    if isinstance(raw_status, dict):
+        devices = raw_status.get("gpu_devices") or []
+    else:
+        devices = getattr(raw_status, "gpu_devices", None) or []
+    if not isinstance(devices, list):
+        return 0
+    counts: Counter[str] = Counter()
+    for device in devices:
+        if isinstance(device, dict):
+            vendor = (device.get("vendor") or "").lower()
+        else:
+            vendor = (getattr(device, "vendor", None) or "").lower()
+        counts[vendor] += 1
+    unknown = counts.pop("", 0)
+    return unknown + max(
+        (
+            count
+            for vendor, count in counts.items()
+            if wanted is None or vendor in wanted
+        ),
+        default=0,
+    )
+
+
+def _widest_gpu_capacity_from_raw_statuses(
+    raw_statuses: Sequence[Any], wanted: Optional[Set[str]]
+) -> int:
+    return max(
+        (_raw_status_gpu_capacity(raw_status, wanted) for raw_status in raw_statuses),
+        default=0,
+    )
 
 
 def _worker_gpu_capacity(worker: Worker, wanted: Optional[Set[str]]) -> int:
@@ -203,7 +284,9 @@ def _worker_gpu_capacity(worker: Worker, wanted: Optional[Set[str]]) -> int:
     )
 
 
-def _role_gpu_width(model_in, role_name: str) -> Optional[int]:
+def _role_gpu_width(
+    model_in, role_name: str, *, backend_families: Optional[Mapping[str, str]] = None
+) -> Optional[int]:
     """How many GPUs one member of this role wants, or None if not stated.
 
     Asked of the selectors rather than re-derived: they already turn a mixed
@@ -211,15 +294,10 @@ def _role_gpu_width(model_in, role_name: str) -> Optional[int]:
     / data parallelism into a world size, per engine, and a second reading of
     those flags here is a second answer to one question.
     """
-    from gpustack.policies.candidate_selectors import (
-        SGLangResourceFitSelector,
-        VLLMResourceFitSelector,
-    )
-    from gpustack.schemas.models import get_backend
+    from gpustack.scheduler.scheduler import model_gpus_per_replica
 
     try:
         projected = role_effective_model(model_in, role_name)
-        backend = get_backend(projected)
     except Exception:
         logger.debug(
             "Could not project model configuration for role '%s'",
@@ -227,20 +305,15 @@ def _role_gpu_width(model_in, role_name: str) -> Optional[int]:
             exc_info=True,
         )
         return None
-    selectors = {
-        BackendEnum.VLLM: VLLMResourceFitSelector,
-        BackendEnum.SGLANG: SGLangResourceFitSelector,
-    }
-    selector = selectors.get(backend)
-    if selector is None:
+    backend = get_backend_family(
+        model_in, backend_families, find_role(model_in, role_name)
+    )
+    if backend not in (BackendEnum.VLLM, BackendEnum.SGLANG):
         return None
     try:
-        world_size, _strategies = selector.get_world_size_from_backend_parameters(
-            projected
-        )
+        return model_gpus_per_replica(projected, backend_family=backend)
     except Exception:
         logger.debug(
             "Could not resolve GPU width for role '%s'", role_name, exc_info=True
         )
         return None
-    return world_size

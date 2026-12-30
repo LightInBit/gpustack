@@ -40,7 +40,7 @@ vLLM は、次のような最新のオープンソースモデルの多くをサ
 必要に応じてパラメーターを調整できます。次の vLLM パラメーターが役立ちます。
 
 - `--gpu-memory-utilization`（デフォルト: 0.9）: モデルインスタンスが使用する GPU メモリの割合です。
-- `--max-model-len`: モデルのコンテキスト長です。コンテキスト長の大きいモデルでは、特にリソースが限られた環境でデプロイを容易にするため、TokenOrigin が自動的に `8192` に設定します。必要に応じて変更できます。
+- `--max-model-len`: モデルのコンテキスト長です。UI でのデプロイ評価時に、TokenOrigin はモデルアーキテクチャと利用可能な GPU メモリーに基づいて最大 `131072` までのデフォルト値を自動的に推奨（標準ティア `131072`、`65536`、`32768`、`16384`、`8192` または `131072` 以下のネイティブ上限から選択）し、バックエンドパラメーターに事前入力します。必要に応じて確認・変更できます。CLI/API から `--max-model-len` を指定せずにデプロイした場合、vLLM はモデルのネイティブ最大コンテキスト長を使用します。
 - `--tensor-parallel-size`: テンソル並列レプリカの数です。デフォルトでは、TokenOrigin が利用可能な GPU リソースとモデルに必要なメモリの推定値に基づいて設定します。必要に応じて変更できます。
 
 詳細は [vLLM CLI リファレンス](https://docs.vllm.ai/en/stable/cli/serve/)を参照してください。
@@ -111,10 +111,11 @@ vLLM がサポートするパラメーターの全一覧は[こちら](https://d
 必要に応じて、TokenOrigin はコンテキスト長の大きいモデルの一部のパラメーターも自動設定します。主な SGLang パラメーターは次のとおりです。
 
 - `--mem-fraction-static`（デフォルト: `0.9`）: GPU ごとに割り当て可能な VRAM の割合です。スケジューラーはこの値をリソースの照合と候補選択に使用します。モデルの `backend_parameters` で上書きできます。
-- `--context-length`: モデルのコンテキスト長です。コンテキスト長の大きいモデルで、自動推定されたコンテキスト長がデバイスの能力を超える場合、TokenOrigin はリソースの限られた環境でのデプロイを容易にするために `8192` に設定します。必要に応じて変更できます。
+- `--context-length`: モデルのコンテキスト長です。UI でのデプロイ評価時に、TokenOrigin はモデルアーキテクチャと利用可能な GPU メモリーに基づいて最大 `131072` までのデフォルト値を自動的に推奨（標準ティア `131072`、`65536`、`32768`、`16384`、`8192` または `131072` 以下のネイティブ上限から選択）し、バックエンドパラメーターに事前入力します。必要に応じて確認・変更できます。CLI/API から `--context-length` を指定せずにデプロイした場合、SGLang はモデルのネイティブ最大コンテキスト長を使用します。
 - `--tp-size`: テンソル並列サイズです。明示的に指定されていない場合、TokenOrigin は選択した GPU に基づいて推定し、設定します。
 - `--pp-size`: パイプライン並列サイズです。マルチノードのデプロイでは、TokenOrigin がモデルとクラスター設定に応じて `--tp-size` と `--pp-size` の組み合わせを決定します。
 - マルチノード引数: `--nnodes`、`--node-rank`、`--dist-init-addr`。分散推論を有効にすると、TokenOrigin はマルチノード通信を初期化するためにこれらの引数を注入します。
+- GPU メモリの均衡: テンソル並列では、いずれかの GPU の空き VRAM が他の GPU の 90% を下回ると、Worker をまたぐ場合も含めて SGLang は起動を拒否します。自動スケジューリングがそのような Worker を組み合わせるのは、このチェックを無効にした場合だけです。無効にするには、モデルの環境変数 `SGLANG_ENABLE_TP_MEMORY_INBALANCE_CHECK=false` を設定します。
 
 詳細は [SGLang のドキュメント](https://docs.sglang.ai/index.html)を参照してください。
 
@@ -125,6 +126,47 @@ vLLM がサポートするパラメーターの全一覧は[こちら](https://d
 SGLang Diffusion は画像生成と動画生成にも対応しています。検証済みの画像モデルには Qwen-Image、Flux 1 Dev があります。動画生成のデプロイには `video` カテゴリーを使用し、動画理解モデルには引き続き `llm` カテゴリーを使用します。非同期タスクの流れは[動画生成](../integrations/inference-apis.md#video-generation)を参照してください。参照画像と参照動画への対応は、選択したモデルとエンジンのバージョンによって異なります。
 
 ### サポート対象機能 { #supported-features_1 }
+
+!!! note "SGLang 1.0.0 の API とトレースの制限"
+
+    ネイティブの `sgl-router` は `/v1/responses` と `/v1/conversations` に HTTP 501 を返します。通常の DP ルーティングと KV Event Routing を有効にしていない PD ルーティングでは、GPUStack がデフォルトで `--no-tokenizer` を指定するため、`/v1/tokenize` と `/v1/detokenize` は利用できません。`/v1/embeddings` と `/v1/rerank` には非 PD デプロイを使用してください。PD ルーターはどちらにも HTTP 400 を返します。
+
+    `SGLANG_RUST_SERVER=1` でエンジン内蔵の Rust フロントエンドを有効にすると、このフロントエンドは `--enable-trace` を受け付けないため、GPUStack はエンジンのトレースの自動設定をスキップします。リクエストログは引き続き利用できます。
+
+#### データ並列ルーティング { #data-parallel-routing }
+
+PD 分離を使用しない言語モデルに複数の DP ランクがある場合、ゲートウェイはまずレプリカを選択します。GPUStack は各レプリカのプライマリワーカー上で CPU ルーターを起動します。すべてのランクが 1 つのエンジン API を共有します。ネイティブの `sgl-router` はルーターの API ポートで `/metrics` を提供します。
+
+SGLang 1.0 以降の Runner では、単一のワーカーに `--dp-size=2`、1 台または 2 台のワーカーで Attention DP を使う場合は `--tp-size=2 --attn-dp-size=2` を指定します。2 種類の DP オプションは併用できません。旧形式の `--dp-size=N --enable-dp-attention` は `--attn-dp-size=N` に置き換えてください。
+
+GPUStack はバージョンの `entrypoint`、起動コマンド、バックエンドパラメーターの順に DP サイズを読み取ります。同じオプションでは最後の値が優先されます。モデルの `run_command` はバージョンの `run_command` を置き換えます。`--policy` や `--dp-rank-policy` などのルーターオプションはバックエンドパラメーターで指定してください。
+
+カスタムバージョンでは、GPUStack はイメージを Runner カタログと照合します。モデルで明示したイメージが優先されます。イメージを識別できず、コマンドだけで複数ランクを指定した場合は、警告を表示してエンジンにルーティングを任せます。この場合、マネージドルーターのオプションやメトリクスは利用できません。
+
+対応する GPUStack Runner では、`--policy` でエンジンの選択ポリシーを設定します。一致するランクがない場合や複数のランクが同順位の場合は `--dp-rank-policy` でランクを選択します。
+
+- `--policy=session_aware` は、空でない同一の `x-session-id` を持つリクエストをレプリカ内の同じランクに割り当てます。`--session-id-header=session-id` などでヘッダーを変更できるのは、このポリシーのみです。
+- `--policy=cache_aware` は `x-session-id` を優先します。このヘッダーがない場合は、キャッシュ済みのプレフィックスが最も長いランクを優先します。GPUStack はトークナイザーのコピーを読み取り専用でマウントします。モデルディレクトリに通常ファイルの `tokenizer.json` と `tokenizer_config.json` を用意してください。
+- ランクの既定のポリシーは `least_in_flight` です。各ランクを順番に選択するには `--dp-rank-policy=round_robin`、トークン負荷に応じて振り分けるには `--dp-rank-policy=least_tokens` を使用します。負荷レポートがない場合や古い場合は `least_in_flight` にフォールバックします。従来の別名 `--policy=round_robin` と `--policy=least_in_flight` も使用できます。
+
+ネイティブの `cache_aware` と `least_tokens` では、各レプリカを単一のワーカー上で実行する必要があります。GPUStack は各ランクにループバックアドレスの KV イベント用ポートを 1 つ確保します。`least_tokens` を使う場合、キャッシュルーティングが無効でも各ランクに負荷情報用のポートをもう 1 つ確保します。負荷情報用のポートはすべてのインターフェースで待ち受けます。これらのポートへのアクセスを制限し、両方の配信設定を GPUStack に任せてください。
+
+ゲートウェイとルーターで同じキーを使うには、`--dp-size=2 --policy=cache_aware` を指定し、[ポリシールーティング](../tutorials/routing-with-lb-policies.md)で以下のように設定して、各リクエストに `x-session-id: conversation-42` を付けます。ゲートウェイのポリシーによっては、別のキャッシュを持つレプリカに会話が移ることがあります。
+
+```json
+{
+  "plugins": {
+    "session-affinity": {
+      "enabled": true,
+      "sessionKeys": [{"header": "x-session-id"}]
+    }
+  }
+}
+```
+
+`sglang-router` `0.3.2` を含む SGLang `0.5.23` は旧版の `cache_aware` を既定とし、`random`、`power_of_two`、`round_robin`、`manual` にも対応します。互換性のないポリシーを明示的に指定すると、GPUStack は設定を拒否します。
+
+まずサーバーと参加するすべてのワーカーをアップグレードしてください。既存のレプリカはワークロードとポートを維持します。マネージドルーティングを有効にするには、**Restart Model** でレプリカを再作成してください。マネージドルーター付きのマルチランクレプリカを作成または再作成すると、レプリカごとにプライマリワーカーで 1 つのワークロードと 2 GiB の RAM が追加で必要になります。
 
 #### ワーカー間の分散推論（実験的機能） { #distributed-inference-across-workers-experimental_1 }
 

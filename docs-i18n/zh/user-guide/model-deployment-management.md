@@ -232,8 +232,8 @@ replicas: 1
 - **集群是条目的普通字段。** 在编辑器中修改 `cluster_name`，或为导入选择其他集群，覆盖操作就会将部署移到该集群。由于只能覆盖**已停止**的部署，无需迁移实例；后续新实例会放到当时指定的集群。请同步更新 `gpu_selector` 和 `worker_selector` 以匹配新集群，或移除它们。
 - **覆盖是替换部署，而不是合并。** 文件表示期望状态，因此从文件中删除的字段会恢复默认值。移除 `gpu_selector` 块即可使部署恢复自动调度。计划标记为 `Unchanged` 的条目完全不会写入。
 - **模型路由遵循 `enable_model_route`。** 覆盖时将其设为 `false`，会删除此部署创建的路由及其 LoRA 子路由。从文件中移除某个 LoRA 适配器，只会删除该适配器的路由，其他路由不受影响。无论哪种情况，如果要删除的路由还服务于其他部署，条目会被拒绝，请先解除其他目标。
-- **副本数来自文件。** 如果目标环境的规模与源环境不同，请在编辑器中修改 `replicas`。手动选择 GPU 时，请像编辑部署一样，检查 `gpu_selector` 中仍有足够 GPU 满足新的副本数。启用定时伸缩时，此数值设置 `scaling_schedule.baseline_replicas`，因为副本数由计划控制。
-- 乾元无法识别的字段会被拒绝，不会静默丢弃。通常表示文件来自更新的乾元版本；请移除错误中指出的字段并重试。
+- **副本数来自文件。** 如果目标环境的规模与源环境不同，请在编辑器中修改 `replicas`。手动选择 GPU 时，请像编辑部署一样，检查 `gpu_selector` 中仍有足够 GPU 满足新的副本数。启用定时伸缩时，副本数由计划控制：必须提供 `scaling_schedule.baseline_replicas`，`replicas` 可以省略；两者都填写时数值必须一致。如果条目中给出两个不同的数值，导入会被拒绝，并在错误中同时列出这两个数值。
+- 乾元无法识别的字段会被拒绝，不会静默丢弃。通常表示文件来自更新的乾元 版本；请移除错误中指出的字段并重试。
 - **不存在的集群会明确报出，不会猜测。** 从另一个安装导入文件时，如果集群名称不同，每个 `cluster_name` 未知的条目都会被标记。请改成此处已有的集群名称，或选择具体集群放置所有部署。对于尚不存在的部署，如果条目完全没有指定集群，也会同样标记，因为没有可放置的位置。
 - **文件决定目标组织。** 查看 `All` 的平台管理员没有选定组织，因此 `Follow the file` 会根据文件指定的集群确定组织。如果文件指定两个组织的集群，或没有指定此乾元中已有的集群，会被拒绝，不会默认放到某处。请为导入选择具体集群，或先切换到目标组织。
 - 条目导入到不同于导出时的集群时，`gpu_selector` 下的 `gpu_ids` 和 `worker_selector` 仍指向原集群的 GPU 和 Worker。请改为新集群中的值，或移除它们，让调度器安排部署；否则导入会因找不到 GPU 而失败。
@@ -295,13 +295,13 @@ replicas: 1
 
 ### 扩展 KV 缓存 { #extended-kv-cache }
 
-可以启用扩展 KV 缓存，将 KV 缓存卸载到 CPU 内存或远程存储。此功能尤其适用于 GPU 内存有限但需要长上下文的环境。底层乾元会配置所选后端和框架支持的 KV 缓存卸载，例如 [LMCache](https://github.com/LMCache/LMCache) 或 HiCache。
+可以启用扩展 KV 缓存，将 KV 缓存卸载到 CPU 内存或远程存储。此功能尤其适用于 GPU 内存有限但需要长上下文的环境。底层乾元 会配置所选后端和框架支持的 KV 缓存卸载，例如 vLLM 原生 CPU 卸载、HiCache 或共享缓存服务（如 [LMCache](https://github.com/LMCache/LMCache)）。
 
 可用选项：
 
 - **RAM-to-VRAM Ratio**：用于 KV 缓存的系统 RAM 与 GPU VRAM 比例。例如，2.0 表示 RAM 中的缓存大小可以是 GPU VRAM 的两倍。
 - **Maximum RAM Size**：存储在系统内存中的 KV 缓存最大大小（GiB）。设置后会覆盖 `RAM-to-VRAM Ratio`。
-- **Size of Cache Chunks**：每个 KV 缓存 chunk 的 token 数。不适用于 CANN 上的 vLLM，因为其连接器卸载完整 KV 块，并按引擎块大小复用。
+- **Size of Cache Chunks**：每个 KV 缓存 chunk 的 token 数。不适用于 vLLM 原生 CPU 卸载（CUDA/ROCm 上的 vLLM v0.33.0 或更高版本，以及 CANN 上的 vLLM Ascend），该模式按引擎块大小卸载完整 KV 块。
 
 此功能仅适用于特定后端和框架。
 
@@ -312,7 +312,9 @@ replicas: 1
 | vLLM | CUDA, ROCm, CANN |
 | SGLang | CUDA, ROCm, CANN |
 
-对于 CANN 上的 vLLM，扩展 KV 缓存需要 vLLM Ascend v0.21.0 或更高版本，且不支持 Atlas 300I Duo（310P）。
+在 CANN 上使用 vLLM 本地扩展 KV 缓存需要 vLLM Ascend v0.21.0 或更高版本，不支持 Atlas 300I Duo / 310P。启用流水线并行时，部分版本可能无法自动启用本地扩展 KV 缓存。
+
+使用 vLLM 原生 CPU 卸载（CUDA/ROCm 上的 vLLM v0.33.0 及以上版本，以及 CANN 上的 vLLM Ascend）时，请保持前缀缓存启用（不要传入 `--no-enable-prefix-caching`）。
 
 ## 调度配置 { #scheduling-configuration }
 
@@ -373,6 +375,12 @@ Manual：从下拉菜单中选择每个副本使用的 GPU 数量。
 ### 环境变量 { #environment-variables }
 
 运行模型时使用的环境变量，在启动时传递给后端进程。
+
+### 卷挂载 { #volume-mounts }
+
+!!! warning
+
+    配置 `volume_mounts` 前，请将所有可能运行该部署的 Worker 升级到与 Server 相同的版本。旧版 Worker 可能在没有提示的情况下忽略挂载配置，将数据写入容器的临时存储。删除容器时，这些数据可能会丢失。
 
 ### LoRA 适配器 { #lora-adapters }
 

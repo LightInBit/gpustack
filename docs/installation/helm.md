@@ -23,7 +23,7 @@ In addition:
 
 - The TokenOrigin server is deployed as a `StatefulSet` and currently does **not** support more than one replica.
 - By default, the bundled embedded `PostgreSQL` database is used. It is recommended to specify an external database via `server.externalDatabaseURL` for production.
-- Higress plugins are served by a dedicated Deployment installed alongside TokenOrigin, running on the gpustack server image by default so its plugin modules stay version-locked to the server. The Higress gateway downloads plugins from this service on restart; if the service is unavailable, gateway startup is blocked until the plugins become accessible.
+- Higress plugins are served by a dedicated Deployment installed alongside TokenOrigin, running on the gpustack server image by default so its plugin modules stay version-locked to the server. The Higress gateway downloads plugins from this service on restart; if the service is unavailable, gateway startup is blocked until the plugins become accessible. Every gateway replica downloads each plugin module from this service at start, all at once, so the service's resources (`higressPlugins.resources`) must carry that burst: a download the service cannot finish within the gateway agent's timeout leaves that gateway pod unready until it is restarted.
 - The bundled `higress-core` sub-chart deploys Higress as the cluster's ingress controller. If another ingress controller is already running, set `higress-core.enabled=false` and point `gateway.ingressClassname` at an existing Higress instance.
 
 ## Install k3s (optional)
@@ -101,7 +101,7 @@ helm repo add higress.io https://higress.io/helm-charts
 # Install higress-core (match the version pinned by the TokenOrigin chart)
 helm install higress higress.io/higress-core \
   --namespace higress-system --create-namespace \
-  --version 2.1.9
+  --version 2.2.8
 ```
 
 Verify the IngressClass is available, and that its name matches `gateway.ingressClassname`:
@@ -151,11 +151,13 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
   --set 'worker.gpuVendors={nvidia}'
 ```
 
-Supported `worker.gpuVendors` values: `nvidia`, `mthreads`, `amd`, `ascend`, `hygon`, `metax`, `iluvatar`, `cambricon`, `thead`.
+Supported `worker.gpuVendors` values: `nvidia`, `mthreads`, `amd`, `ascend`, `hygon`, `metax`, `iluvatar`, `cambricon`, `denglin`, `thead`, `intel`. Any other name (for example a typo) makes the render fail and lists the supported values.
 
 !!! note
 
     Each GPU DaemonSet receives an automatic PCI-presence `nodeSelector` label (e.g. `feature.node.kubernetes.io/pci-10de.present: "true"` for NVIDIA), advertised by Node Feature Discovery. **NFD must be installed** in the cluster, otherwise no nodes carry the required labels and all worker pods stay `Pending`.
+
+    The `intel` vendor is the exception: Intel's PCI vendor ID (`8086`) is shared with NICs and integrated GPUs, so the chart installs an NFD `NodeFeatureRule` that publishes `feature.node.kubernetes.io/pci-03_8086.present` for Intel display-class (`03xx`) devices, and selects on it together with `feature.gpustack.ai/acceleratable=true`. This requires the NFD `NodeFeatureRule` CRD. To use your own labels instead (this also skips the bundled rule), set `worker.intel.nodeSelector`, e.g. `--set-string 'worker.intel.nodeSelector.intel\.feature\.node\.kubernetes\.io/gpu=true'`. Nodes that only carry an integrated GPU are marked `acceleratable=false` by the operator and run the CPU worker instead; however, a workstation node with an Intel integrated GPU alongside another vendor's discrete GPU (for example NVIDIA) is `acceleratable=true` via the other vendor, so it matches both vendor DaemonSets when multiple vendors are enabled (e.g. `worker.gpuVendors={nvidia,intel}`) and races under the hostname anti-affinity — set `worker.intel.nodeSelector` to pin Intel workers to discrete Intel GPU nodes. Model Pods get their Intel cards through `worker.intel.injectionPolicy` (empty by default, letting the runtime use `Auto`: KDP when the operator manages Intel cards, falling back to `Env` otherwise); see the [Intel GPU requirements](requirements.md#intel-gpu).
 
 Whenever at least one GPU vendor is listed (i.e. `worker.gpuVendors` is non-empty), every worker pod additionally gets a required `podAntiAffinity` (topologyKey=hostname) so two workers cannot share a node — this protects the `hostNetwork: true` ports from collision.
 
@@ -293,9 +295,21 @@ worker:
 
 The gateway then carries only client inference traffic, and a gateway restart no longer touches worker registration, heartbeats or watches. See [Worker Connection Modes](../user-guide/cluster-management.md#worker-connection-modes) for the proxy modes themselves.
 
+### Isolating Watch Requests in Higress
+
+Long-lived Watch streams to the server's `/v2` API used to ride the gateway's `/` route, where every request creates a context in each inference Wasm filter. A context pins the Wasm VM generation it was created in, so Higress could not release old VMs while a stream was open. The server now isolates the whole `/v2` prefix from those filters by default: it creates a `<release>-api` Ingress (`/v2`, `pathType: Prefix`) next to its main Ingress and an EnvoyFilter that disables the inference Wasm filters on that route. Authentication and request header cleanup stay enabled; existing streams keep their original route until they reconnect.
+
+The server's `gateway_watch_isolation` setting (`--gateway-watch-isolation`, `GPUSTACK_GATEWAY_WATCH_ISOLATION`) controls it:
+
+- `auto` (default): enabled when the gateway is Higress 2.2.8 or newer. The version is read from the `app.kubernetes.io/version` label on the `higress-config` ConfigMap, then the `higress-gateway` Deployment, in the gateway namespace; the embedded gateway uses its bundled version. If the version cannot be determined, the isolation is off and the server logs why.
+- `on`: enabled regardless of the gateway version. Use it only on a gateway known to honor a per-route `FilterConfig.disabled`; an older Envoy rejects the whole route configuration.
+- `off`: the resources are not created, and any created earlier are deleted.
+
+For a server older than this one, `gateway.watchIsolation.enabled=true` on the server release remains the manual switch. It requires `higress-core.global.enableIstioAPI=true` and creates a `<release>-watch` Ingress that matches only new `GET` requests with `watch=true` on the exact paths `/v2/models`, `/v2/model-instances`, `/v2/model-files`, `/v2/inference-backends`, `/v2/benchmarks`, and `/v2/cache-service-instances`, plus a `<release>-watch-disable-ai-wasm` EnvoyFilter that skips ten inference Wasm filters. Before enabling it, check Helm ownership if you manually created those resources.
+
 ### Pulling Images From a Private Registry
 
-To pull all images (TokenOrigin server/worker, higress-plugins, and the bundled higress-core gateway/controller/pilot) from a mirrored private registry, override `global.hub`. This relies on Helm's global-values propagation, so a single setting covers every image:
+To pull the TokenOrigin server/worker, higress-plugins, and bundled higress-core gateway/controller/pilot images from a mirrored private registry, override `global.hub`:
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -305,7 +319,10 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
 `global.hub` is also passed to the server as `GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY`, ensuring inference engine images (e.g. vLLM, llama.cpp) are pulled from the same registry.
 
-To supply pull credentials, the chart can create a `docker-registry` Secret named `gpustack-image-pull-secret` and wire it into all pods:
+If you enable Promtail or the Higress built-in Plugin Server, configure their
+[private image repositories separately](./air-gapped.md#optional-higress-images-for-helm).
+
+To supply pull credentials for the GPUStack workloads, the chart can create a `docker-registry` Secret named `gpustack-image-pull-secret`:
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -352,6 +369,7 @@ The most commonly used parameters are listed below. For the complete and authori
 | `server.environmentConfig`             | `{}`                     | Extra environment variables for the TokenOrigin server.                      |
 | `server.nodeSelector`                  | `{}`                     | Server pod nodeSelector; replaces `global.nodeSelector` when non-empty.    |
 | `gateway.ingressClassname`             | `higress`                | Higress IngressClass name; enables in-cluster gateway mode when found.     |
+| `gateway.watchIsolation.enabled`       | `false`                  | Manual Watch isolation for servers that do not isolate the `/v2` route themselves; see [Isolating Watch Requests in Higress](#isolating-watch-requests-in-higress). |
 | `higress-core.enabled`                 | `true`                   | Deploy the bundled Higress gateway; disable if already installed.          |
 | `higress-core.gateway.replicas`        | `2`                      | Higress gateway replica count; keep >= 2 for availability.                 |
 | `higress-core.gateway.resources`       | limits `4` CPU / `4096Mi` | Gateway resources; limits raised over the sub-chart defaults. See [Sizing the Higress Gateway](#sizing-the-higress-gateway). |
@@ -391,8 +409,8 @@ The release deploys more than the server: the `gpustack-operator` sub-chart brin
 2. Stop the operator's own controllers, but leave the release installed so the Kueue controllers keep running — they are what finalize the deletions in the next step. As long as `gpustack-operator-worker` and the `gpustack-operator-device-manager-*` DaemonSets run, they recreate the `LocalQueue`s, `ClusterQueue`s and the `gpustack-node-devices` AdmissionCheck as soon as you delete them, so the counts never reach zero:
 
     ```bash
-    kubectl -n gpustack-system scale deploy/gpustack-operator-worker --replicas=0
-    kubectl -n gpustack-system get ds -l app.kubernetes.io/name=gpustack-operator-device-manager -o name | xargs -I {} \
+    kubectl -n gpustack-system scale deploy -l app.kubernetes.io/part-of=gpustack-operator,app.kubernetes.io/component=operator --replicas=0
+    kubectl -n gpustack-system get ds -l app.kubernetes.io/part-of=gpustack-operator,app.kubernetes.io/component=device-manager -o name | xargs -I {} \
       kubectl -n gpustack-system patch {} -p '{"spec":{"template":{"spec":{"nodeSelector":{"gpustack.ai/uninstall-pause":"true"}}}}}'
     ```
 

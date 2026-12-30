@@ -2,17 +2,20 @@ import asyncio
 import httpx
 import logging
 import hashlib
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 from typing import List, Dict, Any, Optional, Union
 from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
+from pydantic import TypeAdapter, ValidationError
 from gpustack import envs
 from gpustack.utils import network
 from gpustack.schemas.model_provider import (
     ANTHROPIC_API_VERSION,
+    BaseProviderConfig,
+    ClaudeConfig,
     MaskedAPIToken,
     ModelProvider,
     ModelProviderCreate,
@@ -20,6 +23,7 @@ from gpustack.schemas.model_provider import (
     ModelProviderPublic,
     ModelProvidersPublic,
     ModelProviderListParams,
+    ProviderConfigType,
     ProviderModelsInput,
     ModelProviderTypeEnum,
     TypesafeConfig,
@@ -29,6 +33,8 @@ from gpustack.schemas.model_provider import (
     ProviderModel,
     OpenAIConfig,
     V1_MODELS_URI,
+    get_openai_output_token_limit,
+    requires_qwen_thinking,
 )
 from gpustack.routes.plugins.decision_service.providers import (
     DECISION_PROVIDER_TYPES,
@@ -63,6 +69,204 @@ from openai.pagination import SyncPage
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+_PROVIDER_CONFIG_ADAPTER = TypeAdapter(ProviderConfigType)
+
+
+def _normalize_destination_url(url: Optional[str]) -> Any:
+    """Normalize a URL into a canonical comparison key for credential binding.
+
+    Scheme, host (IDNA-normalized to match what httpx dials), and default ports
+    (80/443) are canonicalized so formatting-only edits remain idempotent,
+    while any change to scheme, userinfo, host, port, path (including semicolon
+    parameters), query, or fragment produces a distinct key. URLs containing
+    ASCII control characters or rejected by ``httpx.URL`` fall back to the raw
+    string so they never alias a clean URL.
+    """
+    if url is None:
+        return None
+    if any(ch in url for ch in "\t\r\n"):
+        return url
+    stripped = url.strip()
+    if not stripped:
+        return ""
+    parsed = urlsplit(stripped)
+    scheme = parsed.scheme.lower()
+    if not scheme or not parsed.hostname:
+        return stripped
+    try:
+        port = parsed.port
+    except ValueError:
+        return stripped
+    try:
+        httpx_url = httpx.URL(stripped)
+        hostname = httpx_url.raw_host.decode("ascii").lower()
+    except (httpx.InvalidURL, UnicodeDecodeError):
+        return stripped
+    if not hostname:
+        return stripped
+    if (scheme == "http" and port == 80) or (scheme == "https" and port == 443):
+        port = None
+    return (
+        scheme,
+        parsed.username,
+        parsed.password,
+        httpx_url.userinfo,
+        hostname,
+        port,
+        parsed.path.rstrip("/"),
+        parsed.query,
+        parsed.fragment,
+    )
+
+
+def _coerce_provider_config(config: Any) -> Optional[BaseProviderConfig]:
+    if config is None:
+        return None
+    if isinstance(config, BaseProviderConfig):
+        return config
+    if isinstance(config, dict):
+        try:
+            return _PROVIDER_CONFIG_ADAPTER.validate_python(config)
+        except ValidationError:
+            return None
+    return None
+
+
+def _provider_credential_destination(
+    config: BaseProviderConfig, proxy_url: Optional[str]
+) -> Dict[str, Any]:
+    """Return the normalized outbound destination bound to a provider's tokens."""
+    chat_base, chat_uri = config.get_chat_url()
+    model_base, model_uri = config.get_model_url()
+    raw_custom_url = None
+    if isinstance(config, OpenAIConfig):
+        raw_custom_url = (
+            config.openaiCustomUrl
+            if config.openaiCustomUrl is not None
+            else f"{config.get_base_url()}/v1"
+        )
+    elif isinstance(config, ClaudeConfig):
+        raw_custom_url = (
+            config.claudeCustomUrl
+            if config.claudeCustomUrl is not None
+            else config.get_base_url()
+        )
+    return {
+        "type": config.type,
+        "base_url": _normalize_destination_url(config.get_base_url()),
+        "chat_url": (
+            _normalize_destination_url(chat_base),
+            chat_uri.rstrip("/") if isinstance(chat_uri, str) else chat_uri,
+        ),
+        "model_url": (
+            _normalize_destination_url(model_base),
+            model_uri.rstrip("/") if isinstance(model_uri, str) else model_uri,
+        ),
+        "custom_url": _normalize_destination_url(raw_custom_url),
+        "proxy_url": _normalize_destination_url(proxy_url),
+        "cloudflare_account_id": getattr(config, "cloudflareAccountId", None),
+        "extra": dict(config.model_extra or {}),
+    }
+
+
+def _assert_stored_token_destination_unchanged(
+    *,
+    stored_config: Any,
+    stored_proxy_url: Optional[str],
+    target_config: Any,
+    target_proxy_url: Optional[str],
+) -> None:
+    """Reject reusing stored masked tokens with a different endpoint or proxy.
+
+    Provider API tokens are write-only (reads return SHA-256 hashes only).
+    Binding stored tokens to the configured destination prevents a caller
+    without the plaintext secret from retargeting requests or proxying them
+    through an attacker-controlled host.
+    """
+    resolved_stored = _coerce_provider_config(stored_config)
+    resolved_target = _coerce_provider_config(target_config)
+    if resolved_stored is None or resolved_target is None:
+        raise InvalidException(
+            message=(
+                "Cannot reuse stored API tokens when changing provider type, "
+                "endpoint, or proxy URL; provide explicit API tokens instead"
+            )
+        )
+    if _provider_credential_destination(
+        resolved_stored, stored_proxy_url
+    ) != _provider_credential_destination(resolved_target, target_proxy_url):
+        raise InvalidException(
+            message=(
+                "Cannot reuse stored API tokens with a different provider type, "
+                "endpoint, or proxy URL; provide explicit API tokens instead"
+            )
+        )
+
+
+def _assert_stored_tokens_not_retargeted(
+    *,
+    stored_tokens: Optional[List[str]],
+    stored_config: Any,
+    stored_proxy_url: Optional[str],
+    incoming_tokens: Optional[List[MaskedAPIToken]],
+    target_config: Any,
+    target_proxy_url: Optional[str],
+    omitted_retains_stored: bool,
+) -> None:
+    if not stored_tokens:
+        return
+    if incoming_tokens is None:
+        retains = omitted_retains_stored
+    else:
+        retains = any(token.hash is not None for token in incoming_tokens)
+    if retains:
+        _assert_stored_token_destination_unchanged(
+            stored_config=stored_config,
+            stored_proxy_url=stored_proxy_url,
+            target_config=target_config,
+            target_proxy_url=target_proxy_url,
+        )
+
+
+def _resolve_provider_request_token(
+    provider: ModelProvider,
+    provider_id: int,
+    input: ProviderModelsInput,
+    *,
+    config: BaseProviderConfig,
+    proxy_url: Optional[str],
+    require_token: bool,
+) -> Optional[str]:
+    """Resolve the API token for a provider-scoped probe/test request.
+
+    When falling back to ``provider.api_tokens[0]``, enforce that neither the
+    provider destination nor the proxy URL differs from the stored provider.
+    """
+    if require_token:
+        if input.api_token:
+            return input.api_token
+        if not provider.api_tokens:
+            raise InvalidException(
+                message=(
+                    f"provider {provider.name} id: {provider_id} "
+                    "has no API tokens configured"
+                )
+            )
+        stored_token = provider.api_tokens[0]
+    else:
+        if input.api_token is not None:
+            return input.api_token
+        stored_token = provider.api_tokens[0] if provider.api_tokens else None
+        if not stored_token:
+            return None
+
+    _assert_stored_token_destination_unchanged(
+        stored_config=provider.config,
+        stored_proxy_url=provider.proxy_url,
+        target_config=config,
+        target_proxy_url=proxy_url,
+    )
+    return stored_token
 
 
 def _is_provider_default_endpoint(config, endpoint: Optional[str]) -> bool:
@@ -213,7 +417,7 @@ def validate_provider(provider: Union[ModelProviderCreate, ModelProviderUpdate])
     # Decision services fail over their keys inside the wasm plugin, not
     # through ai-proxy's failover config, so they never need an llm model
     # for the multi-token requirement.
-    if len(provider.api_tokens) > 1 and not is_decision_config(provider.config):
+    if len(provider.api_tokens or []) > 1 and not is_decision_config(provider.config):
         llm_model = next(
             (model for model in provider.models or [] if model.category == "llm"),
             None,
@@ -297,8 +501,17 @@ async def create_model_provider(
             not_found_message=f"provider {input.clone_from_id} to clone from not found",
         )
         existing_tokens = clone_from.api_tokens or []
+        _assert_stored_tokens_not_retargeted(
+            stored_tokens=existing_tokens,
+            stored_config=clone_from.config,
+            stored_proxy_url=clone_from.proxy_url,
+            incoming_tokens=input.api_tokens,
+            target_config=input.config,
+            target_proxy_url=input.proxy_url,
+            omitted_retains_stored=False,
+        )
     input_dict["api_tokens"] = parse_api_tokens(
-        existing_tokens=existing_tokens, api_tokens=input.api_tokens
+        existing_tokens=existing_tokens, api_tokens=input.api_tokens or []
     )
     input_dict["owner_principal_id"] = target_org_id
     try:
@@ -345,9 +558,6 @@ async def update_model_provider(
     id: int,
     input: ModelProviderUpdate,
 ):
-    # Unlocked, deliberately: the cascade below deletes target rows while
-    # this row would be held, the reverse of the target write path's order
-    # (target rows, then provider reads); locking here would deadlock.
     provider = await ModelProvider.one_by_id(session=session, id=id)
     assert_resource_visible(
         ctx,
@@ -355,6 +565,27 @@ async def update_model_provider(
         not_found_message=f"provider {id} not found",
     )
     validate_provider(input)
+    # The provider row is locked before its targets, the order documented on
+    # ``_lock_route`` in routes/model_routes.py. Target writers hold the same
+    # lock while they validate a target's model against the provider, so a
+    # target cannot name a model this write removes once its targets are
+    # deleted below. The commit ends the visibility read's transaction, so
+    # the lock is the first statement of a new one.
+    await session.commit()
+    provider = await ModelProvider.one_by_id(
+        session=session, id=id, for_update=True, refresh=True
+    )
+    if provider is None:
+        raise NotFoundException(message=f"provider {id} not found")
+    _assert_stored_tokens_not_retargeted(
+        stored_tokens=provider.api_tokens,
+        stored_config=provider.config,
+        stored_proxy_url=provider.proxy_url,
+        incoming_tokens=input.api_tokens,
+        target_config=input.config,
+        target_proxy_url=input.proxy_url,
+        omitted_retains_stored=True,
+    )
     # Rename check: if the caller is changing ``name``, make sure the
     # new name doesn't collide with another provider under the same
     # owner. The composite UNIQUE on the table would catch this at
@@ -406,21 +637,19 @@ async def update_model_provider(
         if input.api_tokens is not None:
             input_dict["api_tokens"] = parse_api_tokens(
                 existing_tokens=provider.api_tokens or [],
-                api_tokens=input.api_tokens,
+                api_tokens=input.api_tokens or [],
             )
+        if len(deleted_models) > 0:
+            targets = await ModelRouteTarget.all_by_field(
+                session=session, field="provider_id", value=id, for_update=True
+            )
+            for target in targets:
+                if target.overridden_model_name in deleted_models:
+                    await target.delete(session=session, auto_commit=False)
         await provider.update(
             session=session, source=input_dict, auto_commit=len(deleted_models) == 0
         )
         if len(deleted_models) > 0:
-            routes = await ModelRouteTarget.all_by_fields(
-                session=session,
-                fields={"provider_id": id},
-                extra_conditions=[
-                    ModelRouteTarget.overridden_model_name.in_(deleted_models)
-                ],
-            )
-            for route in routes:
-                await route.delete(session=session, auto_commit=False)
             await session.commit()
     except Exception as e:
         raise InternalServerErrorException(
@@ -487,18 +716,36 @@ async def _refresh_routes_decision_image_input_best_effort(
     "/{id}",
 )
 async def delete_model_provider(session: SessionDep, ctx: TenantContextDep, id: int):
-    existing = await ModelProvider.one_by_id(
-        session=session,
-        id=id,
-        for_update=True,
-        options=[selectinload(ModelProvider.model_route_targets)],
-    )
+    existing = await ModelProvider.one_by_id(session=session, id=id)
     if not existing or existing.deleted_at is not None:
         raise NotFoundException(message=f"provider {id} not found")
     assert_resource_visible(
         ctx,
         existing,
         not_found_message=f"provider {id} not found",
+    )
+    # Ends the transaction of the visibility read, so on MySQL's REPEATABLE
+    # READ the reference checks below read a snapshot taken after the locks,
+    # which includes what a route write committed while this one waited.
+    await session.commit()
+    # The provider row is locked before the target rows the cascade deletes,
+    # the order documented on ``_lock_route`` in routes/model_routes.py.
+    existing = await ModelProvider.one_by_id(
+        session=session, id=id, for_update=True, refresh=True
+    )
+    if not existing or existing.deleted_at is not None:
+        raise NotFoundException(message=f"provider {id} not found")
+    await ModelRouteTarget.all_by_field(
+        session=session, field="provider_id", value=id, for_update=True
+    )
+    # Reloaded with the targets the cascade deletes once they are locked, so
+    # a target another writer deleted before the lock is not deleted again.
+    existing = await ModelProvider.one_by_id(
+        session=session,
+        id=id,
+        for_update=True,
+        options=[selectinload(ModelProvider.model_route_targets)],
+        refresh=True,
     )
     # A decision-service provider pinned by a route's decision policy would
     # leave the route rendering a dangling providerId after deletion. The
@@ -783,30 +1030,25 @@ async def get_models_from_specific_provider(
         provider,
         not_found_message=f"provider {id} not found",
     )
-    if provider.api_tokens is None or len(provider.api_tokens) == 0:
-        raise InvalidException(
-            message=f"provider {provider.name} id: {id} has no API tokens configured"
-        )
+    config = input.config or provider.config
     proxy_url = (
         input.proxy_url if 'proxy_url' in input.model_fields_set else provider.proxy_url
     )
+    api_token = _resolve_provider_request_token(
+        provider,
+        id,
+        input,
+        config=config,
+        proxy_url=proxy_url,
+        require_token=True,
+    )
     return await get_models_from_provider(
         ProviderModelsInput(
-            api_token=input.api_token or provider.api_tokens[0],
-            config=input.config or provider.config,
+            api_token=api_token,
+            config=config,
             proxy_url=proxy_url,
         )
     )
-
-
-def _get_model_output_token_dict(model_name: str) -> Dict[str, Any]:
-    name = model_name.lower().rsplit("/", 1)[-1]
-    max_token_key = (
-        "max_completion_tokens"
-        if name.startswith(("gpt-5", "o1", "o3", "o4"))
-        else "max_tokens"
-    )
-    return {max_token_key: 16}
 
 
 @router.post(
@@ -831,7 +1073,11 @@ async def try_model_with_provider(
         None if _is_provider_default_endpoint(input.config, endpoint) else endpoint,
         input.proxy_url,
     )
-    max_output_token_dict = _get_model_output_token_dict(input.model_name)
+    max_output_token_dict = (
+        {"max_tokens": 16}
+        if input.config.type == ModelProviderTypeEnum.CLAUDE
+        else get_openai_output_token_limit(input.config, input.model_name, 16)
+    )
     data = {
         "model": input.model_name,
         "messages": [{"role": "user", "content": "Ping"}],
@@ -842,14 +1088,7 @@ async def try_model_with_provider(
         proxy=input.proxy_url,
         trust_env=True,
     ) as client:
-        headers = {}
-        if input.config.type == ModelProviderTypeEnum.CLAUDE:
-            headers["X-API-Key"] = input.api_token
-            headers["anthropic-version"] = (
-                getattr(input.config, "claudeVersion", None) or ANTHROPIC_API_VERSION
-            )
-        else:
-            headers["Authorization"] = f"Bearer {input.api_token}"
+        headers = input.config.get_chat_headers(input.api_token)
         for attempt in range(2):
             try:
                 response = await client.post(
@@ -863,7 +1102,9 @@ async def try_model_with_provider(
             except httpx.HTTPStatusError as exc:
                 if (
                     attempt == 0
-                    and _is_thinking_restricted_qwen_rejection(input.config.type, exc)
+                    and requires_qwen_thinking(
+                        input.config.type, exc.response.status_code, exc.response.text
+                    )
                     and "enable_thinking" not in data
                 ):
                     # A thinking-only Qwen model (e.g. qwen3.7-max) rejects the
@@ -881,23 +1122,6 @@ async def try_model_with_provider(
                 raise InternalServerErrorException(
                     message=f"Network error: {exc.__class__.__name__}: {exc}"
                 )
-
-
-def _is_thinking_restricted_qwen_rejection(
-    provider_type: ModelProviderTypeEnum, exc: httpx.HTTPStatusError
-) -> bool:
-    """Whether a failed ping should be retried with ``enable_thinking`` set.
-
-    Only the one rejection DashScope words as a thinking-mode restriction
-    qualifies, and only for the Qwen provider -- anything else (bad token,
-    quota, a non-thinking model) answers the same on a retry, so the first
-    error is reported as-is.
-    """
-    return (
-        provider_type == ModelProviderTypeEnum.QWEN
-        and exc.response.status_code == 400
-        and "enable_thinking" in exc.response.text
-    )
 
 
 # The decision-service ping question: two synthetic candidates, so the
@@ -1124,19 +1348,22 @@ async def try_decision_model_with_specific_provider(
                 )
             )
         config = input.config
+    proxy_url = (
+        input.proxy_url if "proxy_url" in input.model_fields_set else provider.proxy_url
+    )
+    api_token = _resolve_provider_request_token(
+        provider,
+        id,
+        input,
+        config=config,
+        proxy_url=proxy_url,
+        require_token=False,
+    )
     return await _try_decision_model(
         config,
-        (
-            input.api_token
-            if input.api_token is not None
-            else (provider.api_tokens[0] if provider.api_tokens else None)
-        ),
+        api_token,
         input.model_name,
-        (
-            input.proxy_url
-            if "proxy_url" in input.model_fields_set
-            else provider.proxy_url
-        ),
+        proxy_url,
     )
 
 
@@ -1159,17 +1386,22 @@ async def try_model_with_specific_provider(
         provider,
         not_found_message=f"provider {id} not found",
     )
-    if provider.api_tokens is None or len(provider.api_tokens) == 0:
-        raise InvalidException(
-            message=f"provider {provider.name} id: {id} has no API tokens configured"
-        )
+    config = input.config or provider.config
     proxy_url = (
         input.proxy_url if 'proxy_url' in input.model_fields_set else provider.proxy_url
     )
+    api_token = _resolve_provider_request_token(
+        provider,
+        id,
+        input,
+        config=config,
+        proxy_url=proxy_url,
+        require_token=True,
+    )
     return await try_model_with_provider(
         TestProviderModelInput(
-            api_token=input.api_token or provider.api_tokens[0],
-            config=input.config or provider.config,
+            api_token=api_token,
+            config=config,
             proxy_url=proxy_url,
             model_name=input.model_name,
         )

@@ -10,6 +10,10 @@ DEBUG_ENABLE_TRACEMALLOC = (
     os.getenv("GPUSTACK_DEBUG_ENABLE_TRACEMALLOC", "false").lower() == "true"
 )
 
+# Only the server parses this setting. Workers keep their interpreter thresholds.
+SERVER_GC_THRESHOLD2 = os.getenv("GPUSTACK_SERVER_GC_THRESHOLD2")
+SERVER_UVICORN_BACKLOG = int(os.getenv("GPUSTACK_SERVER_UVICORN_BACKLOG", 2048))
+
 # Database configuration
 DB_ECHO = os.getenv("GPUSTACK_DB_ECHO", "false").lower() == "true"
 # Diagnostic: when non-empty, every executed SQL whose text contains this
@@ -55,12 +59,22 @@ DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_SECONDS = int(
 # a long prompt, so the bound has to stay generous; after it, a healthy engine
 # emits tokens continuously and a gap of tens of seconds means the upstream is
 # wedged. A single idle value cannot express both.
+#
+# The inter-chunk budget still has to be generous: some backends emit nothing
+# at all while they generate a long tool-call argument, so a healthy stream can
+# go silent for minutes. 0 disables it, leaving PROXY_TIMEOUT as the only bound.
 PROXY_TIMEOUT = int(os.getenv("GPUSTACK_PROXY_TIMEOUT_SECONDS", 1800))
 # Backstop on the wait for the first body chunk of a streaming response.
 PROXY_TTFT_TIMEOUT = int(os.getenv("GPUSTACK_PROXY_TTFT_TIMEOUT_SECONDS", 300))
+# How long a worker holds a tunnel session's response before reading the next
+# chunk, so the chunks that arrive meanwhile travel as one tunnel message. A
+# streaming engine writes every token separately, and the server-side cost of
+# the tunnel is per message. The first chunk after a quiet spell is never
+# held: only output already arriving back to back is batched. 0 disables it.
+TUNNEL_COALESCE_MS = float(os.getenv("GPUSTACK_TUNNEL_COALESCE_MS", 5))
 # Inter-chunk budget, applied only once a streaming response has started.
 PROXY_STREAM_IDLE_TIMEOUT = int(
-    os.getenv("GPUSTACK_PROXY_STREAM_IDLE_TIMEOUT_SECONDS", 60)
+    os.getenv("GPUSTACK_PROXY_STREAM_IDLE_TIMEOUT_SECONDS", 300)
 )
 # Unrelated to request duration: this maps to the upstream cluster's
 # connection-pool reaping (common_http_protocol_options.idle_timeout) in the
@@ -83,9 +97,6 @@ TCP_CONNECTOR_LIMIT = int(os.getenv("GPUSTACK_TCP_CONNECTOR_LIMIT", 1000))
 # The name is exported for the warning that names it.
 INSECURE_TLS_ENV = "GPUSTACK_INSECURE_TLS"
 INSECURE_TLS = os.getenv(INSECURE_TLS_ENV, "false").lower() in ["true", "1"]
-
-# JWT Expiration
-JWT_TOKEN_EXPIRE_MINUTES = int(os.getenv("GPUSTACK_JWT_TOKEN_EXPIRE_MINUTES", 120))
 
 # Anything that ends up *inside* a WasmPlugin CR is configured under
 # ``gateway_plugin`` in config.yaml instead of here, so the two mechanisms keep
@@ -243,8 +254,9 @@ GATEWAY_AUTH_MAX_CR_BYTES = int(
 
 # Server Cache
 SERVER_CACHE_TTL_SECONDS = int(os.getenv("GPUSTACK_SERVER_CACHE_TTL_SECONDS", 600))
+AUTH_CACHE_TTL_SECONDS = int(os.getenv("GPUSTACK_AUTH_CACHE_TTL_SECONDS", 3600))
 SERVER_CACHE_LOCKS_MAX_SIZE = int(
-    os.getenv("GPUSTACK_SERVER_CACHE_LOCKS_MAX_SIZE", 10000)
+    os.getenv("GPUSTACK_SERVER_CACHE_LOCKS_MAX_SIZE", 60000)
 )
 
 # Server event bus queue capacity. Configurable via env so large clusters can tune the buffer.
@@ -285,6 +297,14 @@ SERVE_LOG_MAX_BYTES = int(os.getenv("GPUSTACK_SERVE_LOG_MAX_BYTES", 64 * 1024 * 
 # budget rotates in shards of this same size, at most 64 of them; 0 keeps only
 # the first line.
 SERVE_LOG_HEAD_BYTES = int(os.getenv("GPUSTACK_SERVE_LOG_HEAD_BYTES", 8 * 1024 * 1024))
+
+# Keep component-specific validation at preparation so invalid optional settings
+# do not prevent importing the application configuration.
+BUILTIN_TEMPO_RETENTION_DEFAULT = "168h"
+BUILTIN_TEMPO_RETENTION = (
+    os.getenv("GPUSTACK_BUILTIN_TEMPO_RETENTION") or BUILTIN_TEMPO_RETENTION_DEFAULT
+)
+LOG_REDACT_PATTERNS = os.getenv("GPUSTACK_LOG_REDACT_PATTERNS") or "[]"
 
 # Opt-in (default off): drop a runner image's bundled cuda-compat and use the host
 # driver so consumer GPUs can run images built for a newer CUDA minor (same major).
@@ -606,9 +626,8 @@ USAGE_DETAILS_ARCHIVE_BATCH_SIZE = int(
 # Hard cap on the in-memory ``gateway_details_buffer`` (per-request audit
 # rows held between flushes). Bounds memory growth when flushes fail
 # persistently (DB down, schema drift) and the failure-path re-buffer keeps
-# piling up alongside new ingest. Oldest entries are dropped on overflow
-# with a warning log; the rollup buffer is naturally bounded by key
-# cardinality so it does not need a separate cap.
+# piling up alongside new ingest. Oldest entries are dropped on overflow,
+# audit row and usage contribution together, with a throttled warning log.
 USAGE_DETAILS_BUFFER_MAX_SIZE = int(
     os.getenv("GPUSTACK_USAGE_DETAILS_BUFFER_MAX_SIZE", 100000)
 )
@@ -707,12 +726,11 @@ USAGE_EXPORT_SOFT_ROWS = int(os.getenv("GPUSTACK_USAGE_EXPORT_SOFT_ROWS", 10000)
 # tabs it renders — at most 4 today (3 built-in + the enterprise Organization
 # breakdown) — so this is headroom, not a limit anyone should reach.
 USAGE_EXPORT_MAX_SHEETS = 10
-# Rows pulled off the server-side cursor per batch. Bounds peak memory and
-# nothing else — enrichment is memoized per entity for the whole export, so it
-# does not scale with this. Raising it buys very little: a 105k-row export
-# spends about 2s in total waiting on its 106 fetches, so eliminating them all
-# would not be felt.
-USAGE_EXPORT_STREAM_CHUNK_ROWS = 1000
+# Rows pulled off the server-side cursor per batch. Kept modest so each fetch
+# decodes quickly on the event loop and stays below CPython's gen-0 GC
+# promotion threshold, avoiding repeated full gen-2 collections during large
+# exports. Enrichment is memoized per entity across the whole export.
+USAGE_EXPORT_STREAM_CHUNK_ROWS = 200
 # Most files one split export may write, summed over its sheets — the real
 # ceiling on the whole feature at 10 x USAGE_EXPORT_MAX_ROWS, ~1M rows in one
 # download. Sized by what a browser download can finish rather than by what the
@@ -734,6 +752,11 @@ SCALING_SCHEDULER_INTERVAL = max(
     1, int(os.getenv("GPUSTACK_SCALING_SCHEDULER_INTERVAL", 30))
 )  # in seconds
 
+# The packaged catalog and its official OTA copy must use the same model hub.
+MODEL_CATALOG_SOURCE = (
+    os.getenv("GPUSTACK_MODEL_CATALOG_SOURCE", "auto").strip().lower()
+)
+
 # Whether a content kind's OFFICIAL slot is created out of service, leaving the
 # embedded content — what this build ships — to serve.
 #
@@ -750,3 +773,20 @@ BOOTSTRAP_WITH_EMBEDDED_SOURCES: Optional[bool] = (
     if _bootstrap_with_embedded_sources is None
     else _bootstrap_with_embedded_sources.lower() == "true"
 )
+
+# Optional regular expression matching safetensors tensor names that belong to
+# offloaded PLE / Engram lookup tables. When empty, GPUStack uses the built-in
+# vLLM lookup-table tensor pattern.
+LOOKUP_TABLE_TENSOR_PATTERN = os.getenv("GPUSTACK_LOOKUP_TABLE_TENSOR_PATTERN", "")
+
+# Comma-separated directory paths that the worker /files/* endpoints may
+# inspect alongside the worker's own cache_dir. Empty -- the default --
+# preserves existing local_path deployments outside cache_dir while still
+# blocking worker runtime state under data_dir outside cache_dir. Once
+# non-empty, every /files/* request must resolve inside one of the configured
+# directories or cache_dir (following symlinks); anything else returns 403.
+WORKER_ALLOWED_MODEL_PATHS = [
+    entry.strip()
+    for entry in os.getenv("GPUSTACK_WORKER_ALLOWED_MODEL_PATHS", "").split(",")
+    if entry.strip()
+]

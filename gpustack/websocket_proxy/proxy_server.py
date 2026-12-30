@@ -14,8 +14,10 @@ Test:
     curl --proxy http://localhost:8080 https://example.com
 """
 
+import ipaddress
 import logging
 import asyncio
+import re
 from dataclasses import dataclass
 from functools import partial
 from fastapi import HTTPException
@@ -35,8 +37,9 @@ class StallPolicy:
     Silence means different things before and after the first response body
     byte, so a single idle value cannot express both: before it, silence is
     indistinguishable from queueing or the prefill of a long prompt; after it, a
-    healthy streaming upstream emits data continuously and a gap of tens of
-    seconds means it is wedged.
+    healthy streaming upstream usually emits data continuously and a long gap
+    often means it is wedged -- unless it is busy generating a tool-call
+    argument, which is why ``idle_timeout`` can be turned off.
 
     The error payloads are supplied by the caller so this package stays free of
     ``gpustack`` imports.
@@ -45,6 +48,8 @@ class StallPolicy:
     # Backstop on the wait for the first body byte of a streaming response.
     ttft_timeout: float
     # Inter-chunk budget, applied only once a streaming response has started.
+    # 0 disables it: an engine may emit nothing while it generates a long
+    # tool-call argument, and only the absolute ceiling then applies.
     idle_timeout: float
     # Absolute ceiling on the whole response, and the only bound that applies
     # while the response head has not arrived yet.
@@ -57,12 +62,75 @@ class StallPolicy:
     )
 
 
+@dataclass(frozen=True)
+class ProxyTarget:
+    """Resolved target metadata passed to a target authorizer."""
+
+    method: str
+    host: str
+    port: int
+    client_id: Optional[Any] = None
+    routed_by_header: bool = False
+    has_tunnel: bool = False
+
+
 # ==================== Handler Functions ====================
 ConnectionManagerGetter: TypeAlias = Callable[[str], Optional[BaseConnectionManager]]
-HeaderAuthenticator: TypeAlias = Callable[[Dict[str, str]], Coroutine[Any, Any, bool]]
-HeaderRouter: TypeAlias = Callable[
-    [Dict[str, str]], Coroutine[Any, Any, Tuple[Optional[str], int]]
+ConnectionManagerResolver: TypeAlias = Callable[
+    [str], Tuple[Optional[Any], Optional[BaseConnectionManager]]
 ]
+HeaderAuthenticator: TypeAlias = Callable[[Dict[str, str]], Coroutine[Any, Any, Any]]
+# Takes the request headers, method and URI.
+HeaderRouter: TypeAlias = Callable[
+    [Dict[str, str], str, str], Coroutine[Any, Any, Tuple[Optional[str], int]]
+]
+TargetAuthorizer: TypeAlias = Callable[
+    [Any, ProxyTarget], Coroutine[Any, Any, Optional[bool]]
+]
+
+
+# A CONNECT target: a host and an optional port, with an IPv6 host in brackets.
+# User info, a path, a query or a fragment do not match.
+_CONNECT_AUTHORITY = re.compile(
+    r"(?:\[(?P<ipv6>[0-9A-Fa-f:.]+)\]|(?P<host>[A-Za-z0-9._~%!$&'()*+,;=-]+))"
+    r"(?::(?P<port>[0-9]{1,5}))?"
+)
+
+
+def _url_host(host: str) -> str:
+    """Bracket an IPv6 literal so it can be followed by ``:port``.
+
+    This is the rule of ``gpustack.utils.network.format_url_host``, kept here
+    so this module does not import gpustack utilities.
+    """
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    return f"[{host}]" if address.version == 6 else host
+
+
+def _split_authority(authority: str) -> Tuple[str, Optional[int]]:
+    """Split a CONNECT ``host[:port]`` target, where an IPv6 host is bracketed.
+
+    The port is ``None`` when absent.
+
+    Raises:
+        ValueError: If the target holds anything besides a host and a port,
+            a bracketed host is not an IPv6 address, or the port is out of
+            range.
+    """
+    match = _CONNECT_AUTHORITY.fullmatch(authority)
+    if match is None:
+        raise ValueError(f"Invalid CONNECT target: {authority!r}")
+    host = match["ipv6"] or match["host"]
+    if match["ipv6"] is not None:
+        # Raises ValueError unless the bracketed host is an IPv6 address.
+        ipaddress.IPv6Address(host)
+    port = None if match["port"] is None else int(match["port"])
+    if port is not None and port > 65535:
+        raise ValueError(f"Invalid CONNECT port: {port}")
+    return host, port
 
 
 async def _read_line(reader: asyncio.StreamReader) -> Optional[str]:
@@ -98,22 +166,16 @@ async def _handle_connect(
     connection_manager: BaseConnectionManager,
 ) -> None:
     """Handle CONNECT request for HTTPS tunnel"""
-    logger.debug(f"[Proxy] CONNECT target: {target}")
-
-    # Parse host and port
-    if ":" in target:
-        host, port_str = target.rsplit(":", 1)
-        try:
-            port = int(port_str)
-        except ValueError:
-            await client_connection.send_error(400, "Invalid port")
-            return
-    else:
-        host = target
+    try:
+        host, port = _split_authority(target)
+    except ValueError:
+        await client_connection.send_error(400, "Invalid CONNECT target")
+        return
+    if port is None:
         port = 443
 
     try:
-        target_url = f"tcp://{host}:{port}"
+        target_url = f"tcp://{_url_host(host)}:{port}"
         logger.debug(
             f"[Proxy] Connecting to {target_url} with manager: {connection_manager}"
         )
@@ -151,18 +213,6 @@ HOP_BY_HOP_HEADERS = {
     # 'transfer-encoding',
     'host',
 }
-
-# Headers whose values are credentials; they are masked in logs so a
-# trace-level capture never records a usable token.
-SENSITIVE_HEADERS = frozenset(('authorization', 'proxy-authorization'))
-
-
-def _redact_headers(headers: Dict[str, str]) -> Dict[str, str]:
-    """Copy ``headers`` with credential values masked, for logging."""
-    return {
-        key: ('<redacted>' if key.lower() in SENSITIVE_HEADERS else value)
-        for key, value in headers.items()
-    }
 
 
 def _filter_headers(headers) -> list[tuple[str, str]]:
@@ -220,22 +270,38 @@ async def _handle_http(
     header_router: Optional[HeaderRouter] = None,
     stall_policy: Optional[StallPolicy] = None,
     resolved_target: Optional[Tuple[Optional[str], int]] = None,
+    *,
+    target_host_port: Optional[Tuple[str, int]] = None,
 ) -> None:
     """Handle HTTP request with full URI"""
     parsed = urlparse(uri)
-    host, port = (
-        resolved_target
-        if resolved_target is not None
-        else await header_router(headers) if header_router else (None, 0)
-    )
-    # Only requests the header router claimed are inference requests. The same
-    # proxy port also carries internal worker APIs -- log following, for one --
-    # where a multi-minute silence is normal and a tight inter-chunk budget
-    # would cut the stream off.
-    routed_by_header = host is not None
-    if host is None:
-        host = parsed.hostname
-        port = parsed.port or (80 if parsed.scheme == "http" else 443)
+    if target_host_port is not None:
+        host, port = target_host_port
+        # Only requests the header router claimed are inference requests. The
+        # same proxy port also carries internal worker APIs -- log following,
+        # for one -- where a multi-minute silence is normal and a tight
+        # inter-chunk budget would cut the stream off.
+        routed_by_header = (
+            resolved_target is not None and resolved_target[0] is not None
+        )
+    else:
+        host, port = (
+            resolved_target
+            if resolved_target is not None
+            else (
+                await header_router(headers, method, uri)
+                if header_router
+                else (None, 0)
+            )
+        )
+        routed_by_header = host is not None
+        if host is None:
+            host = parsed.hostname
+            port = (
+                (80 if parsed.scheme == "http" else 443)
+                if parsed.port is None
+                else parsed.port
+            )
 
     path = parsed.path or "/"
     if parsed.query:
@@ -245,15 +311,16 @@ async def _handle_http(
         await client_connection.send_error(400, "Invalid URI")
         return
 
-    logger.debug(f"[Proxy] {method} {uri} -> {host}:{port}")
+    logger.debug("[Proxy] %s -> %s:%s", method, host, port)
 
     # Filter hop-by-hop headers
     filtered_headers: list[tuple[str, str]] = _filter_headers(headers)
-    host_value = f"{host}:{port}" if port != 80 else host
+    url_host = _url_host(host)
+    host_value = f"{url_host}:{port}" if port != 80 else url_host
     filtered_headers.append(('host', host_value))
 
     try:
-        target_url = f"tcp://{host}:{port}"
+        target_url = f"tcp://{url_host}:{port}"
         connection = await asyncio.wait_for(
             connection_manager.connect(target_url), timeout=30
         )
@@ -513,8 +580,11 @@ async def wait_for_complete_response(  # noqa: C901
             budget = None
         elif not headers_sent:
             budget = stall_policy.ttft_timeout
-        else:
+        elif stall_policy.idle_timeout > 0:
             budget = stall_policy.idle_timeout
+        else:
+            # Disabled: the absolute ceiling is the only bound left.
+            budget = None
         remaining = deadline - loop.time()
         if remaining <= 0:
             # A zero or negative budget must not be handed to the reader: some
@@ -622,17 +692,23 @@ class HTTPSProxyServer:
         self,
         host: str,
         port: int,
-        connection_manager_getter: ConnectionManagerGetter,
+        connection_manager_getter: Optional[ConnectionManagerGetter] = None,
         authenticator: Optional[HeaderAuthenticator] = None,
         header_router: Optional[HeaderRouter] = None,
         stall_policy: Optional[StallPolicy] = None,
+        connection_manager_resolver: Optional[ConnectionManagerResolver] = None,
+        target_authorizer: Optional[TargetAuthorizer] = None,
+        allow_connect: bool = True,
     ) -> None:
         self.host = host
         self.port = port
         self.server: Optional[asyncio.Server] = None
         self.connection_manager_getter = connection_manager_getter
+        self.connection_manager_resolver = connection_manager_resolver
         self.authenticator = authenticator
         self.header_router = header_router
+        self.target_authorizer = target_authorizer
+        self.allow_connect = allow_connect
         self.stall_policy = stall_policy
 
     async def start(self) -> None:
@@ -651,32 +727,64 @@ class HTTPSProxyServer:
             self.server.close()
             await self.server.wait_closed()
 
-    async def _get_target_ip(
+    def _resolve_target_host_port(
         self,
         method: str,
         uri: str,
-        headers: Dict[str, str],
         resolved_target: Optional[Tuple[Optional[str], int]] = None,
-    ) -> Optional[str]:
-        """Extract target IP/hostname from request"""
+    ) -> Optional[Tuple[str, int]]:
+        """Extract the target ``(host, port)`` that will actually be dialed."""
         if method == "CONNECT":
-            # CONNECT target is the host:port (e.g., "example.com:443")
-            return uri.split(":")[0] if ":" in uri else uri
-        elif self.header_router:
-            target_ip, _ = (
-                resolved_target
-                if resolved_target is not None
-                else await self.header_router(headers)
-            )
-            if target_ip:
-                return target_ip
+            try:
+                host, port = _split_authority(uri)
+            except ValueError:
+                return None
+            resolved_port = 443 if port is None else port
+            if resolved_port < 1 or resolved_port > 65535:
+                return None
+            return host, resolved_port
 
-        # HTTP request: parse URI (e.g., "http://example.com:8080/path")
+        if resolved_target is not None and resolved_target[0] is not None:
+            return resolved_target[0], resolved_target[1]
+
         parsed = urlparse(uri)
-        if parsed.hostname:
-            return parsed.hostname
-        # Fallback to Host header
-        return headers.get("host", "").split(":")[0] or None
+        if not parsed.hostname:
+            return None
+        try:
+            port = parsed.port
+        except ValueError:
+            return None
+        resolved_port = (
+            (80 if parsed.scheme == "http" else 443) if port is None else port
+        )
+        if resolved_port < 1 or resolved_port > 65535:
+            return None
+        return parsed.hostname, resolved_port
+
+    def _resolve_connection_manager(
+        self, target_ip: str
+    ) -> Tuple[Optional[Any], Optional[BaseConnectionManager]]:
+        """Resolve the tunnel client identifier and connection manager for ``target_ip``."""
+        if self.connection_manager_resolver is not None:
+            return self.connection_manager_resolver(target_ip)
+        if self.connection_manager_getter is not None:
+            return None, self.connection_manager_getter(target_ip)
+        return None, None
+
+    async def _authorize_target(
+        self,
+        client_connection: AsyncIOConnection,
+        auth_context: Any,
+        target: ProxyTarget,
+    ) -> bool:
+        """Run ``target_authorizer`` if configured; returns True when allowed."""
+        if self.target_authorizer is None:
+            return True
+        allowed = await self.target_authorizer(auth_context, target)
+        if allowed is False:
+            await client_connection.send_error(403, "Forbidden")
+            return False
+        return True
 
     async def _handle_client(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -698,43 +806,72 @@ class HTTPSProxyServer:
             method, uri, _ = parts[0], parts[1], parts[2]
 
             headers = await _read_headers(reader)
-            logger.debug(f"[Proxy] Received request: {method} {uri} from {client_addr}")
-            logger.trace(f"[Proxy] Headers: {_redact_headers(headers)}")
+            # The URI and arbitrary header values can contain credentials.
+            logger.debug("[Proxy] Received request: %s from %s", method, client_addr)
+            logger.trace("[Proxy] Header names: %s", list(headers))
 
             # Authenticate before any other processing. No method or path is
             # exempt: an exemption derived from the client-controlled URI
             # would let an unauthenticated caller reach any host behind a
             # registered tunnel.
+            auth_context: Any = None
             if self.authenticator:
-                if not await self.authenticator(headers):
+                auth_context = await self.authenticator(headers)
+                if not auth_context:
                     await client_connection.send_error(401, "Unauthorized")
                     return
+
+            if method == "CONNECT" and not self.allow_connect:
+                await client_connection.send_error(
+                    405, "Method Not Allowed: CONNECT is disabled"
+                )
+                return
+
             # Extract target address from request
             resolved_target = (
-                await self.header_router(headers) if self.header_router else None
+                await self.header_router(headers, method, uri)
+                if self.header_router
+                else None
             )
-            if (
-                method == "CONNECT"
-                and resolved_target
-                and resolved_target[0] is not None
-            ):
+            routed_by_header = (
+                resolved_target is not None and resolved_target[0] is not None
+            )
+            if method == "CONNECT" and routed_by_header:
                 await client_connection.send_error(
                     400, "Model destinations require an HTTP request"
                 )
                 return
-            target_ip = await self._get_target_ip(method, uri, headers, resolved_target)
-            if not target_ip:
+
+            target_host_port = self._resolve_target_host_port(
+                method, uri, resolved_target
+            )
+            if target_host_port is None:
                 await client_connection.send_error(
                     400, "Bad Request: No target address"
                 )
                 return
+            target_ip, target_port = target_host_port
 
-            # Get connection manager by target IP
-            connection_manager = (
-                self.connection_manager_getter(target_ip)
-                if self.connection_manager_getter
-                else None
+            # Resolve connection manager before authorizing so the authorizer
+            # inspects the exact tunnel client that will carry the request,
+            # while still running authorization before returning 502 so an
+            # unauthorized caller cannot probe which IPs have active tunnels.
+            target_client_id, connection_manager = self._resolve_connection_manager(
+                target_ip
             )
+            proxy_target = ProxyTarget(
+                method=method,
+                host=target_ip,
+                port=target_port,
+                client_id=target_client_id,
+                routed_by_header=routed_by_header,
+                has_tunnel=connection_manager is not None,
+            )
+            if not await self._authorize_target(
+                client_connection, auth_context, proxy_target
+            ):
+                return
+
             if connection_manager is None:
                 # failed to get connection manager, return error.
                 logger.debug(
@@ -757,6 +894,7 @@ class HTTPSProxyServer:
                     self.header_router,
                     self.stall_policy,
                     resolved_target,
+                    target_host_port=(target_ip, target_port),
                 )
 
         except HTTPException as exc:

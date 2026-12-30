@@ -25,9 +25,12 @@ from gpustack.api.exceptions import ConflictException
 
 from gpustack.config.config import Config
 from gpustack.schemas.config import GatewayModeEnum, ModelInstanceProxyModeEnum
+from gpustack.schemas.inference_backend import InferenceBackend
 from gpustack.schemas.models import (
     BackendEnum,
     ComputedResourceClaim,
+    DegradationReasonEnum,
+    DisaggregationSpec,
     DistributedServerCoordinateModeEnum,
     DistributedServers,
     Model,
@@ -37,11 +40,16 @@ from gpustack.schemas.models import (
     ModelInstanceSubordinateWorker,
     ModelInstanceWorkload,
     ModelInstanceWorkloadStateEnum,
+    ModelRouteTarget,
+    PDModeEnum,
+    PDRevisionState,
+    RoleSpec,
     SourceEnum,
 )
+from gpustack.server.pd import membership as pd_membership
 from gpustack.server.bus import Event, EventBus, EventType
 from gpustack.server.controllers import ModelController, ModelInstanceController
-from gpustack.server.services import ModelInstanceService
+from gpustack.server.services import ModelInstanceService, WorkerService
 from gpustack.server.workqueue import WorkEvent, WorkEventType
 from gpustack.utils.model_instance_workers import managed_workload_serving_apis
 from tests.utils.model import new_model_instance, new_model_instance_workload
@@ -104,7 +112,7 @@ async def test_managed_readiness_requires_an_instance_manifest():
     assert not await service._managed_workers_ready({1}, instance=instance)
 
 
-def _work(model_id, type_, changed_fields):
+def _work(model_id, type_, changed_fields, changes_unknown=False):
     return WorkEvent(
         keys=(model_id,),
         type=type_,
@@ -112,6 +120,7 @@ def _work(model_id, type_, changed_fields):
             type=EventType.UPDATED,
             data=SimpleNamespace(id=model_id, name="m"),
             changed_fields=changed_fields,
+            changes_unknown=changes_unknown,
         ),
     )
 
@@ -126,7 +135,24 @@ def test_the_newest_row_wins():
 
     merged = merge(older, newer)
 
-    assert merged.object is newer.object
+    assert merged.object.data is newer.object.data
+
+
+def test_the_merge_leaves_the_bus_owned_events_untouched():
+    """The bus hands every subscriber the same ``Event`` instance, the API
+    watch streams included, so a merge written onto ``new_event`` would
+    rewrite the delta another subscriber is about to serialize. The merged
+    payload is a copy; the inputs keep the deltas they arrived with."""
+    merge = ModelController._merge_events
+    older = _work(1, WorkEventType.MODIFIED, {"state": ("pending", "running")})
+    newer = _work(1, WorkEventType.MODIFIED, {"description": ("a", "b")})
+
+    merged = merge(older, newer)
+
+    assert merged.object is not newer.object
+    assert set(merged.object.changed_fields) == {"state", "description"}
+    assert older.object.changed_fields == {"state": ("pending", "running")}
+    assert newer.object.changed_fields == {"description": ("a", "b")}
 
 
 def test_changed_fields_are_unioned_not_replaced():
@@ -182,8 +208,35 @@ def test_a_bare_event_is_sticky_under_coalescing(bare_first, bare_fields):
     older, newer = (bare, fielded) if bare_first else (fielded, bare)
     merged = merge(older, newer)
 
-    assert merged.object is newer.object
+    assert merged.object.data is newer.object.data
     assert not merged.object.changed_fields
+    # The fielded side keeps its own delta; only the merged copy is bare.
+    fielded_delta = {"description": ("a", "b")}
+    assert fielded.object.changed_fields == fielded_delta
+
+
+@pytest.mark.parametrize("unknown_first", [True, False])
+def test_an_unknown_diff_is_sticky_under_coalescing(unknown_first):
+    """A fielded event flagged ``changes_unknown`` merges to bare.
+
+    The bus sets the flag when a coalesced update lost a known history --
+    a bare event followed by a fielded one leaves a complete diff for the
+    fielded side's fields and no record of what the bare one carried.
+    Unioning it with a later complete diff would outvote the flag, and the
+    gates that read "may have moved" off bareness would skip the pass."""
+    merge = ModelController._merge_events
+    unknown = _work(
+        1, WorkEventType.MODIFIED, {"description": ("a", "b")}, changes_unknown=True
+    )
+    complete = _work(1, WorkEventType.MODIFIED, {"name": ("a", "b")})
+
+    older, newer = (unknown, complete) if unknown_first else (complete, unknown)
+    merged = merge(older, newer)
+
+    assert merged.object.data is newer.object.data
+    assert not merged.object.changed_fields
+    assert unknown.object.changed_fields == {"description": ("a", "b")}
+    assert complete.object.changed_fields == {"name": ("a", "b")}
 
 
 @pytest.mark.parametrize("bare_fields", [None, {}])
@@ -205,6 +258,24 @@ def test_a_bare_merge_keeps_the_decision_catalogue_gate_open(bare_fields):
     model = Model(id=1, name="m", categories=[])
 
     assert controller._affects_decision_catalogue(model, merged.object)
+
+
+def test_an_unknown_diff_keeps_the_decision_catalogue_gate_open():
+    """A ``changes_unknown`` event with an unrelated field delta still syncs.
+
+    The flag is the bus's record that a lost history rode along with this
+    event; the surviving delta names fields the catalogue does not read,
+    so gating on the delta alone would leave the entry stale."""
+    controller = _controller()
+    model = Model(id=1, name="m", categories=[])
+    event = Event(
+        type=EventType.UPDATED,
+        data=model,
+        changed_fields={"description": ("a", "b")},
+        changes_unknown=True,
+    )
+
+    assert controller._affects_decision_catalogue(model, event)
 
 
 def test_a_deleted_upgrades_whatever_is_pending():
@@ -300,10 +371,90 @@ async def test_a_successful_reconcile_clears_the_backoff():
     assert controller._queue.failures((1,)) == 0
 
 
+@pytest.mark.asyncio
+async def test_id_only_delete_preserves_model_reconciliation(monkeypatch):
+    from gpustack.mixins import active_record
+    from gpustack.server import controllers, db
+    from gpustack.server.coordinator.cache import ChangeDetector
+
+    controller = _controller()
+    bus = EventBus()
+    detector = ChangeDetector("model")
+    subscribed = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    forgotten = loop.create_future()
+    created = loop.create_future()
+    model = Model(
+        id=2,
+        name="m",
+        replicas=1,
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        owner_principal_id=1,
+        cluster_id=1,
+    )
+
+    @asynccontextmanager
+    async def session():
+        yield MagicMock(commit=AsyncMock())
+
+    async def initial_models(**kwargs):
+        subscribed.set()
+        return []
+
+    def find_model(session, model_id, **kwargs):
+        return model if model_id == model.id else None
+
+    monkeypatch.setattr(active_record, "event_bus", bus)
+    monkeypatch.setattr("gpustack.server.bus.get_change_detector", lambda _: detector)
+    monkeypatch.setattr(db, "async_session", session)
+    monkeypatch.setattr(controllers, "async_session", session)
+    monkeypatch.setattr(Model, "cached_all", initial_models)
+    monkeypatch.setattr(Model, "one_by_id", AsyncMock(side_effect=find_model))
+    monkeypatch.setattr(ModelInstance, "all_by_field", AsyncMock(return_value=[]))
+    monkeypatch.setattr(controllers.pd_membership, "forget", forgotten.set_result)
+    monkeypatch.setattr(controllers, "sync_model_status", AsyncMock())
+    monkeypatch.setattr(controller, "_sync_model_gateway", AsyncMock())
+    monkeypatch.setattr(
+        ModelInstanceService, "create", AsyncMock(side_effect=created.set_result)
+    )
+
+    task = asyncio.create_task(controller.start())
+
+    async def observe(result):
+        done, _ = await asyncio.wait(
+            (task, result), timeout=2, return_when=asyncio.FIRST_COMPLETED
+        )
+        if task in done:
+            await task
+        assert result in done
+        return result.result()
+
+    try:
+        await asyncio.wait_for(subscribed.wait(), timeout=2)
+        deleted_id = 1
+        await bus._process_coordinator_event(
+            Event(type=EventType.DELETED, data={"id": deleted_id}), "model"
+        )
+        assert await observe(forgotten) == deleted_id
+
+        await bus._process_coordinator_event(
+            Event(type=EventType.CREATED, data={"id": model.id}), "model"
+        )
+        instance = await observe(created)
+        assert instance.model_id == model.id
+        assert instance.state == ModelInstanceStateEnum.PENDING
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
 # --- the one pass this controller books for itself ------------------------- #
 
 
-async def _reconcile_once(controller, drain_due, recovery_due=None):
+async def _reconcile_once(
+    controller, drain_due, recovery_due=None, *, status_elapsed=0
+):
     """Drive one `_reconcile` with everything after `sync_replicas` stubbed.
 
     `_reconcile` swallows its own exceptions, so a half-built harness would
@@ -322,9 +473,21 @@ async def _reconcile_once(controller, drain_due, recovery_due=None):
 
     @asynccontextmanager
     async def _session():
-        yield MagicMock()
+        yield MagicMock(commit=AsyncMock())
+
+    # Advance only the controller's clock, leaving the real event loop running.
+    now = 100.0
+    loop = SimpleNamespace(time=lambda: now)
+
+    async def _sync_status(_session, _model):
+        nonlocal now
+        now += status_elapsed
 
     with (
+        patch(
+            "gpustack.server.controllers.asyncio",
+            SimpleNamespace(get_running_loop=lambda: loop),
+        ),
         patch("gpustack.server.controllers.async_session", _session),
         patch(
             "gpustack.server.controllers.sync_replicas",
@@ -334,7 +497,7 @@ async def _reconcile_once(controller, drain_due, recovery_due=None):
             "gpustack.server.controllers.Model.one_by_id",
             AsyncMock(return_value=model),
         ),
-        patch("gpustack.server.controllers.sync_model_status", AsyncMock()),
+        patch("gpustack.server.controllers.sync_model_status", _sync_status),
         patch("gpustack.server.controllers.notify_model_route_target", AsyncMock()),
         patch("gpustack.server.controllers.sync_categories_and_meta", AsyncMock()),
         patch.object(controller, "_ensure_model_mcp_bridge", AsyncMock()),
@@ -353,6 +516,109 @@ async def _reconcile_once(controller, drain_due, recovery_due=None):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "prefill_backend, same_layout, skip_evaluation, family_status",
+    [
+        pytest.param(None, False, False, [(None, True)], id="builtin"),
+        pytest.param(
+            "vendor-vllm",
+            False,
+            False,
+            [(BackendEnum.VLLM, True), (None, False)],
+            id="independent-declaration-removed",
+        ),
+        pytest.param(
+            "vendor-vllm",
+            False,
+            False,
+            [(BackendEnum.VLLM, True), (BackendEnum.SGLANG, False)],
+            id="independent-declaration-switched",
+        ),
+        pytest.param(
+            "vendor-vllm", True, False, [(BackendEnum.VLLM, False)], id="same-layout"
+        ),
+        pytest.param(
+            "vendor-vllm",
+            False,
+            True,
+            [(BackendEnum.VLLM, False)],
+            id="skip-evaluation",
+        ),
+    ],
+)
+async def test_instance_reconcile_publishes_scoped_pairing_status(
+    monkeypatch, prefill_backend, same_layout, skip_evaluation, family_status
+):
+    layout = {"VLLM_KV_CACHE_LAYOUT": "LBHNC"}
+    model = Model(
+        id=5658,
+        name="pd",
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        owner_principal_id=1,
+        backend=BackendEnum.VLLM,
+        disaggregation=DisaggregationSpec(mode=PDModeEnum.VLLM_NIXL),
+        roles=[
+            RoleSpec(name="prefill", replicas=1, backend=prefill_backend, env=layout),
+            RoleSpec(name="decode", replicas=1, env=layout if same_layout else None),
+            RoleSpec(name="router", replicas=1),
+        ],
+        env={"GPUSTACK_SKIP_MODEL_EVALUATION": "1"} if skip_evaluation else None,
+    )
+    instance = new_model_instance(1, "prefill", model.id)
+    instance.role = "prefill"
+    # A progress event reaches status sync without entering group recovery.
+    event = Event(
+        type=EventType.UPDATED,
+        data=instance,
+        changed_fields={"download_progress": (0, 10)},
+    )
+    controller = ModelInstanceController(_controller()._config)
+    session = MagicMock(spec=AsyncSession)
+    session.__aenter__.return_value = session
+    monkeypatch.setattr("gpustack.server.controllers.async_session", lambda: session)
+    monkeypatch.setattr(Model, "one_by_id", AsyncMock(return_value=model))
+    monkeypatch.setattr(
+        ModelInstance, "all_by_field", AsyncMock(return_value=[instance])
+    )
+    monkeypatch.setattr(ModelRouteTarget, "all_by_fields", AsyncMock(return_value=[]))
+    catalog = AsyncMock()
+    monkeypatch.setattr(InferenceBackend, "cached_all", catalog)
+    try:
+        with patch.object(Model, "update", autospec=True) as write:
+            for family, unverified in family_status:
+                catalog.return_value = (
+                    [
+                        InferenceBackend(
+                            backend_name=prefill_backend,
+                            owner_principal_id=model.owner_principal_id,
+                            backend_family=family,
+                        ),
+                        InferenceBackend(
+                            backend_name=prefill_backend,
+                            owner_principal_id=2,
+                            backend_family=BackendEnum.VLLM,
+                        ),
+                    ]
+                    if prefill_backend
+                    else []
+                )
+                await controller._reconcile(event)
+
+                write.assert_awaited_once_with(model, session, None, auto_commit=True)
+                assert model.degradations == (
+                    [DegradationReasonEnum.PAIRING_UNVERIFIED.value]
+                    if unverified
+                    else None
+                )
+                assert model.backend == BackendEnum.VLLM
+                assert model.roles[0].backend == prefill_backend
+                write.reset_mock()
+    finally:
+        pd_membership.forget(model.id)
+
+
+@pytest.mark.asyncio
 async def test_an_open_drain_window_books_its_own_reap():
     """Nothing else would arrive.
 
@@ -366,7 +632,7 @@ async def test_an_open_drain_window_books_its_own_reap():
 
     add_after.assert_called_once()
     booked_event, delay = add_after.call_args[0]
-    assert delay == pytest.approx(42.0, abs=0.1)
+    assert delay == 42.0
     assert booked_event.keys == (1,)
 
 
@@ -379,8 +645,75 @@ async def test_nothing_draining_books_nothing():
     add_after.assert_not_called()
 
 
+@pytest.mark.asyncio
+async def test_replica_lock_is_released_before_the_status_pass():
+    """`sync_replicas` locks the Model row; the status pass dials routers."""
+    model = Model(
+        id=1,
+        name="m",
+        replicas=1,
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        owner_principal_id=1,
+        cluster_id=1,
+    )
+    controller = _controller()
+    order = []
+    session = MagicMock(commit=AsyncMock(side_effect=lambda: order.append("commit")))
+
+    @asynccontextmanager
+    async def _session():
+        yield session
+
+    async def replicas(*args):
+        order.append("sync_replicas")
+
+    async def status(*args):
+        order.append("sync_model_status")
+
+    with (
+        patch("gpustack.server.controllers.async_session", _session),
+        patch("gpustack.server.controllers.sync_replicas", replicas),
+        patch(
+            "gpustack.server.controllers.Model.one_by_id",
+            AsyncMock(return_value=model),
+        ),
+        patch("gpustack.server.controllers.sync_model_status", status),
+        patch(
+            "gpustack.server.controllers._router_membership_due",
+            AsyncMock(return_value=None),
+        ),
+        patch("gpustack.server.controllers.notify_model_route_target", AsyncMock()),
+        patch("gpustack.server.controllers.sync_categories_and_meta", AsyncMock()),
+        patch.object(controller, "_ensure_model_mcp_bridge", AsyncMock()),
+        patch.object(controller, "_sync_model_ai_proxy", AsyncMock()),
+        patch.object(
+            controller, "_sync_managed_model_instances", AsyncMock(return_value=None)
+        ),
+    ):
+        await controller._reconcile(
+            Event(type=EventType.UPDATED, data=model, changed_fields={})
+        )
+    assert order[:3] == ["sync_replicas", "commit", "sync_model_status"]
+
+
+def _freeze_service_clock(
+    monkeypatch, now: datetime = datetime(2026, 1, 1, tzinfo=timezone.utc)
+) -> datetime:
+    from gpustack.server import services
+
+    class _FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.replace(tzinfo=None) if tz is None else now.astimezone(tz)
+
+    monkeypatch.setattr(services, "datetime", _FrozenDateTime)
+    return now
+
+
 @pytest.fixture
-def managed_recovery():
+def managed_recovery(monkeypatch):
+    monkeypatch.setattr(InferenceBackend, "one_by_fields", AsyncMock(return_value=None))
     model = Model(
         id=1,
         name="m",
@@ -416,8 +749,10 @@ def managed_recovery():
     )
     session = AsyncMock()
     session.get.side_effect = lambda cls, key, **kwargs: (
-        instance if cls is ModelInstance else model
+        instance if cls is ModelInstance else model if cls is Model else None
     )
+    worker_lookup = AsyncMock(return_value=None)
+    monkeypatch.setattr(WorkerService, 'get_by_id', worker_lookup)
 
     async def update(row, source=None):
         for key, value in (source or {}).items():
@@ -433,6 +768,7 @@ def managed_recovery():
             session=session,
             service=ModelInstanceService(session),
             write=write,
+            worker_lookup=worker_lookup,
         )
 
 
@@ -450,13 +786,71 @@ def legacy_recovery(managed_recovery):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("binding", ["unbound", "active", "superseded"])
+async def test_managed_pd_retry_obeys_running_plan_and_allows_unbound_v23(
+    managed_recovery, monkeypatch, binding
+):
+    from gpustack.server.pd import runtime as pd_runtime
+    from gpustack.validation.scheduler import EngineValidation
+
+    ctx = managed_recovery
+    ctx.model.disaggregation = DisaggregationSpec(mode="vllm-nixl")
+    ctx.model.pd_revision_state = (
+        None
+        if binding == "unbound"
+        else PDRevisionState(
+            running_revision_id=11,
+            target_revision_id=12 if binding == "superseded" else None,
+            execution_id="next" if binding == "superseded" else "running",
+        )
+    )
+    ctx.instance.group_id = "1-running"
+    ctx.instance.role = "prefill"
+    decision = EngineValidation(mode="warn", warnings=["placement rule"])
+    ctx.instance.scheduler_validation_result = decision.model_copy(deep=True)
+    if binding != "unbound":
+        ctx.instance.pd_revision_id = 11
+        ctx.model.stale = True
+        ctx.model.restart_on_error = False
+    ctx.instance.state = ModelInstanceStateEnum.ERROR
+    for workload in ctx.instance.distributed_servers.workloads:
+        workload.state = ModelInstanceWorkloadStateEnum.STOPPED
+    frozen = ctx.model.model_copy(update={"restart_on_error": True})
+    load = AsyncMock(return_value=frozen)
+    monkeypatch.setattr(pd_runtime, "load_pd_execution_model", load)
+
+    await ctx.service.reconcile_managed_instance(ctx.instance.id, 0)
+
+    assert ctx.instance.scheduler_validation_result == decision
+    if binding == "active":
+        load.assert_awaited_once_with(ctx.session, ctx.model, 11)
+        assert ctx.instance.state == ModelInstanceStateEnum.SCHEDULED
+        assert ctx.instance.restart_count == 1
+        assert ctx.instance.pd_revision_id == 11
+        assert ctx.instance.ports == [40000]
+    elif binding == "unbound":
+        load.assert_not_awaited()
+        assert ctx.instance.state == ModelInstanceStateEnum.SCHEDULED
+        assert ctx.instance.restart_count == 1
+        assert ctx.instance.pd_revision_id is None
+        assert ctx.instance.ports == [40000]
+    else:
+        load.assert_not_awaited()
+        assert ctx.instance.state == ModelInstanceStateEnum.ERROR
+        assert ctx.instance.restart_count == 0
+        ctx.write.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('failed_worker', [1, 2])
 @pytest.mark.parametrize('group_recovery', [None, True])
 @pytest.mark.parametrize('instance_type', [ModelInstance, ModelInstanceCreate])
+@pytest.mark.parametrize('backend', [BackendEnum.VLLM, 'vendor-vllm'])
 async def test_legacy_failure_events_persist_stop_confirmations_and_next_round(
-    failed_worker, group_recovery, instance_type, monkeypatch
+    failed_worker, group_recovery, instance_type, backend, monkeypatch
 ):
     from gpustack.mixins import active_record
+    from gpustack.schemas.inference_backend import InferenceBackend
     from gpustack.schemas.workers import Worker
     from gpustack.server import controllers
 
@@ -474,11 +868,21 @@ async def test_legacy_failure_events_persist_stop_confirmations_and_next_round(
         name='recovery',
         source=SourceEnum.HUGGING_FACE,
         huggingface_repo_id='org/repo',
-        backend=BackendEnum.VLLM,
+        backend=backend,
         backend_parameters=['--distributed-executor-backend=ray'],
         restart_on_error=True,
         cluster_id=1,
     )
+    if backend == 'vendor-vllm':
+        monkeypatch.setattr(
+            InferenceBackend,
+            'one_by_fields',
+            AsyncMock(
+                return_value=InferenceBackend(
+                    backend_name=backend, backend_family=BackendEnum.VLLM
+                )
+            ),
+        )
     instance = ModelInstance(
         id=1,
         name='recovery-instance',
@@ -515,7 +919,7 @@ async def test_legacy_failure_events_persist_stop_confirmations_and_next_round(
             await ModelInstanceService(session).create(source)
 
         instance_events = bus.subscribe('modelinstance', source='test')
-        model_events = bus.subscribe('model', source='test')
+        model_events = bus.subscribe('model_reconcile', source='test')
         async with session_factory() as session:
             current = await ModelInstance.one_by_id(session, instance.id)
             if failed_worker == 1:
@@ -589,6 +993,7 @@ async def test_legacy_failure_events_persist_stop_confirmations_and_next_round(
                     else:
                         assert current.state == ModelInstanceStateEnum.SCHEDULED
                         assert current.restart_count == 1
+                        assert current.backend == backend
                         assert current.distributed_servers.legacy_stop is None
                         assert current.distributed_servers.group_recovery is True
                         assert (
@@ -816,6 +1221,184 @@ async def test_server_initializes_policy_without_a_launch_snapshot(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('flags,policy', [([], True), (['--enable_elastic_ep'], False)])
+@pytest.mark.parametrize('role', [None, 'decode'])
+async def test_independent_vllm_prepares_legacy_round_policy(
+    legacy_recovery, monkeypatch, flags, policy, role
+):
+    from gpustack.schemas.inference_backend import InferenceBackend
+    from gpustack.schemas.models import RoleSpec
+    from gpustack.utils.model_instance_workers import requires_group_recovery
+
+    ctx = legacy_recovery
+    ctx.instance.backend = 'vendor-vllm'
+    ctx.instance.role = role
+    parameters = ['--distributed_executor_backend=mp', *flags]
+    if role:
+        ctx.model.backend = BackendEnum.SGLANG
+        ctx.model.roles = [
+            RoleSpec(
+                name=role, backend=ctx.instance.backend, backend_parameters=parameters
+            )
+        ]
+        assert not requires_group_recovery(ctx.instance)
+    else:
+        ctx.model.backend = ctx.instance.backend
+        ctx.model.backend_parameters = parameters
+    lookup = AsyncMock(
+        return_value=InferenceBackend(
+            backend_name=ctx.instance.backend, backend_family=BackendEnum.VLLM
+        )
+    )
+    monkeypatch.setattr(InferenceBackend, 'one_by_fields', lookup)
+    prepared = await ctx.service._prepare_recovery_policy(ctx.instance, {})
+    ctx.instance.distributed_servers = prepared['distributed_servers']
+    assert ctx.instance.distributed_servers.group_recovery is policy
+    assert requires_group_recovery(ctx.instance) is policy
+    assert ctx.instance.distributed_servers.recovery_backend == BackendEnum.VLLM
+    lookup.return_value = None
+    lookup.reset_mock()
+    assert await ctx.service._prepare_recovery_policy(ctx.instance, {}) == {}
+    lookup.assert_not_awaited()
+    next_round = await ctx.service._prepare_recovery_policy(
+        ctx.instance, {"restart_count": 1}
+    )
+    assert next_round["distributed_servers"].group_recovery is False
+    assert next_round["distributed_servers"].recovery_backend == BackendEnum.CUSTOM
+
+
+@pytest.mark.asyncio
+async def test_bound_report_preserves_state_when_plan_is_unavailable(
+    legacy_recovery, monkeypatch
+):
+    from gpustack.api.exceptions import ConflictException
+    from gpustack.server.pd import runtime as pd_runtime
+
+    ctx = legacy_recovery
+    ctx.instance.pd_revision_id = 23
+    monkeypatch.setattr(
+        pd_runtime,
+        'load_pd_execution_model',
+        AsyncMock(
+            side_effect=ConflictException(message='The bound PD plan is unavailable')
+        ),
+    )
+    prepared = await ctx.service._prepare_recovery_policy(
+        ctx.instance, {'state': ModelInstanceStateEnum.ERROR}
+    )
+    assert prepared['state'] == ModelInstanceStateEnum.ERROR
+    assert prepared['distributed_servers'].group_recovery is None
+
+    with pytest.raises(ConflictException):
+        await ctx.service._prepare_recovery_policy(ctx.instance, {})
+    with pytest.raises(ConflictException):
+        await ctx.service._prepare_recovery_policy(
+            ctx.instance,
+            {'state': ModelInstanceStateEnum.SCHEDULED, 'restart_count': 1},
+        )
+    with pytest.raises(ConflictException):
+        await ctx.service._prepare_recovery_policy(
+            ctx.instance, {'state': ModelInstanceStateEnum.ERROR, 'worker_id': 3}
+        )
+
+
+@pytest.mark.asyncio
+async def test_managed_restart_fences_an_unavailable_bound_plan(
+    managed_recovery, monkeypatch, caplog
+):
+    import logging
+    from gpustack.api.exceptions import ConflictException
+    from gpustack.schemas.models import PDRevisionState
+    from gpustack.server.pd import runtime as pd_runtime
+
+    ctx = managed_recovery
+    ctx.instance.state = ModelInstanceStateEnum.ERROR
+    ctx.instance.pd_revision_id = 23
+    ctx.instance.group_id = f'{ctx.model.id}-execution'
+    ctx.model.pd_revision_state = PDRevisionState(
+        target_revision_id=23, execution_id='execution'
+    )
+    for item in ctx.instance.distributed_servers.workloads:
+        item.state = ModelInstanceWorkloadStateEnum.STOPPED
+    load = AsyncMock(
+        side_effect=ConflictException(message='The bound PD plan is unavailable')
+    )
+    monkeypatch.setattr(pd_runtime, 'load_pd_execution_model', load)
+
+    with caplog.at_level(logging.WARNING, logger='gpustack.server.services'):
+        await ctx.service.reconcile_managed_instance(ctx.instance.id, 0)
+
+    load.assert_awaited_once()
+    ctx.write.assert_not_awaited()
+    assert ctx.instance.state == ModelInstanceStateEnum.ERROR
+    assert ctx.instance.restart_count == 0
+    assert any(
+        record.levelno == logging.WARNING
+        and f'model {ctx.instance.model_id}' in record.message
+        and f'instance {ctx.instance.id}' in record.message
+        and '23' in record.message
+        and 'The bound PD plan is unavailable' in record.message
+        for record in caplog.records
+    )
+
+
+@pytest.mark.asyncio
+async def test_managed_restart_honors_live_restart_on_error_disable_for_bound_pd(
+    managed_recovery, monkeypatch
+):
+    from gpustack.schemas.model_revisions import ModelRevision
+    from gpustack.schemas.models import PDRevisionState
+    from gpustack.server.pd import runtime as pd_runtime
+
+    ctx = managed_recovery
+    ctx.instance.state = ModelInstanceStateEnum.ERROR
+    ctx.instance.pd_revision_id = 23
+    ctx.instance.group_id = f'{ctx.model.id}-execution'
+    ctx.model.restart_on_error = False
+    ctx.model.pd_revision_state = PDRevisionState(
+        running_revision_id=23, execution_id='execution'
+    )
+    for item in ctx.instance.distributed_servers.workloads:
+        item.state = ModelInstanceWorkloadStateEnum.STOPPED
+    revision = ModelRevision(
+        id=23,
+        revision=1,
+        model_id=ctx.model.id,
+        spec={
+            'source': 'huggingface',
+            'huggingface_repo_id': ctx.model.huggingface_repo_id,
+            'restart_on_error': True,
+            'disaggregation': {'mode': 'vllm-nixl'},
+            'roles': [{'name': 'prefill', 'replicas': 1}],
+        },
+        plan={
+            'mode': 'vllm-nixl',
+            'topology': 'pd',
+            'recipe_revision': 1,
+            'router': 'vLLM Router',
+            'catalog_digest': 'fixture',
+            'mode_spec': {'name': 'vllm-nixl', 'roles': {'prefill': {}}},
+            'roles': {
+                'prefill': {
+                    'backend': 'vLLM',
+                    'backend_version': '0.33.0',
+                    'command_source': 'image_entrypoint',
+                    'image_name': 'example/engine:v1',
+                }
+            },
+        },
+    )
+    reader = AsyncMock(return_value=revision)
+    monkeypatch.setattr(pd_runtime, 'model_revision_by_id', reader)
+
+    await ctx.service.reconcile_managed_instance(ctx.instance.id, 0)
+
+    reader.assert_awaited_once_with(ctx.session, ctx.model.id, 23)
+    ctx.write.assert_not_awaited()
+    assert ctx.instance.restart_count == 0
+
+
+@pytest.mark.asyncio
 async def test_old_round_snapshot_does_not_select_recovery_policy(legacy_recovery):
     from gpustack.schemas.models import ModelConfigSnapshot, ModelInstanceLaunchIdentity
 
@@ -867,15 +1450,16 @@ async def test_entering_group_recovery_waits_for_every_old_member(legacy_recover
     'blocked', ['restart_off', 'draining', 'model_restart', 'stopped', 'backoff']
 )
 async def test_legacy_recovery_keeps_existing_policy_and_persisted_backoff(
-    legacy_recovery, blocked
+    legacy_recovery, monkeypatch, blocked
 ):
     from uuid import uuid4
     from gpustack.schemas.models import ModelInstanceLegacyStop
 
+    now = _freeze_service_clock(monkeypatch)
     ctx = legacy_recovery
     ctx.instance.state = ModelInstanceStateEnum.ERROR
     ctx.instance.restart_count = 2
-    ctx.instance.last_restart_time = datetime.now(timezone.utc)
+    ctx.instance.last_restart_time = now
     ctx.instance.distributed_servers.legacy_stop = ModelInstanceLegacyStop(
         token=uuid4(),
         restart_count=2,
@@ -886,9 +1470,9 @@ async def test_legacy_recovery_keeps_existing_policy_and_persisted_backoff(
     if blocked == 'restart_off':
         ctx.model.restart_on_error = False
     elif blocked == 'draining':
-        ctx.instance.draining_since = datetime.now(timezone.utc)
+        ctx.instance.draining_since = now
     elif blocked == 'model_restart':
-        ctx.model.restarting_since = datetime.now(timezone.utc)
+        ctx.model.restarting_since = now
     elif blocked == 'stopped':
         ctx.model.replicas = 0
     due = await ModelInstanceService(ctx.session).reconcile_managed_instance(
@@ -897,7 +1481,7 @@ async def test_legacy_recovery_keeps_existing_policy_and_persisted_backoff(
     assert ctx.instance.restart_count == 2
     ctx.write.assert_not_awaited()
     if blocked == 'backoff':
-        assert due == pytest.approx(20, abs=0.2)
+        assert due == 20
         ctx.instance.last_restart_time -= timedelta(seconds=21)
         await ModelInstanceService(ctx.session).reconcile_managed_instance(
             ctx.instance.id, 2
@@ -1090,27 +1674,28 @@ async def test_managed_failure_requests_cleanup_even_with_automatic_restart_off(
     [(0, 0), (1, 10), (2, 20), (3, 40), (4, 80), (5, 160), (6, 300), (1000, 300)],
 )
 async def test_managed_restart_backoff_survives_a_new_service(
-    managed_recovery, restart_count, delay
+    managed_recovery, monkeypatch, restart_count, delay
 ):
+    now = _freeze_service_clock(monkeypatch)
     ctx = managed_recovery
     ctx.instance.state = ModelInstanceStateEnum.ERROR
     ctx.instance.restart_count = restart_count
     ctx.instance.distributed_servers.workloads = []
     ctx.instance.distributed_servers.orchestration_mode = "managed"
-    ctx.instance.last_restart_time = datetime.now(timezone.utc) - timedelta(seconds=1)
+    ctx.instance.last_restart_time = now - timedelta(seconds=1)
 
     due = await ModelInstanceService(ctx.session).reconcile_managed_instance(
         ctx.instance.id, restart_count
     )
 
     if delay:
-        assert due == pytest.approx(delay - 1, abs=0.2)
+        assert due == delay - 1
         ctx.write.assert_not_awaited()
-        ctx.instance.updated_at = datetime.now(timezone.utc)
+        ctx.instance.updated_at = now
         repeated_due = await ctx.service.reconcile_managed_instance(
             ctx.instance.id, restart_count
         )
-        assert repeated_due == pytest.approx(due, abs=0.2)
+        assert repeated_due == due
         ctx.instance.last_restart_time -= timedelta(seconds=delay)
         await ModelInstanceService(ctx.session).reconcile_managed_instance(
             ctx.instance.id, restart_count
@@ -1142,14 +1727,14 @@ async def test_managed_recovery_keeps_legacy_and_empty_manifest_distinct(
 async def test_model_pass_books_managed_backoff_even_without_a_drain():
     controller = _controller()
     add_after = await _reconcile_once(controller, drain_due=None, recovery_due=17)
-    assert add_after.call_args.args[1] == pytest.approx(17, abs=0.1)
+    assert add_after.call_args.args[1] == 17
 
 
 @pytest.mark.asyncio
 async def test_managed_retry_and_drain_share_the_earliest_model_timer():
     controller = _controller()
     add_after = await _reconcile_once(controller, drain_due=8, recovery_due=17)
-    assert add_after.call_args.args[1] == pytest.approx(8, abs=0.1)
+    assert add_after.call_args.args[1] == 8
 
 
 @pytest.mark.asyncio
@@ -1266,6 +1851,10 @@ async def test_rank_manifest_event_wakes_model_recovery_without_aggregate_change
         patch(
             "gpustack.server.controllers.notify_model_route_target", AsyncMock()
         ) as notify,
+        patch(
+            "gpustack.server.controllers.notify_model_ai_proxy_change",
+            AsyncMock(),
+        ) as notify_ai_proxy,
     ):
         await controller._reconcile(
             Event(
@@ -1287,7 +1876,7 @@ async def test_rank_manifest_event_wakes_model_recovery_without_aggregate_change
     assert publish.await_count == int(runtime_changed)
     if runtime_changed:
         topic, event = publish.call_args.args
-        assert topic == "model"
+        assert topic == "model_reconcile"
         assert event.data.id == ctx.model.id
         assert event.type == EventType.UPDATED
     assert ensure_files.await_count == int(initializing and not guarded_legacy)
@@ -1299,6 +1888,11 @@ async def test_rank_manifest_event_wakes_model_recovery_without_aggregate_change
     assert notify.await_count == int(
         runtime_changed and not (initializing and not guarded_legacy)
     )
+    assert notify_ai_proxy.await_count == int(
+        runtime_changed and not (initializing and not guarded_legacy)
+    )
+    if runtime_changed and not (initializing and not guarded_legacy):
+        assert notify_ai_proxy.await_args.args[1] == {ctx.model.id}
 
 
 @pytest.mark.asyncio
@@ -1360,20 +1954,213 @@ async def test_manual_dp_edit_keeps_managed_recovery_until_explicit_rebuild(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
+    'backend,family,manual,managed',
+    [
+        ('vLLM', None, False, True),
+        ('vendor-vllm', BackendEnum.VLLM, False, True),
+        ('vendor-vllm', BackendEnum.VLLM, True, False),
+        ('vendor-vllm', None, False, False),
+    ],
+)
+async def test_replica_creation_persists_vllm_orchestration(
+    managed_recovery, monkeypatch, backend, family, manual, managed
+):
+    from gpustack.schemas.inference_backend import InferenceBackend
+    from gpustack.server.controllers import sync_replicas
+
+    ctx = managed_recovery
+    ctx.session.info = {}
+    ctx.model.owner_principal_id = 7
+    ctx.model.backend = backend
+    ctx.model.backend_parameters = ['--data-parallel-hybrid-lb', '--tp=1', '--dp=2']
+    ctx.model.env = {'GPUSTACK_MANUAL_DP': '1'} if manual else {}
+    ctx.model.replicas = 2
+    lookup = AsyncMock(
+        return_value=[
+            InferenceBackend(
+                backend_name=backend, owner_principal_id=7, backend_family=family
+            )
+        ]
+    )
+    monkeypatch.setattr(InferenceBackend, 'cached_all', lookup)
+    monkeypatch.setattr(ModelInstance, 'all_by_field', AsyncMock(return_value=[]))
+    create = AsyncMock()
+    monkeypatch.setattr(ModelInstanceService, 'create', create)
+
+    await sync_replicas(ctx.session, ctx.model)
+
+    assert create.await_count == 2
+    assert lookup.await_count == (0 if backend == 'vLLM' else 1)
+    row = create.await_args.args[0]
+    assert row.backend == backend
+    assert row.owner_principal_id == 7
+    if managed:
+        assert row.distributed_servers.orchestration_mode == 'managed'
+        assert row.distributed_servers.workloads == []
+        assert row.spec_digest
+    else:
+        assert row.distributed_servers is None
+        assert row.spec_digest is None
+
+
+@pytest.fixture
+def db_loaded_engine_model():
+    from sqlmodel import Session, create_engine
+
+    engine = create_engine("sqlite://")
+    Model.__table__.create(engine)
+
+    def load(backend, roles=None):
+        with Session(engine) as session:
+            model = Model(
+                name="loaded",
+                source=SourceEnum.LOCAL_PATH,
+                local_path="/model",
+                backend=backend,
+                backend_parameters=None,
+                roles=roles,
+                owner_principal_id=7,
+            )
+            session.add(model)
+            session.commit()
+            model_id = model.id
+        with Session(engine) as session:
+            loaded = session.get(Model, model_id)
+            assert loaded.__pydantic_private__ is None
+            return loaded
+
+    yield load
+    engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_replica_sync_resolves_family_on_loaded_row_without_parameters(
+    db_loaded_engine_model, monkeypatch
+):
+    from gpustack.scheduler import evaluator
+    from gpustack.server import controllers
+
+    model = db_loaded_engine_model("vendor-sglang")
+    catalog = AsyncMock(
+        return_value=[
+            InferenceBackend(
+                backend_name=model.backend,
+                owner_principal_id=7,
+                backend_family=BackendEnum.SGLANG,
+            ),
+        ]
+    )
+    monkeypatch.setattr(InferenceBackend, "cached_all", catalog)
+    monkeypatch.setattr(ModelInstance, "all_by_field", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        controllers, "_lock_replica_sync_intent", AsyncMock(return_value=True)
+    )
+    monkeypatch.setattr(
+        controllers, "get_draft_model_source", AsyncMock(return_value=None)
+    )
+    probe = MagicMock(wraps=evaluator.sglang_routing_plan)
+    monkeypatch.setattr(evaluator, "sglang_routing_plan", probe)
+    create = AsyncMock()
+    monkeypatch.setattr(ModelInstanceService, "create", create)
+
+    await controllers._sync_replicas_legacy(AsyncMock(), model)
+
+    probe.assert_called_once_with(model, backend_family=BackendEnum.SGLANG)
+    catalog.assert_awaited_once()
+    request = create.await_args.args[0]
+    assert request.backend == model.backend
+    assert request.distributed_servers is None
+    assert model.__pydantic_private__ is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("backend", ["vLLM", "vendor-vllm"])
+async def test_pd_legacy_recovery_on_db_loaded_model(
+    db_loaded_engine_model, monkeypatch, backend
+):
+    from gpustack.utils.model_instance_workers import (
+        requires_group_recovery,
+        requires_group_recovery_for_model,
+    )
+
+    model = db_loaded_engine_model(
+        "SGLang", roles=[RoleSpec(name="decode", backend=backend)]
+    )
+    instance = new_model_instance(7, "decode", model.id, worker_id=1)
+    instance.role = "decode"
+    instance.backend = backend
+    instance.distributed_servers = DistributedServers(
+        mode=DistributedServerCoordinateModeEnum.INITIALIZE_LATER,
+        subordinate_workers=[ModelInstanceSubordinateWorker(worker_id=2)],
+    )
+    catalog = AsyncMock(
+        return_value=[
+            InferenceBackend(
+                backend_name="vendor-vllm",
+                owner_principal_id=7,
+                backend_family=BackendEnum.VLLM,
+            ),
+        ]
+    )
+    monkeypatch.setattr(InferenceBackend, "cached_all", catalog)
+
+    assert requires_group_recovery(instance, model, backend_family=BackendEnum.VLLM)
+    assert await requires_group_recovery_for_model(AsyncMock(), instance, model)
+    assert catalog.await_count == (0 if backend == "vLLM" else 1)
+    assert model.__pydantic_private__ is None
+
+
+def test_recorded_legacy_recovery_policy_does_not_need_backend_family(
+    db_loaded_engine_model,
+):
+    from gpustack.utils.model_instance_workers import requires_group_recovery
+
+    model = db_loaded_engine_model("vendor-vllm")
+    instance = new_model_instance(7, "legacy", model.id, worker_id=1)
+    instance.backend = model.backend
+    instance.distributed_servers = DistributedServers(
+        mode=DistributedServerCoordinateModeEnum.INITIALIZE_LATER,
+        subordinate_workers=[ModelInstanceSubordinateWorker(worker_id=2)],
+    )
+    with pytest.raises(ValueError, match="backend_family is required.*vendor-vllm"):
+        requires_group_recovery(instance, model)
+    for recorded in (False, True):
+        instance.distributed_servers.group_recovery = recorded
+        assert requires_group_recovery(instance) is recorded
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('backend', ['vLLM', 'vendor-vllm'])
+@pytest.mark.parametrize(
     'edited', [None, 'parameters', 'manual_dp', 'topology', 'version']
 )
 async def test_ordinary_managed_recovery_registers_the_current_configuration(
-    managed_recovery, edited
+    managed_recovery, monkeypatch, edited, backend
 ):
     from gpustack.routes.model_instances import _validate_workload_layout
+    from gpustack.schemas.inference_backend import InferenceBackend
     from gpustack.schemas.models import PortBand
     from gpustack.server.controllers import model_spec_digest
 
     ctx = managed_recovery
     ctx.session.info = {}
-    ctx.model.backend = 'vLLM'
+    ctx.model.backend = backend
+    if backend == 'vendor-vllm':
+        monkeypatch.setattr(
+            InferenceBackend,
+            'one_by_fields',
+            AsyncMock(
+                side_effect=lambda _session, fields: (
+                    InferenceBackend(
+                        backend_name=backend, backend_family=BackendEnum.VLLM
+                    )
+                    if fields['owner_principal_id'] is None
+                    else None
+                )
+            ),
+        )
     ctx.model.backend_version = '0.31.0'
-    ctx.instance.backend = 'vLLM'
+    ctx.instance.backend = backend
     ctx.instance.backend_version = '0.31.0'
     ctx.instance.api_detected_backend_version = '0.31.0'
     ctx.model.backend_parameters = ['--data-parallel-external-lb', '--tp=1', '--dp=2']
@@ -1737,11 +2524,13 @@ async def test_smg_failure_and_recovery_preserve_healthy_engine_generation(
     smg_recovery,
 ):
     ctx = smg_recovery
+    ctx.instance.distributed_servers.smg_create_attempt = 0
     engines = [w.model_dump() for w in ctx.instance.distributed_servers.workloads[:2]]
     await ctx.service.reconcile_managed_instance(ctx.instance.id, 0)
     smg = ctx.instance.distributed_servers.workloads[-1]
     assert ctx.instance.state == ModelInstanceStateEnum.STARTING
     assert smg.component.stop_requested
+    assert ctx.instance.distributed_servers.smg_create_attempt == 0
     assert 'SMG' in ctx.instance.state_message
     smg.state = ModelInstanceWorkloadStateEnum.STOPPED
     await ctx.service.reconcile_managed_instance(ctx.instance.id, 0)
@@ -1749,6 +2538,7 @@ async def test_smg_failure_and_recovery_preserve_healthy_engine_generation(
     smg = ctx.instance.distributed_servers.workloads[-1]
     assert smg.name == 'mi-r0-smg-a1'
     assert smg.component.attempt == 1
+    assert ctx.instance.distributed_servers.smg_create_attempt is None
     assert not smg.component.stop_requested
     assert smg.component.api_port == 40001
     assert smg.component.metrics_port == 40002
@@ -1851,17 +2641,18 @@ async def test_engine_failure_takes_priority_over_smg_recovery(smg_recovery):
 
 
 @pytest.mark.asyncio
-async def test_smg_backoff_survives_service_restart(smg_recovery):
+async def test_smg_backoff_survives_service_restart(smg_recovery, monkeypatch):
+    now = _freeze_service_clock(monkeypatch)
     ctx = smg_recovery
     smg = ctx.instance.distributed_servers.workloads[-1]
     smg.state = ModelInstanceWorkloadStateEnum.STOPPED
     smg.component.stop_requested = True
     smg.component.attempt = 2
-    smg.component.last_restart_time = datetime.now(timezone.utc)
+    smg.component.last_restart_time = now
     due = await ModelInstanceService(ctx.session).reconcile_managed_instance(
         ctx.instance.id, 0
     )
-    assert 18 < due <= 20
+    assert due == 20
     assert ctx.instance.distributed_servers.workloads[-1].component.attempt == 2
     ctx.instance.distributed_servers.workloads[
         -1
@@ -1912,7 +2703,10 @@ async def test_smg_readiness_requires_complete_engine_and_current_smg(
 
 
 @pytest.mark.asyncio
-async def test_controller_resumes_smg_backoff_and_unknown_observation(smg_recovery):
+async def test_controller_resumes_smg_backoff_and_unknown_observation(
+    smg_recovery, monkeypatch
+):
+    now = _freeze_service_clock(monkeypatch)
     ctx = smg_recovery
     smg = ctx.instance.distributed_servers.workloads[-1]
     smg.state = ModelInstanceWorkloadStateEnum.UNKNOWN
@@ -1928,9 +2722,9 @@ async def test_controller_resumes_smg_backoff_and_unknown_observation(smg_recove
         smg = ctx.instance.distributed_servers.workloads[-1]
         smg.state = ModelInstanceWorkloadStateEnum.STOPPED
         smg.component.attempt = 1
-        smg.component.last_restart_time = datetime.now(timezone.utc)
+        smg.component.last_restart_time = now
         due = await _controller()._sync_managed_model_instances(ctx.session, ctx.model)
-        assert 8 < due <= 10
+        assert due == 10
     assert ctx.instance.restart_count == 0
 
 
@@ -1961,6 +2755,7 @@ async def test_smg_unconfirmed_stop_does_not_republish_unchanged_state(smg_recov
 @pytest.mark.parametrize('pending', ['running', 'unknown', 'stopped'])
 async def test_engine_generation_restart_waits_for_smg_stop(smg_recovery, pending):
     ctx = smg_recovery
+    ctx.instance.distributed_servers.smg_create_attempt = 0
     ctx.instance.state = ModelInstanceStateEnum.ERROR
     for workload in ctx.instance.distributed_servers.workloads[:2]:
         workload.state = ModelInstanceWorkloadStateEnum.STOPPED
@@ -1972,6 +2767,7 @@ async def test_engine_generation_restart_waits_for_smg_stop(smg_recovery, pendin
     assert ctx.instance.restart_count == int(pending == 'stopped')
     if pending == 'stopped':
         assert ctx.instance.distributed_servers.workloads == []
+        assert ctx.instance.distributed_servers.smg_create_attempt is None
     else:
         assert len(ctx.instance.distributed_servers.workloads) == 3
 
@@ -2435,8 +3231,16 @@ async def test_smg_worker_disconnect_preserves_processes_and_recovers(
 @pytest.mark.asyncio
 async def test_unreleased_drain_retry_has_a_nonzero_delay():
     add_after = await _reconcile_once(_controller(), drain_due=0)
-    delay = add_after.call_args.args[1]
-    assert 0.8 < delay <= 1
+    assert add_after.call_args.args[1] == 1.0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("elapsed,expected", [(0.25, 0.75), (1.25, 0.0)])
+async def test_drain_retry_accounts_for_time_spent_syncing_status(elapsed, expected):
+    add_after = await _reconcile_once(
+        _controller(), drain_due=0, status_elapsed=elapsed
+    )
+    assert add_after.call_args.args[1] == expected
 
 
 @pytest.mark.asyncio
@@ -2510,6 +3314,35 @@ async def test_hybrid_any_required_task_failure_withdraws_all_apis(
     assert len(ctx.instance.distributed_servers.workloads) == 4
     assert ctx.instance.computed_resource_claim == resources
     assert ctx.instance.ports == [40000]
+
+
+@pytest.mark.asyncio
+async def test_failure_message_uses_the_resolved_worker_name(hybrid_recovery):
+    ctx = hybrid_recovery
+    task = ctx.instance.distributed_servers.workloads[0]
+    task.state = ModelInstanceWorkloadStateEnum.FAILED
+    ctx.worker_lookup.return_value = SimpleNamespace(name='gpu-node-01')
+
+    await ctx.service.reconcile_managed_instance(ctx.instance.id, 0)
+
+    ctx.worker_lookup.assert_awaited_once_with(task.worker_id)
+    assert ctx.instance.state == ModelInstanceStateEnum.ERROR
+    assert '(gpu-node-01)' in ctx.instance.state_message
+
+
+@pytest.mark.asyncio
+async def test_failure_message_omits_an_unresolved_worker_name(hybrid_recovery):
+    ctx = hybrid_recovery
+    task = ctx.instance.distributed_servers.workloads[0]
+    task.state = ModelInstanceWorkloadStateEnum.FAILED
+
+    await ctx.service.reconcile_managed_instance(ctx.instance.id, 0)
+
+    ctx.worker_lookup.assert_awaited_once_with(task.worker_id)
+    message = ctx.instance.state_message
+    assert f'on Worker {task.worker_id} has failed.' in message
+    assert '()' not in message
+    assert 'None' not in message
 
 
 @pytest.mark.asyncio
@@ -2628,6 +3461,7 @@ async def test_managed_recovery_prepares_files_for_the_adopted_spec(
     from gpustack.schemas.cache_services import CacheConfigSnapshot
     from gpustack.schemas.workers import Worker
     from gpustack.server import controllers
+    from gpustack.validation.scheduler import EngineValidation
     from sqlalchemy.orm.attributes import set_committed_value
 
     ctx = managed_recovery
@@ -2661,6 +3495,9 @@ async def test_managed_recovery_prepares_files_for_the_adopted_spec(
     ctx.instance.spec_digest = await controllers.model_spec_digest(
         ctx.session, ctx.model
     )
+    decision = EngineValidation(mode="warn", warnings=["old configuration"])
+    ctx.instance.scheduler_validation_result = decision.model_copy(deep=True)
+    ctx.model.scheduler_validation = "strict"
     old_files = [
         ModelFile(
             id=wid,
@@ -2713,6 +3550,7 @@ async def test_managed_recovery_prepares_files_for_the_adopted_spec(
         ctx.session, ctx.model
     )
     if not edited:
+        assert ctx.instance.scheduler_validation_result == decision
         assert ctx.instance.model_files == old_files
         assert ctx.instance.resolved_path == '/models/primary-A'
         ctx.session.execute.assert_not_awaited()
@@ -2728,8 +3566,15 @@ async def test_managed_recovery_prepares_files_for_the_adopted_spec(
     assert ctx.instance.draft_model_download_progress is None
     assert ctx.instance.cache_config is None
     assert ctx.instance.model_config_snapshot is None
+    assert ctx.instance.scheduler_validation_result == EngineValidation(mode="strict")
+    assert EngineValidation.for_launch(ctx.instance).mode == "strict"
     cache_config.assert_awaited_once_with(
-        ctx.session, ctx.model, worker=worker, spans_workers=True
+        ctx.session,
+        ctx.model,
+        worker=worker,
+        spans_workers=True,
+        backend_family=BackendEnum.VLLM,
+        validation=ctx.instance.scheduler_validation_result,
     )
     assert ctx.instance.model_files == []
     assert ctx.instance.draft_model_files == []
@@ -2753,10 +3598,12 @@ async def test_managed_recovery_prepares_files_for_the_adopted_spec(
         assert ctx.instance.draft_model_source.local_path == (
             '/models/draft-B' if edited == 'draft' else '/models/draft-A'
         )
+    ctx.instance.cluster_id = 1
     primary_files = [
         ModelFile(
             id=wid + 4,
             worker_id=wid,
+            cluster_id=1,
             source=ctx.model.source,
             huggingface_repo_id=ctx.model.huggingface_repo_id,
             local_path=ctx.model.local_path,
@@ -2771,6 +3618,7 @@ async def test_managed_recovery_prepares_files_for_the_adopted_spec(
             ModelFile(
                 id=wid + 6,
                 worker_id=wid,
+                cluster_id=1,
                 source='local_path',
                 local_path=draft_source.local_path,
                 state='ready',
@@ -2807,6 +3655,11 @@ async def test_managed_recovery_prepares_files_for_the_adopted_spec(
     ctx.instance.state = ModelInstanceStateEnum.INITIALIZING
     monkeypatch.setattr(
         controllers, '_build_mounted_loras_payload', AsyncMock(return_value=([], []))
+    )
+    monkeypatch.setattr(
+        controllers,
+        '_get_worker_tenant_scopes',
+        AsyncMock(return_value={1: (1, None), 2: (1, None)}),
     )
     assert await controllers._promote_to_starting_if_complete(ctx.session, ctx.instance)
     assert ctx.instance.resolved_path == primary_files[0].resolved_paths[0]
@@ -2860,6 +3713,7 @@ async def test_recovery_serializes_with_inflight_file_preparation(
     ctx.model.backend = 'vLLM'
     ctx.model.backend_parameters = ['--data-parallel-external-lb', '--tp=1', '--dp=2']
     current = ctx.instance
+    current.cluster_id = 1
     current.source = ctx.model.source
     current.huggingface_repo_id = ctx.model.huggingface_repo_id
     current.spec_digest = await controllers.model_spec_digest(ctx.session, ctx.model)
@@ -2870,6 +3724,7 @@ async def test_recovery_serializes_with_inflight_file_preparation(
         ModelFile(
             id=wid,
             worker_id=wid,
+            cluster_id=1,
             source=current.source,
             huggingface_repo_id=current.huggingface_repo_id,
             state='ready',
@@ -2921,6 +3776,11 @@ async def test_recovery_serializes_with_inflight_file_preparation(
     monkeypatch.setattr(Model, 'one_by_id', AsyncMock(return_value=ctx.model))
     monkeypatch.setattr(
         'gpustack.server.services.Worker.one_by_id', AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(
+        controllers,
+        '_get_worker_tenant_scopes',
+        AsyncMock(return_value={1: (1, None), 2: (1, None)}),
     )
     monkeypatch.setattr(
         controllers.ModelFileService,
@@ -2975,3 +3835,182 @@ async def test_recovery_serializes_with_inflight_file_preparation(
     )
     assert current.resolved_path is None
     assert current.model_files == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("concurrent_state", ["modified", "deleted", "unchanged"])
+async def test_lock_replica_sync_intent_rolls_back_on_mismatch(
+    monkeypatch, concurrent_state
+):
+    from gpustack.server import controllers
+
+    model = Model(
+        id=1,
+        name="m",
+        replicas=1,
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        owner_principal_id=1,
+        cluster_id=1,
+    )
+    expected = controllers._replica_sync_intent(model)
+    if concurrent_state == "modified":
+        current = model.model_copy(update={"replicas": 0})
+    elif concurrent_state == "deleted":
+        current = None
+    else:
+        current = model.model_copy()
+
+    load = AsyncMock(return_value=current)
+    monkeypatch.setattr(Model, "one_by_id", load)
+    session = SimpleNamespace(rollback=AsyncMock())
+
+    matched = await controllers._lock_replica_sync_intent(session, model, expected)
+
+    load.assert_awaited_once_with(session, model.id, for_update=True, refresh=True)
+    if concurrent_state == "unchanged":
+        assert matched is True
+        session.rollback.assert_not_awaited()
+    else:
+        assert matched is False
+        session.rollback.assert_awaited_once_with()
+
+
+@pytest.mark.asyncio
+async def test_sync_model_status_rolls_back_lock_when_intent_changes(monkeypatch):
+    from gpustack.schemas.models import DisaggregationSpec
+    from gpustack.server import controllers
+
+    model = Model(
+        id=1,
+        name="pd-model",
+        replicas=1,
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        owner_principal_id=1,
+        cluster_id=1,
+        disaggregation=DisaggregationSpec(mode="vllm-nixl"),
+        roles=[
+            RoleSpec(name="prefill", replicas=1),
+            RoleSpec(name="decode", replicas=1),
+            RoleSpec(name="router", replicas=1, cpu_only=True),
+        ],
+    )
+    changed = model.model_copy(update={"replicas": 0})
+    session = SimpleNamespace(commit=AsyncMock(), rollback=AsyncMock())
+    update = AsyncMock()
+    monkeypatch.setattr(ModelInstance, "all_by_field", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        controllers, "load_pd_execution_model", AsyncMock(return_value=model)
+    )
+    monkeypatch.setattr(controllers, "_reconcile_router_membership", AsyncMock())
+    monkeypatch.setattr(
+        controllers, "_degradation_reasons", AsyncMock(return_value=([], None))
+    )
+    monkeypatch.setattr(
+        controllers, "model_members_stale", AsyncMock(return_value=False)
+    )
+    monkeypatch.setattr(Model, "one_by_id", AsyncMock(return_value=changed))
+    monkeypatch.setattr(controllers.ModelService, "update", update)
+
+    updated = await controllers.sync_model_status(session, model)
+
+    assert updated is False
+    session.rollback.assert_awaited_once_with()
+    update.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ranks", [1, 2, 4])
+async def test_managed_restart_rebinds_sglang_command_ranks(
+    smg_recovery, monkeypatch, ranks
+):
+    from gpustack.schemas.inference_backend import VersionConfigDict
+    from gpustack.schemas.models import SGLangRoutingPlan
+
+    ctx = smg_recovery
+    ctx.model.backend = ctx.instance.backend = BackendEnum.SGLANG
+    ctx.model.backend_version = "release-custom"
+    ctx.instance.computed_resource_claim.ram = 3 << 30
+    servers = ctx.instance.distributed_servers
+    servers.sglang_routing_plan = SGLangRoutingPlan(
+        ranks=2, attention=True, router="native"
+    )
+    for workload in servers.workloads:
+        workload.state = ModelInstanceWorkloadStateEnum.STOPPED
+    definition = InferenceBackend(
+        backend_name="SGLang",
+        version_configs=VersionConfigDict(
+            root={
+                "release-custom": {
+                    "image_name": "gpustack/runner:cuda13.0-sglang1.0.0",
+                    "run_command": f"--attn-dp-size={ranks}",
+                }
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        InferenceBackend, "one_by_fields", AsyncMock(side_effect=[definition, None])
+    )
+    source, _ = await ctx.service._managed_restart(ctx.instance, servers.workloads)
+    updated = source["distributed_servers"]
+    if ranks == 1:
+        assert updated.workloads is None and updated.sglang_routing_plan is None
+        assert source["computed_resource_claim"].ram == 1 << 30
+    else:
+        assert updated.workloads == []
+        assert updated.sglang_routing_plan.ranks == ranks
+        assert "computed_resource_claim" not in source
+    for field in ("port", "ports", "named_ports"):
+        if ranks == 2:
+            assert field not in source
+        else:
+            assert source[field] is None
+
+
+@pytest.mark.asyncio
+async def test_invalid_sglang_restart_preserves_stopped_generation(
+    smg_recovery, monkeypatch
+):
+    from gpustack.schemas.inference_backend import VersionConfigDict
+    from gpustack.schemas.models import SGLangRoutingPlan
+
+    ctx = smg_recovery
+    ctx.model.backend = ctx.instance.backend = BackendEnum.SGLANG
+    ctx.model.backend_version = "release-custom"
+    ctx.instance.state = ModelInstanceStateEnum.ERROR
+    ctx.instance.computed_resource_claim.ram = 3 << 30
+    servers = ctx.instance.distributed_servers
+    servers.sglang_routing_plan = SGLangRoutingPlan(
+        ranks=2, attention=True, router="native"
+    )
+    for workload in servers.workloads:
+        workload.state = ModelInstanceWorkloadStateEnum.STOPPED
+    definition = InferenceBackend(
+        backend_name="SGLang",
+        version_configs=VersionConfigDict(
+            root={
+                "release-custom": {
+                    "image_name": "gpustack/runner:cuda13.0-sglang1.0.0",
+                    "run_command": "--attn-dp-size=bad",
+                }
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        InferenceBackend, "one_by_fields", AsyncMock(side_effect=[definition, None] * 2)
+    )
+    before = ctx.instance.model_dump(exclude={"state_message"})
+    await ctx.service.reconcile_managed_instance(ctx.instance.id, 0)
+    assert "--attn-dp-size requires a positive integer" in ctx.instance.state_message
+    assert ctx.instance.model_dump(exclude={"state_message"}) == before
+
+    definition.version_configs.root["release-custom"].run_command = "--attn-dp-size=2"
+    await ctx.service.reconcile_managed_instance(ctx.instance.id, 0)
+    assert ctx.instance.restart_count == 1
+    assert ctx.instance.state == ModelInstanceStateEnum.SCHEDULED
+    assert (
+        ctx.instance.distributed_servers.sglang_routing_plan
+        == servers.sglang_routing_plan
+    )
+    assert ctx.instance.computed_resource_claim.ram == 3 << 30

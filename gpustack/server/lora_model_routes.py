@@ -1,5 +1,5 @@
 import logging
-from typing import Set
+from typing import Optional, Set
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -37,9 +37,13 @@ async def create_lora_model_routes(
 ) -> None:
     """Ensure one ModelRoute + ModelRouteTarget per entry in model.lora_list.
 
+    Each route is owned by the base model's Org, like the base model's own
+    route, so it is managed and addressed (``<owner-name>/<base>:<lora>``)
+    in that Org.
+
     Idempotent: skips entries whose route already exists for this base model.
     Raises BadRequestException if the desired route name is already taken by a
-    route belonging to a different base model.
+    route of the same Org belonging to a different base model.
 
     Caller commits the session; all writes use auto_commit=False.
     """
@@ -55,10 +59,12 @@ async def create_lora_model_routes(
 
     # Org-scoped models default to ALLOWED_PRINCIPALS; their routes are
     # made visible to the owning Org via a principal grant (see
-    # ``create_model``). A LoRA child route is a separate ACL subject, so
-    # it needs its own grant to match the base model's visibility — auto-
-    # grant the owning (non-platform) Org on each newly created route.
-    # Platform-owned or non-ALLOWED_PRINCIPALS routes get nothing here.
+    # ``create_model``). Owning a route does not make it visible to the
+    # Org's members under that policy, and a LoRA child route is a separate
+    # ACL subject, so it needs its own grant to match the base model's
+    # visibility — auto-grant the owning (non-platform) Org on each newly
+    # created route. Platform-owned or non-ALLOWED_PRINCIPALS routes get
+    # nothing here.
     owner_org_id = model.owner_principal_id
     grant_owner_org = (
         access_policy == AccessPolicyEnum.ALLOWED_PRINCIPALS
@@ -71,7 +77,11 @@ async def create_lora_model_routes(
         if route_name in existing_names:
             continue
 
-        conflict = await ModelRoute.one_by_field(session, "name", route_name)
+        # Route names are unique within their owning Org, so only a route of
+        # the same Org can collide; another Org may serve the same name.
+        conflict = await ModelRoute.one_by_fields(
+            session, {"name": route_name, "owner_principal_id": owner_org_id}
+        )
         if conflict and conflict.created_model_id != model.id:
             raise BadRequestException(
                 message=(
@@ -93,6 +103,7 @@ async def create_lora_model_routes(
             generic_proxy=generic_proxy,
             access_policy=access_policy,
             created_model_id=model.id,
+            owner_principal_id=owner_org_id,
             targets=1,
             ready_targets=0,
         )
@@ -145,7 +156,12 @@ def is_lora_list_stale(model: Model) -> bool:
     return False
 
 
-async def cleanup_orphan_lora_routes(session: AsyncSession, model: Model) -> bool:
+async def cleanup_orphan_lora_routes(
+    session: AsyncSession,
+    model: Model,
+    *,
+    exclude_route_ids: Optional[Set[int]] = None,
+) -> bool:
     """Remove LoRA ModelRoutes no longer in model.lora_list, unless
     still mounted on a non-stale RUNNING instance. Caller commits.
     """
@@ -159,8 +175,14 @@ async def cleanup_orphan_lora_routes(session: AsyncSession, model: Model) -> boo
         fields={"created_model_id": model.id, "deleted_at": None},
     )
     # LoRA child routes are named `<base>:<lora>`; the primary auto-route
-    # for the Model itself has no `:` and must not be reaped here.
-    orphans = [r for r in existing if ":" in r.name and r.name not in desired_names]
+    # for the Model itself has no `:` and must not be reaped here (nor should
+    # any primary route explicitly excluded after a rename containing `:`).
+    excluded = exclude_route_ids or set()
+    orphans = [
+        r
+        for r in existing
+        if r.id not in excluded and ":" in r.name and r.name not in desired_names
+    ]
     if not orphans:
         return False
 

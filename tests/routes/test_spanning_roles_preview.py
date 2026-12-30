@@ -35,14 +35,31 @@ def _ctx(is_admin=True, accessible_cluster_ids=None):
 
 
 def _create(**kwargs):
-    from gpustack.schemas.models import ModelCreate, SourceEnum
+    from gpustack.schemas.models import ModelCreateDraft, SourceEnum
 
-    return ModelCreate(
+    return ModelCreateDraft(
         name="m1",
         source=SourceEnum.HUGGING_FACE,
         huggingface_repo_id="org/repo",
         **kwargs,
     )
+
+
+@pytest.mark.asyncio
+async def test_preview_without_a_cluster_returns_unknown_for_a_custom_role():
+    from gpustack.routes.models import preview_spanning_roles
+    from gpustack.schemas.models import RoleSpec
+
+    draft = _create(
+        roles=[
+            RoleSpec(
+                name="decode", backend="vendor-engine", backend_parameters=["--tp=16"]
+            )
+        ]
+    )
+    answer = await preview_spanning_roles(None, _ctx(), draft)
+    assert answer.roles == []
+    assert answer.widest_worker_gpus == 0
 
 
 @pytest.mark.asyncio

@@ -228,7 +228,7 @@ The following rules apply when importing:
 - **The cluster is an ordinary field of the entry.** Change `cluster_name` in the editor, or pick a different cluster for the import, and the overwrite moves the deployment there. Because an overwrite only reaches a **stopped** deployment, there are no instances to migrate: the next ones are placed in whichever cluster it names by then. Remember to update `gpu_selector` and `worker_selector` to match the new cluster, or remove them.
 - **An overwrite replaces the deployment, it does not merge into it.** The file is the desired state, so a field you delete from it goes back to its default. Removing the `gpu_selector` block is how you return a deployment to automatic scheduling. Entries the plan marks `Unchanged` are not written at all.
 - **Model routes follow `enable_model_route`.** Setting it to `false` on an overwrite deletes the route that deployment created, along with its LoRA child routes. Removing a LoRA adapter from the file deletes that adapter's route on its own, with the rest left alone. Either way, if a route being deleted also serves another deployment, the entry is rejected instead — detach the other targets first.
-- **Replicas come from the file.** Edit `replicas` in the editor when the target environment is a different size from the one the file came from. With hand-picked GPUs, check that `gpu_selector` still holds enough of them for the new count, exactly as you would when editing the deployment. With scheduled scaling enabled the count sets `scaling_schedule.baseline_replicas`, since the schedule owns the replica count.
+- **Replicas come from the file.** Edit `replicas` in the editor when the target environment is a different size from the one the file came from. With hand-picked GPUs, check that `gpu_selector` still holds enough of them for the new count, exactly as you would when editing the deployment. With scheduled scaling enabled the schedule owns the replica count: `scaling_schedule.baseline_replicas` is required, `replicas` may be left out, and an entry that sets both must give them the same count. An entry naming two different counts is rejected, with an error naming both.
 - A field TokenOrigin does not recognize is rejected rather than silently dropped. This usually means the file came from a newer TokenOrigin release; remove the field named in the error and retry.
 - **A cluster this TokenOrigin does not have is named, not guessed at.** Importing a file from another installation, where the clusters are called something else, flags each entry whose `cluster_name` is unknown. Either rename it to a cluster that exists here, or pick a specific cluster to put everything in. An entry that names no cluster at all, for a deployment that does not exist yet, is flagged the same way — there is nowhere to put it.
 - **The file says which organization it lands in.** A platform admin viewing `All` has no organization selected, so `Follow the file` reads one off the clusters the file names. A file naming clusters from two organizations, or none this TokenOrigin has, is refused rather than defaulting anywhere — pick a specific cluster for the import, or switch to the organization first.
@@ -291,13 +291,13 @@ TokenOrigin provides the following configuration options to optimize model infer
 
 ### Extended KV Cache
 
-You can enable extended KV cache to offload the KV cache to CPU memory or remote storage. This feature is particularly useful for setups with limited GPU memory requiring long context lengths. Under the hood, TokenOrigin configures the KV cache offloading that the selected backend and framework support, such as [LMCache](https://github.com/LMCache/LMCache) or HiCache.
+You can enable extended KV cache to offload the KV cache to CPU memory or remote storage. This feature is particularly useful for setups with limited GPU memory requiring long context lengths. Under the hood, TokenOrigin configures the KV cache offloading that the selected backend and framework support, such as vLLM's native CPU offload, HiCache, or a shared cache service like [LMCache](https://github.com/LMCache/LMCache).
 
 Available options:
 
 - **RAM-to-VRAM Ratio**: The ratio of system RAM to GPU VRAM used for KV cache. For example, 2.0 means the cache in RAM can be twice as large as the GPU VRAM.
 - **Maximum RAM Size**: The maximum size of the KV cache stored in system memory (GiB). If set, this value overrides `RAM-to-VRAM Ratio`.
-- **Size of Cache Chunks**: Number of tokens per KV cache chunk. Not applicable to vLLM on CANN, where the connector offloads whole KV blocks and reuses them at the engine's block size.
+- **Size of Cache Chunks**: Number of tokens per KV cache chunk. Not applicable to vLLM's native CPU offload (vLLM v0.33.0 or later on CUDA/ROCm, and vLLM Ascend on CANN), which offloads whole KV blocks at the engine's block size.
 
 This feature works for certain backends and frameworks only.
 
@@ -308,7 +308,9 @@ This feature works for certain backends and frameworks only.
 | vLLM    | CUDA, ROCm, CANN |
 | SGLang  | CUDA, ROCm, CANN |
 
-With vLLM on CANN, extended KV cache requires vLLM Ascend v0.21.0 or later and is not available on Atlas 300I Duo (310P).
+Local extended KV cache with vLLM on CANN requires vLLM Ascend v0.21.0 or later (excluding Atlas 300I Duo / 310P). When using pipeline parallelism, GPUStack may skip automatic cache setup on some vLLM Ascend versions.
+
+When using vLLM's native CPU offload (vLLM v0.33.0 or later on CUDA/ROCm, and vLLM Ascend on CANN), keep prefix caching enabled (do not pass `--no-enable-prefix-caching`).
 
 ## Scheduling Configuration
 
@@ -369,6 +371,12 @@ For full list of supported parameters, please refer to the [Inference Backends](
 ### Environment Variables
 
 Environment variables used when running the model. These variables are passed to the backend process at startup.
+
+### Volume Mounts
+
+!!! warning
+
+    Before configuring `volume_mounts`, upgrade every Worker that can run the deployment to the same version as the Server. Older Workers may silently ignore mounts and write data to temporary container storage. Removing the container can then delete that data.
 
 ### LoRA Adapters
 

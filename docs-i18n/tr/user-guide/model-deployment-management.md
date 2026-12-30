@@ -232,7 +232,7 @@ Dosyanın kendisi hiçbir zaman yüklenmez: içe aktarma isteğiyle birlikte yal
 - **Küme, girişin sıradan bir alanıdır.** Düzenleyicide `cluster_name`'yi değiştirin veya içe aktarma için farklı bir küme seçin; üzerine yazma, dağıtımı oraya taşır. Üzerine yazma yalnızca **durduruldu** dağıtıma ulaştığı için taşınacak örnek yoktur: sonrakiler o zamana kadar adlandırdığı kümeye yerleştirilir. Yeni kümeyle eşleşecek şekilde `gpu_selector` ve `worker_selector`'yi güncellemeyi veya bunları kaldırmayı unutmayın.
 - **Üzerine yazma işlemi dağıtımın yerini alır, onunla birleşmez.** Dosya istenen durumdadır, dolayısıyla ondan sildiğiniz alan varsayılan durumuna geri döner. `gpu_selector` bloğunu kaldırmak, dağıtımı otomatik planlamaya nasıl döndürdüğünüzdür. Girişlerde plan işaretleri `Unchanged` hiç yazılmıyor.
 - **Model rotaları `enable_model_route`'i takip eder.** Üzerine yazma işleminde bunu `false` olarak ayarlamak, dağıtımın oluşturduğu rotayı LoRA alt rotalarıyla birlikte siler. Bir LoRA bağdaştırıcısının dosyadan kaldırılması, bağdaştırıcının rotasını kendi başına siler, geri kalanı yalnız kalır. Her iki durumda da, silinen bir rota aynı zamanda başka bir dağıtıma da hizmet ediyorsa giriş reddedilir; önce diğer hedefleri ayırın.
-- **Kopyalar dosyadan gelir.** Hedef ortam, dosyanın geldiği ortamdan farklı bir boyutta olduğunda düzenleyicide `replicas`'yi düzenleyin. Özenle seçilmiş GPU'larla, tıpkı dağıtımı düzenlerken yaptığınız gibi, `gpu_selector`'in hala yeni sayım için yeterli sayıda GPU'ya sahip olup olmadığını kontrol edin. Zamanlanmış ölçeklendirme etkinleştirildiğinde, zamanlama çoğaltma sayısına sahip olduğundan sayım `scaling_schedule.baseline_replicas` olarak ayarlanır.
+- **Kopyalar dosyadan gelir.** Hedef ortam, dosyanın geldiği ortamdan farklı bir boyutta olduğunda düzenleyicide `replicas`'yi düzenleyin. Özenle seçilmiş GPU'larla, tıpkı dağıtımı düzenlerken yaptığınız gibi, `gpu_selector`'in hala yeni sayım için yeterli sayıda GPU'ya sahip olup olmadığını kontrol edin. Zamanlanmış ölçeklendirme etkinleştirildiğinde çoğaltma sayısını zamanlama yönetir: `scaling_schedule.baseline_replicas` zorunludur, `replicas` atlanabilir ve ikisi de verilirse aynı sayı olmalıdır. İki farklı sayı içeren giriş reddedilir ve hata her iki değeri de belirtir.
 - TokenOrigin'in tanımadığı bir alan sessizce bırakılmak yerine reddedilir. Bu genellikle dosyanın daha yeni bir TokenOrigin sürümünden geldiği anlamına gelir; hatada adı geçen alanı kaldırın ve yeniden deneyin.
 - **Bu TokenOrigin'in sahip olmadığı bir küme, tahmin edilmez, adlandırılır.** Kümelerin başka bir şey olarak adlandırıldığı başka bir kurulumdan bir dosya içe aktarıldığında, `cluster_name`'si bilinmeyen her giriş işaretlenir. Ya burada var olan bir küme olarak yeniden adlandırın ya da her şeyi içine koymak için belirli bir küme seçin. Henüz var olmayan bir dağıtım için hiçbir kümeyi adlandırmayan bir giriş aynı şekilde işaretlenir; onu koyacak hiçbir yer yoktur.
 - **Dosya hangi kuruluşa girdiğini söylüyor.** `All`'yi görüntüleyen bir platform yöneticisinin seçilmiş bir kuruluşu yoktur, dolayısıyla `Follow the file` kümelerden birini dosya adlarını okur. İki kuruluştan gelen kümeleri adlandıran bir dosya veya bu TokenOrigin'te bulunmayan bir dosya, herhangi bir yerde varsayılan olarak ayarlamak yerine reddedilir; içe aktarma için belirli bir küme seçin veya önce kuruluşa geçin.
@@ -295,13 +295,13 @@ TokenOrigin, model çıkarım performansını optimize etmek için aşağıdaki 
 
 ### Genişletilmiş KV Önbelleği { #extended-kv-cache }
 
-KV önbelleğini CPU belleğine veya uzak depolama birimine boşaltmak için genişletilmiş KV önbelleğini etkinleştirebilirsiniz. Bu özellik, özellikle uzun içerik uzunlukları gerektiren sınırlı GPU belleğine sahip kurulumlar için kullanışlıdır. Temel olarak TokenOrigin, [LMCache](https://github.com/LMCache/LMCache) veya HiCache gibi seçilen arka uç ve çerçevenin desteklediği KV önbellek boşaltma işlemini yapılandırır.
+KV önbelleğini CPU belleğine veya uzak depolama birimine boşaltmak için genişletilmiş KV önbelleğini etkinleştirebilirsiniz. Bu özellik, özellikle uzun içerik uzunlukları gerektiren sınırlı GPU belleğine sahip kurulumlar için kullanışlıdır. Temel olarak TokenOrigin, vLLM'nin yerel CPU boşaltması, HiCache veya [LMCache](https://github.com/LMCache/LMCache) gibi paylaşılan bir önbellek hizmeti dahil seçilen arka uç ve çerçevenin desteklediği KV önbellek boşaltma işlemini yapılandırır.
 
 Mevcut seçenekler:
 
 - **RAM-VRAM Oranı**: KV önbellek için kullanılan sistem RAM'inin GPU VRAM'ına oranı. Örneğin 2.0, RAM'deki önbelleğin GPU VRAM'inden iki kat daha büyük olabileceği anlamına gelir.
 - **Maksimum RAM Boyutu**: Sistem belleğinde (GiB) depolanan KV önbelleğinin maksimum boyutu. Ayarlanırsa bu değer `RAM-to-VRAM Ratio`'yi geçersiz kılar.
-- **Önbellek Parçacıklarının Boyutu**: KV önbellek parçası başına token sayısı. Konektörün tüm KV bloklarını boşalttığı ve bunları motorun blok boyutunda yeniden kullandığı CANN'deki vLLM için geçerli değildir.
+- **Önbellek Parçacıklarının Boyutu**: KV önbellek parçası başına token sayısı. Motorun blok boyutunda tüm KV bloklarını boşaltan vLLM yerel CPU boşaltması (CUDA/ROCm'de vLLM v0.33.0 veya üzeri ve CANN'de vLLM Ascend) için geçerli değildir.
 
 Bu özellik yalnızca belirli arka uçlar ve çerçeveler için çalışır.
 
@@ -312,7 +312,9 @@ Bu özellik yalnızca belirli arka uçlar ve çerçeveler için çalışır.
 | vLLM | CUDA, ROCm, CANN |
 | SGLang | CUDA, ROCm, CANN |
 
-CANN'de vLLM ile genişletilmiş KV önbelleği, vLLM Ascend v0.21.0 veya üzerini gerektirir ve Atlas 300I Duo'da (310P) mevcut değildir.
+CANN üzerinde vLLM ile yerel genişletilmiş KV önbelleğini kullanmak için vLLM Ascend v0.21.0 veya üzeri gerekir. Atlas 300I Duo / 310P desteklenmez. Boru hattı paralelliği etkinleştirildiğinde bazı sürümlerde yerel genişletilmiş KV önbelleği otomatik olarak etkinleştirilmeyebilir.
+
+vLLM'nin yerleşik CPU aktarımını (CUDA/ROCm üzerinde vLLM v0.33.0 veya üzeri ve CANN üzerinde vLLM Ascend) kullanırken önek önbelleklemeyi etkin tutun (`--no-enable-prefix-caching` geçirmeyin).
 
 ## Planlama Yapılandırması { #scheduling-configuration }
 
@@ -373,6 +375,12 @@ Desteklenen parametrelerin tam listesi için lütfen [Çıkarım Arka Uçları](
 ### Ortam Değişkenleri { #environment-variables }
 
 Modeli çalıştırırken kullanılan ortam değişkenleri. Bu değişkenler başlangıçta arka uç işlemine aktarılır.
+
+### Birim Bağlama { #volume-mounts }
+
+!!! warning
+
+    `volume_mounts` ayarını yapılandırmadan önce bu dağıtımı çalıştırabilecek tüm Worker düğümlerini Server ile aynı sürüme yükseltin. Eski Worker sürümleri bağlama ayarlarını uyarı vermeden yok sayabilir ve verileri konteynerin geçici depolama alanına yazabilir. Bu durumda konteyner silindiğinde veriler kaybolabilir.
 
 ### LoRA Adaptörleri { #lora-adapters }
 

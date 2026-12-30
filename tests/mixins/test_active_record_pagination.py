@@ -121,6 +121,115 @@ async def test_a_non_matching_search_counts_nothing(engine):
     assert (page.pagination.total, page.pagination.totalPage) == (0, 0)
 
 
+async def _sized_page(engine, page, per_page):
+    async with AsyncSession(engine, expire_on_commit=False) as session:
+        return await GPUInstanceType.paginated_by_query(
+            session=session, page=page, per_page=per_page
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("page, per_page", [(1, 0), (1, -1), (2, -5), (-1, 0)])
+async def test_a_non_positive_page_size_returns_every_row_on_one_page(
+    engine, page, per_page
+):
+    # A page size below one means "no pagination", as the in-memory lists
+    # (clusters, model sets, draft models) already treat it.
+    await _seed(engine, "a", "b", "c")
+
+    result = await _sized_page(engine, page, per_page)
+
+    assert sorted(i.name for i in result.items) == ["a", "b", "c"]
+    assert (result.pagination.total, result.pagination.totalPage) == (3, 1)
+
+
+@pytest.mark.asyncio
+async def test_a_non_positive_page_size_on_an_empty_table_has_no_pages(engine):
+    result = await _sized_page(engine, 1, 0)
+
+    assert result.items == []
+    assert (result.pagination.total, result.pagination.totalPage) == (0, 0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "page, per_page, expected_count, total_page",
+    [(1, 2, 2, 2), (2, 2, 1, 2), (-1, 100, 3, 1)],
+)
+async def test_a_positive_page_size_still_paginates(
+    engine, page, per_page, expected_count, total_page
+):
+    await _seed(engine, "a", "b", "c")
+
+    result = await _sized_page(engine, page, per_page)
+
+    assert len(result.items) == expected_count
+    assert (result.pagination.total, result.pagination.totalPage) == (3, total_page)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "page, per_page",
+    [
+        (999_999_999_999_999_999, 100),
+        (10**30, 100),
+        (2, 10**30),
+    ],
+)
+async def test_oversized_page_skips_row_query_and_avoids_int64_offset_overflow(
+    engine, page, per_page
+):
+    await _seed(engine, "a", "b", "c")
+    executed_sql: list[str] = []
+
+    def _capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+        executed_sql.append(statement)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", _capture)
+    try:
+        result = await _sized_page(engine, page, per_page)
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", _capture)
+
+    assert result.items == []
+    assert result.pagination.page == page
+    assert result.pagination.perPage == per_page
+    assert result.pagination.total == 3
+    assert result.pagination.totalPage == (3 + per_page - 1) // per_page
+    # Only the COUNT query runs; no SELECT with an overflowing OFFSET is issued.
+    select_sql = [s for s in executed_sql if s.lstrip().upper().startswith("SELECT")]
+    assert len(select_sql) == 1
+    assert "OFFSET" not in select_sql[0].upper()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("per_page", [1 << 63, 10**400])
+async def test_oversized_per_page_clamps_sql_limit_and_avoids_float_overflow(
+    engine, per_page
+):
+    await _seed(engine, "a", "b", "c")
+    captured_params: list = []
+
+    def _capture(_conn, _cursor, _statement, parameters, _context, _executemany):
+        captured_params.append(parameters)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", _capture)
+    try:
+        result = await _sized_page(engine, 1, per_page)
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", _capture)
+
+    assert sorted(i.name for i in result.items) == ["a", "b", "c"]
+    assert (result.pagination.total, result.pagination.totalPage) == (3, 1)
+    assert result.pagination.perPage == per_page
+    # Every bound integer parameter stays within signed 64-bit SQL limits.
+    for params in captured_params:
+        values = params.values() if isinstance(params, dict) else params
+        for value in values:
+            if isinstance(value, int):
+                assert -(1 << 63) <= value <= (1 << 63) - 1
+
+
 #
 # The needle is a LIKE pattern, so its wildcards have to be escaped or the search
 # means something the user did not type — and something the watch stream, which
@@ -486,6 +595,30 @@ async def test_refresh_batch_locks_rows_in_primary_key_order(dialect, by_ids):
     session.commit.assert_not_called()
     session.rollback.assert_not_called()
     session.close.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("dialect", [postgresql.dialect(), mysql.dialect()])
+@pytest.mark.parametrize("helper", ["all_by_field", "one_by_fields"])
+async def test_locked_read_without_refresh_locks_rows_in_primary_key_order(
+    dialect, helper
+):
+    session = MagicMock()
+    result = MagicMock()
+    result.all.return_value = []
+    result.first.return_value = None
+    session.exec = AsyncMock(return_value=result)
+    if helper == "all_by_field":
+        await GPUInstanceType.all_by_field(session, "cluster_id", 1, for_update=True)
+    else:
+        await GPUInstanceType.one_by_fields(session, {"cluster_id": 1}, for_update=True)
+    statement = session.exec.await_args.args[0]
+    sql = str(
+        statement.compile(dialect=dialect, compile_kwargs={"literal_binds": True})
+    )
+    assert "ORDER BY gpu_instance_types.id" in sql
+    assert "FOR UPDATE" in sql
+    assert "populate_existing" not in statement.get_execution_options()
 
 
 @pytest.fixture

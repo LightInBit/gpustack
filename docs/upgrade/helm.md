@@ -16,7 +16,27 @@ The following upgrade instructions apply only to TokenOrigin v2.2.0 and later, w
 
     If you use an external database (`server.externalDatabaseURL`), follow your database provider's backup procedure instead.
 
+!!! note
+
+    Back up the Helm values and the Secret containing `GPUSTACK_SYSTEM_SETTINGS_KEY` separately from the database.
+
+    If the current version supports Settings, first run `helm upgrade` with the current chart version, the existing values and [`--set-string server.environmentConfig.GPUSTACK_SYSTEM_SETTINGS_READ_ONLY=true`](../environment-variables.md#authentication-security). Wait for all Server Pods to restart in read-only mode before upgrading the version.
+
+    Keep the same key and deployment options across replicas. If a deployment option would override an unsuspended settings group, the new replica stops before becoming ready. Revert the conflicting option and retry. Keep the flag enabled throughout the upgrade. Once all Servers are upgraded, update the UI, set the flag to `false` and wait for the Server rollout to finish.
+
+    Before rolling back to a version that only supports a Loki query URL, clear the query credential in the current UI while writes are enabled. For versions without Settings, restore the required integrations in the deployment before rollback.
+
+## Trace Storage on Helm Upgrades
+
+With built-in Tempo, reserve TCP port `30082` in each Server Pod for Worker trace uploads. A conflict prevents Server startup. To use a different internal port, set `server.environmentConfig.GPUSTACK_TRACE_INGEST_PORT` in your values file before upgrading. To disable tracing, set `tracing.enabled=false`.
+
+Built-in Tempo runs in a separate workload. When upgrading a release where Tempo ran in a Server Pod, the new Tempo workload uses its own volume. Helm leaves the old `<data_dir>/tempo` files in the Server data volume. Back up those files separately if you need to retain historical traces.
+
+By default, the new Tempo Pod uses an `emptyDir` and starts with empty trace storage on every Pod replacement. To keep traces across later Pod replacements, set `tracing.tempo.existingClaim` to an existing PVC before upgrading. See [Configure Helm](../user-guide/observability.md#configure-helm).
+
 ## Upgrade the Release
+
+If you set `tracing.tempo.queryTLSSecretName` for built-in Tempo, update that Secret before upgrading. Set `tls.crt` and `tls.key` to the same values as `client.crt` and `client.key`, respectively. The bundled Higress uses these aliases to authenticate to Tempo.
 
 Always pin the target version with `--version <chart-version>` so the upgrade lands on a known, reproducible release (the chart version matches the TokenOrigin release, e.g. `2.2.0`), and reuse the values you supplied at install time by passing the same `-f values.yaml` (and/or `--set`) flags you used originally, or `--reuse-values` to keep the previously applied values. The release name depends on the documentation you followed at install time — older instructions used `gpustack`, current ones use `gpustack-server` — so the snippet below derives it from the `meta.helm.sh/release-name` annotations on the namespace's StatefulSets (worker-only releases registered through TokenOrigin clusters own no StatefulSet and are excluded by the pattern) and only runs the upgrade when exactly one matching release is found:
 

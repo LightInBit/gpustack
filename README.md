@@ -18,9 +18,9 @@
 <br>
 
 <p align="center">
-  <a href="./README.md">English</a> |
-  <a href="./README_CN.md">简体中文</a> |
-  <a href="./README_JP.md">日本語</a>
+  <a href="https://github.com/gpustack/gpustack/blob/main/README.md">English</a> |
+  <a href="https://github.com/gpustack/gpustack/blob/main/README_CN.md">简体中文</a> |
+  <a href="https://github.com/gpustack/gpustack/blob/main/README_JP.md">日本語</a>
 </p>
 
 <br>
@@ -43,25 +43,25 @@ TokenOrigin enables development teams, IT organizations, and service providers t
 
 The figure below illustrates how a single TokenOrigin server can manage multiple GPU clusters across both on-premises and cloud environments. The TokenOrigin scheduler allocates GPUs to maximize resource utilization and selects the appropriate inference engines for optimal performance. Administrators also gain full visibility into system health and metrics through integrated Grafana and Prometheus dashboards.
 
-![gpustack-v2-architecture](docs/assets/gpustack-v2-architecture.png)
+![gpustack-v2-architecture](https://raw.githubusercontent.com/gpustack/gpustack/main/docs/assets/gpustack-v2-architecture.png)
 
 ## Cluster Visibility at a Glance
 
 The GPU Cluster Topology view in [TokenOrigin Enterprise](https://gpustack.ai/enterprise/) provides a live, bird's-eye view of your entire fleet — every worker, GPU, and model deployment in one place, with real-time utilization, allocation, and health status.
 
-![gpustack-cluster-topology](docs/assets/cluster-topology.png)
+![gpustack-cluster-topology](https://raw.githubusercontent.com/gpustack/gpustack/main/docs/assets/cluster-topology.png)
 
 ## Optimized Inference Performance
 
 TokenOrigin's automated engine selection and parameter optimization deliver strong inference performance out of the box. The following figure shows throughput improvements over default vLLM configurations:
 
-![h200-throughput-comparison](docs/assets/h200-throughput-comparison.png)
+![h200-throughput-comparison](https://raw.githubusercontent.com/gpustack/gpustack/main/docs/assets/h200-throughput-comparison.png)
 
 For detailed benchmarking methods and results, visit our [Inference Performance Lab](https://docs.gpustack.ai/latest/performance-lab/overview/).
 
 Discover what your deployment can handle with TokenOrigin's built-in benchmarking. **Auto Tune** adaptively adjusts load to uncover peak throughput or find the highest concurrency that meets your service-level objectives (SLOs), with detailed throughput and latency charts to guide capacity planning.
 
-![gpustack-benchmark](docs/assets/benchmark.png)
+![gpustack-benchmark](https://raw.githubusercontent.com/gpustack/gpustack/main/docs/assets/benchmark.png)
 
 ## Supported Accelerators
 
@@ -71,11 +71,13 @@ TokenOrigin supports a wide range of accelerators for AI inference:
 - **AMD GPU**
 - **Ascend NPU**
 - **Hygon DCU**
+- **T-Head PPU**
+- **MetaX GPU**
 - **MThreads GPU**
 - **Iluvatar GPU**
-- **MetaX GPU**
 - **Cambricon MLU**
-- **T-Head PPU**
+- **Intel GPU**
+- **Denglin GPU**
 
 For detailed requirements and setup instructions, see the [Installation Requirements](https://docs.gpustack.ai/latest/installation/requirements/) documentation.
 
@@ -95,6 +97,7 @@ Run the following command to install and start the TokenOrigin server using Dock
 ```bash
 sudo docker run -d --name gpustack \
     --restart unless-stopped \
+    --stop-timeout 60 \
     -p 80:80 \
     --volume gpustack-data:/var/lib/gpustack \
     gpustack/gpustack
@@ -108,6 +111,7 @@ If you cannot pull images from `Docker Hub` or the download is very slow, you ca
 ```bash
 sudo docker run -d --name gpustack \
     --restart unless-stopped \
+    --stop-timeout 60 \
     -p 80:80 \
     --volume gpustack-data:/var/lib/gpustack \
     quay.io/gpustack/gpustack \
@@ -165,17 +169,17 @@ Open your browser and navigate to `http://your_host_ip` to access the TokenOrigi
 
 2. Select the `Qwen3.5-0.8B` model from the list of available models.
 
-![deploy qwen3 from catalog](docs/assets/quick-start/quick-start-qwen3.png)
+![deploy qwen3 from catalog](https://raw.githubusercontent.com/gpustack/gpustack/main/docs/assets/quick-start/quick-start-qwen3.png)
 
 3. After the deployment compatibility checks pass, click the `Save` button to deploy the model.
 
 4. TokenOrigin will start downloading the model files and deploying the model. When the deployment status shows `Running`, the model has been deployed successfully.
 
-![model is running](docs/assets/quick-start/model-running.png)
+![model is running](https://raw.githubusercontent.com/gpustack/gpustack/main/docs/assets/quick-start/model-running.png)
 
 5. Click `Playground - Chat` in the navigation menu, check that the model `qwen3.5-0.8b` is selected from the top-right `Model` dropdown. Now you can chat with the model in the UI playground.
 
-![quick chat](docs/assets/quick-start/quick-chat.png)
+![quick chat](https://raw.githubusercontent.com/gpustack/gpustack/main/docs/assets/quick-start/quick-chat.png)
 
 ### Use the model via API
 
@@ -228,6 +232,8 @@ Any issues or have suggestions, feel free to join our [Community](https://discor
 
 Please read the [Contributing Guide](./docs/contributing.md) if you're interested in contributing to TokenOrigin.
 
+To add hardware support for a model, [contribute a deployment recipe](./recipes/CONTRIBUTING.md).
+
 Thanks to all of our contributors!
 
 <a href="https://github.com/gpustack/gpustack/graphs/contributors">
@@ -240,7 +246,7 @@ Copyright (c) 2024-2026 TokenOrigin
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
-You may obtain a copy of the License at [LICENSE](./LICENSE) file for details.
+You may obtain a copy of the License at [LICENSE](https://github.com/gpustack/gpustack/blob/main/LICENSE) file for details.
 
 Unless required by applicable law or agreed to in writing, software
 distributed under the License is distributed on an "AS IS" BASIS,

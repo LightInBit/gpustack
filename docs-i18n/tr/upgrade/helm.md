@@ -20,7 +20,27 @@ Aşağıdaki yükseltme talimatları yalnızca Helm aracılığıyla dağıtıla
 
     Harici bir veritabanı (`server.externalDatabaseURL`) kullanıyorsanız, bunun yerine veritabanı sağlayıcınızın yedekleme prosedürünü izleyin.
 
+!!! note
+
+    Helm değerlerini ve `GPUSTACK_SYSTEM_SETTINGS_KEY` içeren Secret nesnesini veritabanından ayrı yedekleyin.
+
+    Geçerli sürüm Ayarlar özelliğini destekliyorsa önce mevcut chart sürümü ve değerleriyle `helm upgrade` komutunu [`--set-string server.environmentConfig.GPUSTACK_SYSTEM_SETTINGS_READ_ONLY=true`](../environment-variables.md#authentication-security) seçeneğini ekleyerek çalıştırın. Sürümü yükseltmeden önce tüm sunucu Pod’larının salt okunur modda yeniden başlamasını bekleyin.
+
+    Tüm replikalarda aynı anahtarı ve dağıtım seçeneklerini koruyun. Bir dağıtım seçeneği askıya alınmamış bir ayar grubunu geçersiz kılacaksa yeni replika hazır duruma geçmeden durur. Çakışan seçeneği eski değerine döndürüp yeniden deneyin. Yükseltme boyunca salt okunur modu açık tutun. Tüm sunucuları yükselttikten sonra arayüzü güncelleyin, seçeneği `false` olarak ayarlayın ve sunucu Pod’larının aşamalı olarak yeniden başlatılmasını bekleyin.
+
+    Yalnızca Loki sorgu URL’sini destekleyen bir sürüme dönmeden önce yazmaya izin verilirken geçerli arayüzden sorgu kimlik bilgilerini temizleyin. Ayarlar özelliğini desteklemeyen bir sürüme dönmeden önce gerekli entegrasyonları dağıtım yapılandırmasında geri yükleyin.
+
+## Helm yükseltmelerinde iz depolama { #trace-storage-on-helm-upgrades }
+
+Yerleşik Tempo kullanıyorsanız her sunucu Pod'unda Worker izleri için `30082` numaralı TCP portunu ayırın. Port çakışması sunucunun başlatılmasını engeller. Dahili portu değiştirmek için yükseltmeden önce values dosyasında `server.environmentConfig.GPUSTACK_TRACE_INGEST_PORT` değerini ayarlayın. İzlemeyi devre dışı bırakmak için `tracing.enabled=false` ayarını kullanın.
+
+Yerleşik Tempo ayrı bir iş yükü olarak çalışır. Daha önce Tempo'nun Sunucu Pod'u içinde çalıştığı bir sürümü yükselttiğinizde yeni Tempo iş yükü kendi birimini kullanır. Helm, eski `<data_dir>/tempo` dosyalarını Sunucu veri biriminde bırakır. Geçmiş izleri korumanız gerekiyorsa bu dosyaları ayrıca yedekleyin.
+
+Yeni Tempo Pod'u varsayılan olarak `emptyDir` kullanır ve her Pod değişiminde boş iz depolamasıyla başlar. Sonraki Pod değişimlerinde izleri korumak için yükseltmeden önce `tracing.tempo.existingClaim` değerini mevcut bir PVC'ye ayarlayın. Bkz. [Helm'i Yapılandırma](../user-guide/observability.md#configure-helm).
+
 ## Sürümü Yükseltme { #upgrade-the-release }
+
+Yerleşik Tempo için `tracing.tempo.queryTLSSecretName` ayarını kullandıysanız yükseltmeden önce ilgili Secret'ı güncelleyin. `tls.crt` ve `tls.key` alanlarına sırasıyla `client.crt` ve `client.key` ile aynı değerleri verin. Yerleşik Higress, Tempo'ya kimliğini doğrulamak için bu alanları kullanır.
 
 Yükseltmenin bilinen, tekrarlanabilir bir sürüme ulaşması için hedef sürümü her zaman `--version <chart-version>` ile sabitleyin (chart sürümü TokenOrigin sürümüyle eşleşir, örneğin `2.2.0`) ve başlangıçta kullandığınız aynı `-f values.yaml` (ve/veya `--set`) işaretleriyle yükleme değerlerini yeniden kullanın ya da daha önce uygulanan değerleri korumak için `--reuse-values` kullanın. Sürüm adı, kurulum sırasında izlediğiniz dokümana bağlıdır: eski talimatlarda `gpustack`, güncel olanlarda `gpustack-server` kullanılır. Bu nedenle aşağıdaki komut, adı ad alanındaki StatefulSet'lerin `meta.helm.sh/release-name` ek açıklamalarından otomatik olarak türetir (TokenOrigin kümeleri aracılığıyla kaydedilen yalnızca çalışan sürümleri StatefulSet'e sahip olmadığından desenle dışlanır) ve yalnızca tam olarak bir eşleşen sürüm bulunduğunda yükseltmeyi çalıştırır:
 

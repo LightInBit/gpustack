@@ -27,7 +27,7 @@ v2.2.0 以降、公式 Helm チャートを使用し、クラスター内の [Hi
 
 - TokenOrigin サーバーは `StatefulSet` としてデプロイされ、現在は複数のレプリカに**対応していません**。
 - デフォルトでは、同梱の組み込み `PostgreSQL` データベースを使用します。本番環境では、`server.externalDatabaseURL` で外部データベースを指定することを推奨します。
-- Higress プラグインは、TokenOrigin とともにインストールされる専用 Deployment から配信されます。デフォルトでは TokenOrigin サーバーイメージ上で動作し、プラグインモジュールのバージョンはサーバーと一致します。Higress ゲートウェイは再起動時にこのサービスからプラグインを取得します。サービスを利用できない場合は、取得できるまでゲートウェイの起動がブロックされます。
+- Higress プラグインは、TokenOrigin とともにインストールされる専用 Deployment から配信されます。デフォルトでは TokenOrigin サーバーイメージ上で動作し、プラグインモジュールのバージョンはサーバーと一致します。Higress ゲートウェイは再起動時にこのサービスからプラグインを取得します。サービスを利用できない場合は、取得できるまでゲートウェイの起動がブロックされます。各ゲートウェイレプリカは起動時に、参照する各プラグインモジュールをこのサービスから同時にダウンロードします。そのためこのサービスのリソース（`higressPlugins.resources`）はこの突発負荷に耐えられる必要があります。ゲートウェイエージェントのタイムアウト内にダウンロードを完了できないと、そのゲートウェイ Pod は再起動されるまで Ready になりません。
 - 同梱の `higress-core` サブチャートは、Higress をクラスターの Ingress コントローラーとしてデプロイします。別の Ingress コントローラーが稼働している場合は、`higress-core.enabled=false` とし、`gateway.ingressClassname` に既存の Higress インスタンスを指定します。
 
 ## k3s のインストール（任意） { #install-k3s-optional }
@@ -105,7 +105,7 @@ helm repo add higress.io https://higress.io/helm-charts
 # Install higress-core (match the version pinned by the TokenOrigin chart)
 helm install higress higress.io/higress-core \
   --namespace higress-system --create-namespace \
-  --version 2.1.9
+  --version 2.2.8
 ```
 
 IngressClass が使用可能で、名前が `gateway.ingressClassname` と一致することを確認します。
@@ -155,11 +155,13 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
   --set 'worker.gpuVendors={nvidia}'
 ```
 
-`worker.gpuVendors` の対応値：`nvidia`、`mthreads`、`amd`、`ascend`、`hygon`、`metax`、`iluvatar`、`cambricon`、`thead`。
+`worker.gpuVendors` の対応値：`nvidia`、`mthreads`、`amd`、`ascend`、`hygon`、`metax`、`iluvatar`、`cambricon`、`denglin`、`thead`、`intel`。それ以外の名前（スペルミスなど）を指定するとレンダリングが失敗し、対応値が表示されます。
 
 !!! note
 
     各 GPU DaemonSet には、Node Feature Discovery が通知する PCI デバイス存在確認用の `nodeSelector` ラベル（NVIDIA では `feature.node.kubernetes.io/pci-10de.present: "true"` など）が自動付与されます。クラスターに **NFD が必要です**。ない場合は必要なラベルを持つノードがなく、すべてのワーカー Pod が `Pending` のままになります。
+
+    `intel` ベンダーは例外です。Intel の PCI ベンダー ID（`8086`）は NIC や統合 GPU と共有されているため、チャートは Intel のディスプレイクラス（`03xx`）デバイス向けに `feature.node.kubernetes.io/pci-03_8086.present` を公開する NFD `NodeFeatureRule` をインストールし、`feature.gpustack.ai/acceleratable=true` と合わせて選択します。これには NFD の `NodeFeatureRule` CRD が必要です。代わりに独自のラベルを使用する場合（同梱のルールもスキップされます）は、`worker.intel.nodeSelector` を設定します（例：`--set-string 'worker.intel.nodeSelector.intel\.feature\.node\.kubernetes\.io/gpu=true'`）。統合 GPU のみを搭載したノードはオペレーターにより `acceleratable=false` とマークされ、代わりに CPU ワーカーが動作します。ただし、Intel 統合 GPU と他ベンダーのディスクリート GPU（例：NVIDIA）を併載するワークステーションノードは他ベンダー側で `acceleratable=true` となるため、複数ベンダー有効時（例：`worker.gpuVendors={nvidia,intel}`）に両方の DaemonSet に一致しホスト名アンチアフィニティで競合します。`worker.intel.nodeSelector` で Intel ディスクリート GPU ノードに固定してください。モデル Pod は `worker.intel.injectionPolicy`（デフォルトは空で、ランタイムの `Auto` に委任：オペレーターが Intel カードを管理している場合は KDP、それ以外は `Env` にフォールバック）を通じて Intel カードを取得します。詳細は [Intel GPU 要件](requirements.md#intel-gpu) を参照してください。
 
 GPU ベンダーを 1 つ以上指定すると（`worker.gpuVendors` が空でない場合）、すべてのワーカー Pod に必須の `podAntiAffinity`（topologyKey=hostname）が追加されます。2 つのワーカーが同じノードを共有しないため、`hostNetwork: true` のポート競合を防止できます。
 
@@ -300,9 +302,21 @@ worker:
 
 これによりゲートウェイはクライアントの推論トラフィックのみを扱い、ゲートウェイの再起動はワーカーの登録、ハートビート、watch に影響しなくなります。プロキシモード自体は [ワーカー接続モード](../user-guide/cluster-management.md#worker-connection-modes) を参照してください。
 
+### Higress で Watch リクエストを分離する { #isolating-watch-requests-in-higress }
+
+サーバーの `/v2` API への長時間接続する Watch ストリームは、これまでゲートウェイの `/` ルートを利用していました。このルートでは、リクエストごとに各推論用 Wasm フィルター内でコンテキストが作成されます。コンテキストは作成された Wasm VM 世代を保持するため、ストリームが開いている間は Higress が古い VM を解放できませんでした。サーバーは既定で `/v2` プレフィックス全体をこれらのフィルターから分離するようになりました。メインの Ingress の隣に `<release>-api` Ingress（`/v2`、`pathType: Prefix`）と、そのルートで推論用 Wasm フィルターを無効化する EnvoyFilter を作成します。認証とリクエストヘッダーのクリーンアップは引き続き有効で、既存のストリームは再接続まで元のルートを使います。
+
+サーバーの `gateway_watch_isolation` 設定（`--gateway-watch-isolation`、`GPUSTACK_GATEWAY_WATCH_ISOLATION`）で制御します。
+
+- `auto`（既定）: ゲートウェイが Higress 2.2.8 以降のときに有効です。バージョンは、ゲートウェイの名前空間にある `higress-config` ConfigMap、次に `higress-gateway` Deployment の `app.kubernetes.io/version` ラベルから読み取ります。組み込みゲートウェイは同梱バージョンを使います。バージョンを判定できない場合は分離は無効になり、サーバーがその理由をログに出力します。
+- `on`: ゲートウェイのバージョンにかかわらず有効にします。ルート単位の `FilterConfig.disabled` が機能することが分かっているゲートウェイでのみ使用してください。古い Envoy はルート設定全体を拒否します。
+- `off`: リソースを作成せず、以前に作成されたものは削除します。
+
+これより前のバージョンのサーバーでは、サーバーリリースの `gateway.watchIsolation.enabled=true` が手動スイッチとして引き続き使えます。`higress-core.global.enableIstioAPI=true` が必要で、`/v2/models`、`/v2/model-instances`、`/v2/model-files`、`/v2/inference-backends`、`/v2/benchmarks`、`/v2/cache-service-instances` の完全一致パスへの `watch=true` 付きの新しい `GET` リクエストのみに一致する `<release>-watch` Ingress と、10 個の推論用 Wasm フィルターをスキップする `<release>-watch-disable-ai-wasm` EnvoyFilter を作成します。有効にする前に、これらのリソースを手動で作成したことがある場合は Helm の所有権を確認してください。
+
 ### プライベートレジストリからのイメージ取得 { #pulling-images-from-a-private-registry }
 
-すべてのイメージ（TokenOrigin サーバー・ワーカー、higress-plugins、同梱の higress-core の gateway/controller/pilot）をプライベートミラーレジストリから取得するには、`global.hub` を上書きします。Helm のグローバル値の伝播により、1 つの設定ですべてのイメージに適用されます。
+TokenOrigin サーバー・ワーカー、higress-plugins、同梱の higress-core の gateway/controller/pilot のイメージをミラーリングされたプライベートレジストリから取得するには、`global.hub` を上書きします。
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -312,7 +326,9 @@ helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart 
 
 `global.hub` は `GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY` としてサーバーにも渡され、推論エンジンのイメージ（vLLM、llama.cpp など）も同じレジストリから取得されます。
 
-取得用の認証情報を指定すると、チャートは `gpustack-image-pull-secret` という `docker-registry` Secret を作成してすべての Pod に設定できます。
+Promtail または Higress 内蔵の Plugin Server を有効にする場合は、[それらのプライベートイメージリポジトリを個別に設定](./air-gapped.md#optional-higress-images-for-helm)してください。
+
+GPUStack のワークロードの取得用認証情報を指定すると、チャートは `gpustack-image-pull-secret` という `docker-registry` Secret を作成できます。
 
 ```bash
 helm install gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart \
@@ -359,6 +375,7 @@ global:
 | `server.environmentConfig`             | `{}`                     | TokenOrigin サーバーに渡す追加の環境変数。 |
 | `server.nodeSelector`                  | `{}`                     | サーバー Pod の nodeSelector。空でなければ `global.nodeSelector` を置換。 |
 | `gateway.ingressClassname`             | `higress`                | Higress IngressClass の名前。見つかるとクラスター内ゲートウェイモードを有効化。 |
+| `gateway.watchIsolation.enabled`       | `false`                  | `/v2` ルートを自ら分離しない旧バージョンのサーバー向けの手動 Watch 分離。[Higress で Watch リクエストを分離する](#isolating-watch-requests-in-higress) を参照してください。 |
 | `higress-core.enabled`                 | `true`                   | 同梱の Higress ゲートウェイをデプロイ。すでに導入済みなら無効化。 |
 | `higress-core.gateway.replicas`        | `2`                      | Higress ゲートウェイのレプリカ数。可用性のため 2 以上を維持。 |
 | `higress-core.gateway.resources`       | limits `4` CPU / `4096Mi` | ゲートウェイのリソース。limits はサブチャートのデフォルトより引き上げ済み。[Higress ゲートウェイのリソースサイジング](#sizing-the-higress-gateway)を参照。 |
@@ -398,8 +415,8 @@ global:
 2. Operator 自身のコントローラーを停止します。ただし、次の手順の削除を確定する Kueue コントローラーを稼働させるため、リリース自体はインストールしたままにします。`gpustack-operator-worker` と `gpustack-operator-device-manager-*` の DaemonSet が動作している限り、`LocalQueue`、`ClusterQueue`、`gpustack-node-devices` AdmissionCheck を削除してもすぐに再作成され、件数がゼロになりません。
 
     ```bash
-    kubectl -n gpustack-system scale deploy/gpustack-operator-worker --replicas=0
-    kubectl -n gpustack-system get ds -l app.kubernetes.io/name=gpustack-operator-device-manager -o name | xargs -I {} \
+    kubectl -n gpustack-system scale deploy -l app.kubernetes.io/part-of=gpustack-operator,app.kubernetes.io/component=operator --replicas=0
+    kubectl -n gpustack-system get ds -l app.kubernetes.io/part-of=gpustack-operator,app.kubernetes.io/component=device-manager -o name | xargs -I {} \
       kubectl -n gpustack-system patch {} -p '{"spec":{"template":{"spec":{"nodeSelector":{"gpustack.ai/uninstall-pause":"true"}}}}}'
     ```
 

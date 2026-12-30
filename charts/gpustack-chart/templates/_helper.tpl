@@ -101,10 +101,12 @@ PCI labels.
 {{/*
 PCI vendor ID per GPU manufacturer. Mirrors _MANUFACTURER_PCI_ID in
 gpustack/k8s/manifest_template.py. Used to derive deterministic
-nodeSelector labels for each vendor DaemonSet.
+nodeSelector labels for each vendor DaemonSet. The `intel` entry is the vendor ID
+only: its ID is shared with NICs, so the Intel DaemonSet selects on a class-scoped
+label instead (see worker-daemonset.yaml).
 */}}
 {{- define "gpustack.pciVendorIds" -}}
-{"amd":"1002","ascend":"19e5","cambricon":"cabc","hygon":"1d94","iluvatar":"1e3e","metax":"9999","mthreads":"1ed5","nvidia":"10de","thead":"1ded"}
+{"amd":"1002","ascend":"19e5","cambricon":"cabc","denglin":"1e27","hygon":"1d94","iluvatar":"1e3e","intel":"8086","metax":"9999","mthreads":"1ed5","nvidia":"10de","thead":"1ded"}
 {{- end -}}
 
 {{/*
@@ -113,7 +115,7 @@ Used for deterministic output ordering of GPU vendor DaemonSets regardless
 of the order they were listed in values.yaml. Returns a JSON-encoded list.
 */}}
 {{- define "gpustack.canonicalVendorOrder" -}}
-["amd","ascend","cambricon","hygon","iluvatar","metax","mthreads","nvidia","thead"]
+["amd","ascend","cambricon","denglin","hygon","iluvatar","intel","metax","mthreads","nvidia","thead"]
 {{- end -}}
 
 {{/*
@@ -173,7 +175,9 @@ images from Docker Hub.
 
 {{ define "server_config" -}}
 {{ include "server_external_url" . }}
+{{- if and (ne .Values.debug nil) (not (hasKey (.Values.server.environmentConfig | default dict) "GPUSTACK_DEBUG")) }}
 GPUSTACK_DEBUG: "{{ .Values.debug }}"
+{{- end }}
 GPUSTACK_API_PORT: "{{ .Values.server.apiPort }}"
 GPUSTACK_METRICS_PORT: "{{ .Values.server.metricsPort }}"
 {{ if .Values.server.externalDatabaseURL -}}
@@ -187,7 +191,9 @@ GPUSTACK_DATABASE_URL: "{{ .Values.server.externalDatabaseURL }}"
 {{- end -}}
 
 {{ define "worker_config" -}}
-GPUSTACK_DEBUG: "{{ .Values.debug }}"
+{{ if not (hasKey (.Values.worker.environmentConfig | default dict) "GPUSTACK_DEBUG") -}}
+GPUSTACK_DEBUG: "{{ .Values.debug | default false }}"
+{{ end -}}
 GPUSTACK_WORKER_PORT: "{{ .Values.worker.port }}"
 GPUSTACK_WORKER_METRICS_PORT: "{{ .Values.worker.metricsPort }}"
 {{- with .Values.worker.environmentConfig }}
@@ -265,30 +271,35 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
 
 
 {{ define "server_external_url" -}}
-{{- if not .Values.server.environmentConfig.GPUSTACK_SERVER_EXTERNAL_URL -}}
+{{- if not (get (.Values.server.environmentConfig | default dict) "GPUSTACK_SERVER_EXTERNAL_URL") -}}
+{{- $ingress := (.Values.server | default dict).ingress | default dict -}}
+{{- $tls := $ingress.tls | default dict -}}
 {{- $schema := "http" -}}
-{{- if and .Values.server.ingress.tls.cert .Values.server.ingress.tls.key }}
+{{- if and $tls.cert $tls.key }}
 {{- $schema = "https" -}}
 {{- end }}
-{{- if .Values.server.ingress.hostname -}}
-GPUSTACK_SERVER_EXTERNAL_URL: {{ printf "%s://%s" $schema .Values.server.ingress.hostname }}
+{{- if $ingress.hostname -}}
+GPUSTACK_SERVER_EXTERNAL_URL: {{ printf "%s://%s" $schema $ingress.hostname }}
 {{- end -}}
 {{- end -}}
 {{- end -}}
 
 {{ define "tls_secret_name" -}}
-{{- if .Values.server.ingress.hostname -}}
-{{ printf "tls-%s" (.Values.server.ingress.hostname | replace "." "-") }}
+{{- $ingress := (.Values.server | default dict).ingress | default dict -}}
+{{- if $ingress.hostname -}}
+{{ printf "tls-%s" ($ingress.hostname | replace "." "-") }}
 {{- end -}}
 {{- end -}}
 
 
 {{ define "ingress_tls" -}}
-{{- if and .Values.server.ingress.tls.cert .Values.server.ingress.tls.key .Values.server.ingress.hostname }}
+{{- $ingress := (.Values.server | default dict).ingress | default dict -}}
+{{- $tls := $ingress.tls | default dict -}}
+{{- if and $tls.cert $tls.key $ingress.hostname }}
 tls:
   - secretName: {{ include "tls_secret_name" . }}
     hosts:
-      - {{ .Values.server.ingress.hostname }}
+      - {{ $ingress.hostname }}
 {{- end }}
 {{- end -}}
 
@@ -332,7 +343,8 @@ when it generates an Ingress per LLM route, so setting the bounds once here puts
 them on the whole gateway -- there is no second place to keep in step.
 */}}
 {{- define "ingress_tls_protocol_annotations" -}}
-{{- $tls := .Values.server.ingress.tls -}}
+{{- $ingress := (.Values.server | default dict).ingress | default dict -}}
+{{- $tls := $ingress.tls | default dict -}}
 {{- $min := "" -}}
 {{- $max := "" -}}
 {{/* An explicit nil/empty test rather than `with`, which also treats `false`
@@ -366,5 +378,254 @@ higress.io/tls-max-protocol-version: "{{ . }}"
 {{- with .Values.global.imagePullSecrets }}
 imagePullSecrets:
 {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end -}}
+
+{{- define "gpustack.tempoName" -}}
+{{- printf "%s-tempo" .Release.Name -}}
+{{- end -}}
+
+{{- define "gpustack.tempoHost" -}}
+{{- printf "%s.%s.svc.%s" (include "gpustack.tempoName" .) .Release.Namespace .Values.clusterDomain -}}
+{{- end -}}
+
+{{- define "gpustack.builtinTempoEnabled" -}}
+{{- if and .Values.tracing.enabled .Values.server.enabled (not .Values.tracing.endpoint) -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{- define "gpustack.traceIngestPort" -}}
+{{- get (.Values.server.environmentConfig | default dict) "GPUSTACK_TRACE_INGEST_PORT" | default 30082 | int -}}
+{{- end -}}
+
+{{- define "gpustack.tempoQueryTLSSecretName" -}}
+{{- .Values.tracing.tempo.queryTLSSecretName | default (printf "%s-tempo-query-tls" .Release.Name) -}}
+{{- end -}}
+
+{{- define "gpustack.alloyHost" -}}
+{{- printf "%s-alloy.%s.svc.%s" .Release.Name .Release.Namespace .Values.clusterDomain -}}
+{{- end -}}
+
+{{- define "gpustack.traceReceiverHost" -}}
+{{- if .Values.tracing.managedExport -}}
+{{- include "gpustack.alloyHost" . -}}
+{{- else -}}
+{{- include "gpustack.tempoHost" . -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "gpustack.traceReceiverSecret" -}}
+{{- if .Values.tracing.managedExport -}}
+{{- printf "%s-alloy-tls" .Release.Name -}}
+{{- else -}}
+{{- include "gpustack.tempoQueryTLSSecretName" . -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "gpustack.tracingEndpoint" -}}
+{{- if .Values.tracing.enabled -}}
+{{- if .Values.tracing.endpoint -}}
+{{- .Values.tracing.endpoint -}}
+{{- else if .Values.server.enabled -}}
+{{- printf "%s:4317" (include "gpustack.traceReceiverHost" .) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "gpustack.observabilityEnv" -}}
+{{- if and (not .isWorker) .Values.tracing.managedExport }}
+- name: GPUSTACK_MANAGED_TRACE_EXPORT
+  value: "true"
+{{- end }}
+{{- if or .Values.logging.endpoint .Values.logging.managedExport }}
+{{- if .Values.logging.managedExport }}
+- name: GPUSTACK_MANAGED_LOG_EXPORT
+  value: "true"
+{{- else }}
+- name: GPUSTACK_LOG_OTLP_ENDPOINT
+  value: {{ .Values.logging.endpoint | quote }}
+{{- end }}
+- name: GPUSTACK_LOG_POD_RELEASE
+  value: {{ $.Release.Name | quote }}
+{{- end }}
+{{- if not .Values.tracing.enabled }}
+- name: GPUSTACK_DISABLE_TRACING
+  value: "true"
+{{- else }}
+{{- if or (and .Values.server.enabled (not .isWorker)) .Values.tracing.endpoint }}
+{{- with (include "gpustack.tracingEndpoint" .) }}
+- name: GPUSTACK_TRACE_OTLP_ENDPOINT
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "gpustack.loggingAuthorizationEnv" -}}
+{{- with .Values.logging.authorizationSecret.name }}
+- name: GPUSTACK_LOG_OTLP_AUTHORIZATION
+  valueFrom:
+    secretKeyRef:
+      name: {{ . | quote }}
+      key: {{ $.Values.logging.authorizationSecret.key | quote }}
+{{- end }}
+{{- end }}
+
+{{- define "gpustack.loggingCaMount" -}}
+{{- if and .Values.logging.endpoint .Values.logging.caSecret.name }}
+- name: gpustack-otel-ca
+  mountPath: /etc/gpustack/otel-ca
+  readOnly: true
+{{- end }}
+{{- end }}
+
+{{- define "gpustack.loggingCaVolume" -}}
+{{- with .Values.logging.caSecret }}
+{{- if and $.Values.logging.endpoint .name }}
+- name: gpustack-otel-ca
+  secret:
+    secretName: {{ .name | quote }}
+    items:
+      - key: {{ .key | quote }}
+        path: ca.crt
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "gpustack.collectHigressLogs" -}}
+{{- if and (or .Values.logging.endpoint .Values.logging.managedExport) .Values.server.enabled (index .Values "higress-core" "enabled") (not (index .Values "higress-core" "global" "o11y" "enabled")) (dig "enabled" true (.Values.logging.higress | default dict)) -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{- define "gpustack.alloyImage" -}}
+{{ printf "%s/gpustack/mirrored-alloy:v1.22.0" (include "gpustack.hub" .) | quote }}
+{{- end -}}
+
+{{- define "gpustack.managedAlloyConfig" -}}
+{{- tpl (required "Missing managed Alloy config" (.Files.Get "files/alloy/managed.alloy")) . -}}
+{{- end -}}
+
+{{- define "gpustack.managedAlloyInit" -}}
+- name: managed-token
+  image: {{ include "gpustack.image" . }}:{{ include "gpustack.imageTag" . }}
+  imagePullPolicy: {{ .Values.image.pullPolicy }}
+  command: ["python3", "-c"]
+  args:
+    - |
+      import os, secrets
+      os.umask(0o077)
+      with open("/run/gpustack/logging/managed-token", "w") as token:
+          token.write(secrets.token_urlsafe(48))
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 473
+    runAsGroup: 473
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    readOnlyRootFilesystem: true
+  volumeMounts:
+    - name: managed-token
+      mountPath: /run/gpustack/logging
+    - name: no-server-credentials
+      mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+      readOnly: true
+{{- end -}}
+
+{{- define "gpustack.managedAlloySidecar" -}}
+- name: managed-alloy
+  image: {{ include "gpustack.alloyImage" . }}
+  imagePullPolicy: {{ .Values.image.pullPolicy }}
+  args:
+    - run
+    - --disable-reporting
+    - --server.http.listen-addr=127.0.0.1:12345
+    - --storage.path=/var/lib/alloy
+    - /etc/gpustack/managed/managed.alloy
+  ports:
+    {{- if .Values.tracing.managedExport }}
+    - {name: otlp-grpc, containerPort: 4317}
+    - {name: otlp-http, containerPort: 4318}
+    {{- end }}
+    {{- if .Values.logging.managedExport }}
+    - {name: otlp-logs, containerPort: 4319}
+    {{- end }}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 473
+    # Read only the projected root-group-readable TLS keys without setting
+    # fsGroup on the Server's persistent data volume.
+    runAsGroup: 0
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    readOnlyRootFilesystem: true
+  volumeMounts:
+    - name: managed-config
+      mountPath: /etc/gpustack/managed
+      readOnly: true
+    - name: managed-token
+      mountPath: /run/gpustack/logging
+      readOnly: true
+    - name: no-server-credentials
+      mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+      readOnly: true
+    - name: managed-state
+      mountPath: /var/lib/alloy
+    {{- if .Values.tracing.managedExport }}
+    - name: trace-receiver
+      mountPath: /etc/gpustack/trace-receiver
+      readOnly: true
+    - name: tempo-query-tls
+      mountPath: /etc/gpustack/tempo-query-tls
+      readOnly: true
+    {{- end }}
+    {{- if .Values.logging.managedExport }}
+    - name: log-receiver
+      mountPath: /etc/gpustack/log-receiver
+      readOnly: true
+    {{- end }}
+{{- end -}}
+
+{{- define "gpustack.managedAlloyVolumes" -}}
+- name: managed-config
+  configMap:
+    name: {{ .Release.Name }}-managed-alloy
+- name: managed-state
+  emptyDir: {}
+- name: managed-token
+  emptyDir:
+    medium: Memory
+- name: no-server-credentials
+  emptyDir: {}
+{{- if .Values.tracing.managedExport }}
+- name: alloy-tls
+  secret:
+    secretName: {{ .Release.Name }}-alloy-tls
+    defaultMode: 0400
+    items:
+      - {key: ca.crt, path: ca.crt}
+      - {key: client.crt, path: client.crt}
+      - {key: client.key, path: client.key}
+- name: trace-receiver
+  secret:
+    secretName: {{ .Release.Name }}-alloy-tls
+    defaultMode: 0440
+    items:
+      - {key: ca.crt, path: ca.crt}
+      - {key: server.crt, path: server.crt}
+      - {key: server.key, path: server.key}
+{{- end }}
+{{- if .Values.logging.managedExport }}
+- name: log-receiver
+  secret:
+    secretName: {{ .Release.Name }}-alloy-logs-tls
+    defaultMode: 0440
+    items:
+      - {key: ca.crt, path: ca.crt}
+      - {key: server.crt, path: server.crt}
+      - {key: server.key, path: server.key}
 {{- end }}
 {{- end -}}

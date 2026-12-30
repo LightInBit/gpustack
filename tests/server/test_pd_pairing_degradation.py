@@ -1,12 +1,13 @@
 """Report pairing factors with unresolved effective values."""
 
-from types import SimpleNamespace
-
 from gpustack.schemas.models import (
+    BackendEnum,
     DegradationReasonEnum,
     DisaggregationSpec,
+    Model,
     PDModeEnum,
     RoleSpec,
+    SourceEnum,
 )
 from gpustack.server.controllers import _pairing_unverified
 
@@ -19,7 +20,11 @@ def _model(mode=NIXL, backend_parameters=None, prefill=None, decode=None):
         decode or RoleSpec(name="decode", replicas=1),
         RoleSpec(name="router", replicas=1),
     ]
-    return SimpleNamespace(
+    return Model(
+        name="pd",
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        backend=BackendEnum.VLLM,
         disaggregation=(DisaggregationSpec(mode=mode) if mode is not None else None),
         backend_parameters=backend_parameters,
         roles=roles,
@@ -46,6 +51,14 @@ def test_a_skipped_pairing_does_not_report_unverified_factors():
     model.env = {"GPUSTACK_SKIP_MODEL_EVALUATION": "1"}
 
     assert _pairing_unverified(model) is False
+
+
+def test_explicit_policy_restores_unverified_factors_despite_legacy_skip():
+    model = _model(prefill=_role("prefill", ["--max-model-len=8192"]))
+    model.env = {"GPUSTACK_SKIP_MODEL_EVALUATION": "1"}
+    model.scheduler_validation = "warn"
+
+    assert _pairing_unverified(model) is True
 
 
 def test_a_window_on_both_roles_is_not():
@@ -126,11 +139,8 @@ def test_a_model_without_disaggregation_is_untouched():
 def test_a_group_missing_a_side_is_untouched():
     """Not every multi-role deployment is a P/D pair, and a group without both
     has no pairing to leave unverified."""
-    model = SimpleNamespace(
-        disaggregation=DisaggregationSpec(mode=NIXL),
-        backend_parameters=["--dtype=float16"],
-        roles=[RoleSpec(name="prefill", replicas=1)],
-    )
+    model = _model(backend_parameters=["--dtype=float16"])
+    model.roles = [RoleSpec(name="prefill", replicas=1)]
     assert _pairing_unverified(model) is False
 
 

@@ -36,7 +36,7 @@ By default, TokenOrigin estimates the VRAM requirement for the model instance ba
 You can customize the parameters to fit your needs. The following vLLM parameters might be useful:
 
 - `--gpu-memory-utilization` (default: 0.9): The fraction of GPU memory to use for the model instance.
-- `--max-model-len`: Model context length. For large-context models, TokenOrigin automatically sets this parameter to `8192` to simplify model deployment, especially in resource constrained environments. You can customize this parameter to fit your needs.
+- `--max-model-len`: Model context length. During deployment evaluation in the UI, TokenOrigin automatically recommends a resource-aware default up to `131072` (using the model's native limit when `<= 131072` and memory allows, or stepping down through standard tiers `131072`, `65536`, `32768`, `16384`, and `8192` based on model architecture and available GPU memory) and pre-populates this parameter so you can review or customize it. When deploying via CLI/API without specifying `--max-model-len`, vLLM uses the model's native maximum context length.
 - `--tensor-parallel-size`: Number of tensor parallel replicas. By default, TokenOrigin sets this parameter given the GPU resources available and the estimation of the model's memory requirement. You can customize this parameter to fit your needs.
 
 For more details, please refer to [vLLM CLI Reference](https://docs.vllm.ai/en/stable/cli/serve/).
@@ -108,10 +108,11 @@ By default, TokenOrigin estimates the VRAM requirement for the model instance ba
 When needed, TokenOrigin also sets several parameters automatically for large-context models. Common SGLang parameters include:
 
 - `--mem-fraction-static` (default: `0.9`): The per-GPU allocatable VRAM fraction. The scheduler uses this value for resource matching and candidate selection. You can override it via the model's `backend_parameters`.
-- `--context-length`: Model context length. For large-context models, if the automatically estimated context length exceeds device capability, TokenOrigin sets this parameter to `8192` to simplify deployment in resource-constrained environments. You can customize this parameter as needed.
+- `--context-length`: Model context length. During deployment evaluation in the UI, TokenOrigin automatically recommends a resource-aware default up to `131072` (using the model's native limit when `<= 131072` and memory allows, or stepping down through standard tiers `131072`, `65536`, `32768`, `16384`, and `8192` based on model architecture and available GPU memory) and pre-populates this parameter so you can review or customize it. When deploying via CLI/API without specifying `--context-length`, SGLang uses the model's native maximum context length.
 - `--tp-size`: Tensor parallel size. When not explicitly provided, TokenOrigin infers and sets this parameter based on the selected GPUs.
 - `--pp-size`: Pipeline parallel size. In multi-node deployments, TokenOrigin determines a combination of `--tp-size` and `--pp-size` according to the model and cluster configuration.
 - Multi-node arguments: `--nnodes`, `--node-rank`, `--dist-init-addr`. When distributed inference is enabled, TokenOrigin injects these arguments to initialize multi-node communication.
+- GPU memory balance: With tensor parallelism, SGLang refuses to start when the free VRAM of any GPU is below 90% of that of another, including across workers. Automatic scheduling only combines such workers when the check is off, which you can do by setting the model environment variable `SGLANG_ENABLE_TP_MEMORY_INBALANCE_CHECK=false`.
 
 For more details, please refer to [SGLang documentation](https://docs.sglang.ai/index.html).
 
@@ -122,6 +123,47 @@ Please refer to the SGLang [documentation](https://docs.sglang.ai/supported_mode
 SGLang Diffusion also supports image and video generation. Verified image models include Qwen-Image and Flux 1 Dev. Video-generation deployments use the `video` category; video understanding models remain in the `llm` category. See [Video generation](../integrations/inference-apis.md#video-generation) for the asynchronous job workflow. Reference-image and reference-video support depends on the selected model and engine version.
 
 ### Supported Features
+
+!!! note "SGLang 1.0.0 API and tracing limits"
+
+    The native `sgl-router` returns HTTP 501 for `/v1/responses` and `/v1/conversations`. GPUStack defaults to `--no-tokenizer` for ordinary DP routing and for PD routing without KV Event Routing. This disables `/v1/tokenize` and `/v1/detokenize`. Use a non-PD deployment for `/v1/embeddings` and `/v1/rerank`. The PD Router returns HTTP 400 for both.
+
+    If you enable the Engine's embedded Rust frontend with `SGLANG_RUST_SERVER=1`, GPUStack skips automatic Engine tracing because this frontend rejects `--enable-trace`. Request logging remains available.
+
+#### Data-parallel routing
+
+When a non-PD language model has multiple DP ranks, the gateway selects a replica. GPUStack runs a CPU Router on each replica's primary worker. All ranks share one Engine API. The native `sgl-router` serves `/metrics` on the Router API port.
+
+With a SGLang 1.0+ Runner, use `--dp-size=2` on one worker or `--tp-size=2 --attn-dp-size=2` for attention DP on one or two workers. Use only one of the two DP options. Replace the legacy `--dp-size=N --enable-dp-attention` with `--attn-dp-size=N`.
+
+GPUStack reads DP sizes from the version entrypoint, then the run command, then Backend Parameters. The last value for each option wins. A model's `run_command` replaces the version's `run_command`. Put Router options such as `--policy` and `--dp-rank-policy` in Backend Parameters.
+
+For a custom version, GPUStack matches the image against the Runner catalog. An explicit model image takes precedence. If the image is unknown and only the command declares multiple ranks, GPUStack warns and leaves routing to the Engine. Managed Router options and metrics are unavailable in that case.
+
+On compatible GPUStack Runners, `--policy` selects the Engine policy and `--dp-rank-policy` breaks ties or selects a rank when there is no match.
+
+- `--policy=session_aware` keeps requests with the same nonempty `x-session-id` on the same rank within the replica. Only this policy accepts a custom header such as `--session-id-header=session-id`.
+- `--policy=cache_aware` gives `x-session-id` priority. Without it, the Router prefers the longest cached prefix. GPUStack mounts a read-only tokenizer copy. Use a model directory with regular `tokenizer.json` and `tokenizer_config.json` files.
+- The default rank policy is `least_in_flight`. Use `--dp-rank-policy=round_robin` to alternate ranks or `--dp-rank-policy=least_tokens` to balance token load. Missing or stale reports fall back to `least_in_flight`. The aliases `--policy=round_robin` and `--policy=least_in_flight` still work.
+
+Native `cache_aware` and `least_tokens` require one worker per replica. GPUStack reserves one loopback KV event port per rank. With `least_tokens` it also reserves one load port per rank, even without cache routing. Load ports listen on all interfaces. Restrict access to these ports and let GPUStack configure both publishers.
+
+To use the same key at both layers, set `--dp-size=2 --policy=cache_aware`, configure [Policy routing](../tutorials/routing-with-lb-policies.md) with the following route settings and send `x-session-id: conversation-42` on each request. Gateway policies can move a conversation to another replica with a separate cache.
+
+```json
+{
+  "plugins": {
+    "session-affinity": {
+      "enabled": true,
+      "sessionKeys": [{"header": "x-session-id"}]
+    }
+  }
+}
+```
+
+SGLang `0.5.23` with `sglang-router` `0.3.2` defaults to the legacy `cache_aware` policy and also supports `random`, `power_of_two`, `round_robin` and `manual`. GPUStack rejects incompatible explicit policies.
+
+Upgrade the server and all participating workers first. Existing replicas keep their workloads and ports. Use **Restart Model** to recreate them with managed routing. Each new or recreated multi-rank replica with a managed Router needs one extra workload and 2 GiB of RAM on its primary worker.
 
 #### Distributed Inference Across Workers (Experimental)
 

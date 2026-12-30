@@ -21,34 +21,59 @@ from gpustack.api.auth import (
     GATEWAY_ASSERTED_ACCESS_KEY_HEADER,
     GATEWAY_ASSERTED_KEY_REF_HEADER,
     GATEWAY_AUTH_TOKEN_HEADER,
+    GATEWAY_HOP_HEADER,
+    GATEWAY_REQUEST_PRIORITY_HEADER,
 )
 from gpustack.config.config import Config
-from gpustack.schemas.config import GatewayModeEnum
-from gpustack import envs
+from gpustack.schemas.config import GatewayModeEnum, GatewayWatchIsolationEnum
+from gpustack.utils.network import is_ipaddress
+from urllib.parse import urlsplit
+from gpustack import __higress_version__, envs
 from gpustack.gateway import client as gw_client
 from gpustack.gateway.client import (
     McpBridge,
     McpBridgeSpec,
     McpBridgeRegistry,
+    WasmPluginMatchRule,
     WasmPluginSpec,
+)
+from gpustack.gateway.client.networking_istio_io_v1alpha3_api import (
+    EnvoyFilter,
+    NetworkingIstioIoV1Alpha3Api,
+    get_route_wasm_disable_envoyfilter,
 )
 from gpustack.gateway.labels_annotations import managed_labels, match_labels
 from gpustack.gateway.utils import (
+    AnchorIngressSettings,
+    HIGRESS_VERSION_LABEL,
+    MINIMUM_HIGRESS_VERSION,
     async_video_regexes,
+    api_envoyfilter_name,
+    api_ingress_name,
+    api_route_name,
     default_mcp_bridge_name,
+    disableable_watch_isolation_plugins,
+    MCP_BRIDGE_KIND,
+    generate_api_ingress,
     model_route_ingress_prefix,
     openai_model_prefixes,
     anthropic_model_exact,
     apply_ai_proxy_override,
+    attribution_headers,
+    cleanup_fallback_filters,
     gpustack_ai_proxy_name,
     gpustack_generic_proxy_router_name,
+    higress_supports_watch_isolation,
     mcp_ingress_equal,
     get_default_mcpbridge_ref,
+    hold_shared_object_lock,
     ensure_wasm_plugin,
+    mirror_from_anchor_ingress,
     router_header_key,
     gpustack_original_path_header,
     gpustack_fallback_path_header,
     gateway_tls_annotations,
+    _cleanup_managed_ingresses,
 )
 from gpustack.gateway.ext_auth import (
     ext_auth_init_spec_diff,
@@ -160,6 +185,62 @@ def get_gpustack_higress_registry(cfg: Config) -> McpBridgeRegistry:
     return registry
 
 
+USAGE_INGEST_REGISTRY_NAME = "gpustack-usage"
+TRACE_INGEST_REGISTRY_NAME = "gpustack-trace"
+
+
+def _trace_ingest_registry(cfg: Config) -> Optional[McpBridgeRegistry]:
+    if (
+        cfg.gateway_mode != GatewayModeEnum.embedded
+        or not cfg.use_trace_ingest_service()
+    ):
+        return None
+    return McpBridgeRegistry(
+        type="static",
+        name=TRACE_INGEST_REGISTRY_NAME,
+        port=mcp_registry_port,
+        protocol="http",
+        domain=f"127.0.0.1:{cfg.trace_ingest_port}",
+    )
+
+
+def get_usage_ingest_registry(cfg: Config) -> McpBridgeRegistry:
+    """The usage-ingest service as an Higress registry.
+
+    Typed by the shape of the address, the same rule as the redis registry
+    (:func:`_redis_registry_from_parsed`) and the ``gpustack`` one: an IP
+    host is ``static`` -- Higress resolves it without DNS and the cluster
+    listens on 80, the real address being the domain's ``host:port`` -- and
+    a hostname is ``dns``, with the real port as the registry's port. A
+    hostname in a static registry is rejected and every report fails to
+    dispatch, so the mode is not what decides this.
+    """
+    endpoint = cfg.usage_ingest_endpoint()
+    parsed = urlsplit("//" + endpoint)
+    host = parsed.hostname or endpoint
+    port = parsed.port or cfg.usage_ingest_port
+    if is_ipaddress(host):
+        if ":" in host:
+            # An IPv6 literal: urlsplit strips the brackets, but the
+            # host:port domain needs them back to tell the literal apart
+            # from the port.
+            host = f"[{host}]"
+        return McpBridgeRegistry(
+            type="static",
+            name=USAGE_INGEST_REGISTRY_NAME,
+            port=mcp_registry_port,
+            protocol="http",
+            domain=f"{host}:{port}",
+        )
+    return McpBridgeRegistry(
+        type="dns",
+        name=USAGE_INGEST_REGISTRY_NAME,
+        port=port,
+        protocol="http",
+        domain=host,
+    )
+
+
 def _redis_registry_from_config(
     cfg: Config, gateway_namespace: Optional[str]
 ) -> Optional[McpBridgeRegistry]:
@@ -184,86 +265,148 @@ def _redis_registry_from_config(
 
 
 async def ensure_mcp_resources(cfg: Config, api_client: k8s_client.ApiClient):
-    api = gw_client.NetworkingHigressIoV1Api(api_client)
     # use default name for embedded mode
     gateway_namespace = cfg.gateway_namespace
-    try:
-        data: Dict[str, Any] = await api.get_mcpbridge(
-            namespace=gateway_namespace, name=default_mcp_bridge_name
+    # Serialize with ensure_mcp_bridge on the same loop. Normal startup runs
+    # on a separate loop and finishes before the reconcilers start.
+    async with hold_shared_object_lock(
+        MCP_BRIDGE_KIND, gateway_namespace, default_mcp_bridge_name
+    ):
+        api = gw_client.NetworkingHigressIoV1Api(api_client)
+        try:
+            data: Dict[str, Any] = await api.get_mcpbridge(
+                namespace=gateway_namespace, name=default_mcp_bridge_name
+            )
+            default_bridge = McpBridge.model_validate(data)
+        except ApiException as e:
+            if e.status == 404:
+                default_bridge = None
+            else:
+                raise
+        target_registry = get_gpustack_higress_registry(cfg=cfg)
+        # The redis service the LB plugin's redis block points at, from
+        # --redis-url. Registered alongside the higress registry so the
+        # WasmPlugin config (a service name, not a raw host) always has a
+        # cluster behind it.
+        redis_registry = _redis_registry_from_config(cfg, gateway_namespace)
+        # Registered alongside the higress registry so the
+        # WasmPlugin config (a service name, not a raw host) always has a
+        # cluster behind it.
+        usage_ingest_registry = (
+            get_usage_ingest_registry(cfg) if cfg.usage_ingest_enabled() else None
         )
-        default_bridge = McpBridge.model_validate(data)
-    except ApiException as e:
-        if e.status == 404:
-            default_bridge = None
-        else:
-            raise
-    target_registry = get_gpustack_higress_registry(cfg=cfg)
-    # The redis service the LB plugin's redis block points at, from
-    # --redis-url. Registered alongside the higress registry so the
-    # WasmPlugin config (a service name, not a raw host) always has a
-    # cluster behind it.
-    redis_registry = _redis_registry_from_config(cfg, gateway_namespace)
-    registries_to_upsert = [r for r in (target_registry, redis_registry) if r]
-    try:
-        if not default_bridge:
-            bridge = McpBridge(
-                metadata={"name": "default", "namespace": gateway_namespace},
-                spec=McpBridgeSpec(registries=registries_to_upsert),
+        trace_registry = _trace_ingest_registry(cfg)
+        registries_to_upsert = [
+            r
+            for r in (
+                target_registry,
+                redis_registry,
+                usage_ingest_registry,
+                trace_registry,
             )
-            await api.create_mcpbridge(namespace=gateway_namespace, body=bridge)
-        else:
-            should_update = False
-            registries = (
-                default_bridge.spec.registries
-                if default_bridge.spec and default_bridge.spec.registries
-                else []
-            )
-            for upsert in registries_to_upsert:
-                existing = next((r for r in registries if r.name == upsert.name), None)
-                if existing is None:
-                    if default_bridge.spec is None:
-                        default_bridge.spec = McpBridgeSpec()
-                    registries.append(upsert)
-                    default_bridge.spec.registries = registries
-                    should_update = True
-                elif (
-                    existing.type != upsert.type
-                    or existing.domain != upsert.domain
-                    or existing.port != upsert.port
-                    or existing.protocol != upsert.protocol
-                ):
-                    existing.type = upsert.type
-                    existing.domain = upsert.domain
-                    existing.port = upsert.port
-                    existing.protocol = upsert.protocol
-                    should_update = True
-            if redis_registry is None:
-                # A redis_url that was unset or became unusable must not
-                # leave its registry behind: nothing references it, and
-                # the stale gateway config outlives the feature.
-                from gpustack.routes.plugins.lb.gateway import REDIS_REGISTRY_NAME
+            if r
+        ]
+        try:
+            if not default_bridge:
+                bridge = McpBridge(
+                    metadata={
+                        "name": default_mcp_bridge_name,
+                        "namespace": gateway_namespace,
+                    },
+                    spec=McpBridgeSpec(registries=registries_to_upsert),
+                )
+                await api.create_mcpbridge(namespace=gateway_namespace, body=bridge)
+            else:
+                should_update = False
+                registries = (
+                    default_bridge.spec.registries
+                    if default_bridge.spec and default_bridge.spec.registries
+                    else []
+                )
+                for upsert in registries_to_upsert:
+                    existing = next(
+                        (r for r in registries if r.name == upsert.name), None
+                    )
+                    if existing is None:
+                        if default_bridge.spec is None:
+                            default_bridge.spec = McpBridgeSpec()
+                        registries.append(upsert)
+                        default_bridge.spec.registries = registries
+                        should_update = True
+                    elif (
+                        existing.type != upsert.type
+                        or existing.domain != upsert.domain
+                        or existing.port != upsert.port
+                        or existing.protocol != upsert.protocol
+                    ):
+                        existing.type = upsert.type
+                        existing.domain = upsert.domain
+                        existing.port = upsert.port
+                        existing.protocol = upsert.protocol
+                        should_update = True
+                # A registry whose feature was unset or became unusable must not
+                # stay behind: nothing references it, and the stale gateway
+                # config outlives the feature.
+                stale_names = [
+                    name
+                    for name, registry in (
+                        (USAGE_INGEST_REGISTRY_NAME, usage_ingest_registry),
+                        (TRACE_INGEST_REGISTRY_NAME, trace_registry),
+                    )
+                    if registry is None
+                ]
+                if redis_registry is None:
+                    from gpustack.routes.plugins.lb.gateway import REDIS_REGISTRY_NAME
 
-                remaining = [r for r in registries if r.name != REDIS_REGISTRY_NAME]
+                    stale_names.append(REDIS_REGISTRY_NAME)
+                remaining = _without_registries(registries, stale_names)
                 if len(remaining) != len(registries):
                     default_bridge.spec.registries = remaining
                     should_update = True
-            if should_update:
-                await api.edit_mcpbridge(
-                    namespace=gateway_namespace, name='default', body=default_bridge
-                )
-    except ApiException as e:
-        raise RuntimeError("Failed to ensure ingress resources") from e
+                if should_update:
+                    await api.edit_mcpbridge(
+                        namespace=gateway_namespace,
+                        name=default_mcp_bridge_name,
+                        body=default_bridge,
+                    )
+        except ApiException as e:
+            raise RuntimeError("Failed to ensure ingress resources") from e
+
+
+def _without_registries(
+    registries: List[McpBridgeRegistry], names: List[str]
+) -> List[McpBridgeRegistry]:
+    return [r for r in registries if r.name not in names]
 
 
 async def ensure_ingress_resources(cfg: Config, api_client: k8s_client.ApiClient):
     """
     Ensure the ingress resources to route traffic to mcpbridge are created.
     """
+    network_v1_client = k8s_client.NetworkingV1Api(api_client=api_client)
+    ingress_name = envs.GATEWAY_MIRROR_INGRESS_NAME
+    await _ensure_gateway_ingress(
+        cfg, network_v1_client, ingress_name, get_gpustack_higress_registry(cfg=cfg)
+    )
+    await _ensure_gateway_ingress(
+        cfg,
+        network_v1_client,
+        f"{ingress_name}-trace-ingest",
+        _trace_ingest_registry(cfg),
+        path="/v2/traces/otlp",
+    )
+
+
+async def _ensure_gateway_ingress(
+    cfg: Config,
+    network_v1_client: k8s_client.NetworkingV1Api,
+    ingress_name: str,
+    registry: Optional[McpBridgeRegistry],
+    path: str = "/",
+):
     gateway_namespace = cfg.gateway_namespace
     hostname = cfg.get_external_hostname()
     tls_secret_name = cfg.get_tls_secret_name()
-    network_v1_client = k8s_client.NetworkingV1Api(api_client=api_client)
-    ingress_name = envs.GATEWAY_MIRROR_INGRESS_NAME
     try:
         ingress: k8s_client.V1Ingress = await network_v1_client.read_namespaced_ingress(
             name=ingress_name, namespace=gateway_namespace
@@ -273,13 +416,18 @@ async def ensure_ingress_resources(cfg: Config, api_client: k8s_client.ApiClient
             ingress = None
         else:
             raise
-    registry = get_gpustack_higress_registry(cfg=cfg)
+    if registry is None:
+        if ingress and match_labels(ingress.metadata.labels, managed_labels):
+            await network_v1_client.delete_namespaced_ingress(
+                name=ingress_name, namespace=gateway_namespace
+            )
+        return
     expected_rule = k8s_client.V1IngressRule(
         http=k8s_client.V1HTTPIngressRuleValue(
             paths=[
                 k8s_client.V1HTTPIngressPath(
-                    path="/",
-                    path_type="Prefix",
+                    path=path,
+                    path_type="Prefix" if path == "/" else "Exact",
                     backend=k8s_client.V1IngressBackend(
                         resource=get_default_mcpbridge_ref()
                     ),
@@ -326,6 +474,272 @@ async def ensure_ingress_resources(cfg: Config, api_client: k8s_client.ApiClient
             await network_v1_client.replace_namespaced_ingress(
                 name=ingress_name, namespace=gateway_namespace, body=expected_ingress
             )
+
+
+async def ensure_watch_isolation_resources(
+    cfg: Config,
+    api_client: k8s_client.ApiClient,
+    plugin_names: List[str],
+):
+    """Ensure the /v2 API route is isolated from the inference Wasm filters,
+    or remove the resources when it is not.
+
+    Level-triggered like every other managed gateway object: a start with the
+    feature off -- ``gateway_watch_isolation=off``, or ``auto`` on a gateway
+    too old to support it -- deletes the Ingress and the EnvoyFilter an
+    earlier start created. ``plugin_names`` are the WasmPlugin resource names
+    this server publishes; the route turns off every one it can do without.
+    """
+    if cfg.server_role() == Config.ServerRole.WORKER:
+        # A Worker gateway never carries the server's /v2 API route.
+        return
+    network_v1_client = k8s_client.NetworkingV1Api(api_client=api_client)
+    istio_api = NetworkingIstioIoV1Alpha3Api(api_client)
+    if not await watch_isolation_enabled(cfg, api_client):
+        await _cleanup_watch_isolation_resources(cfg, network_v1_client, istio_api)
+        return
+    anchor = await mirror_from_anchor_ingress(
+        network_v1_client=network_v1_client,
+        gateway_namespace=cfg.get_namespace(),
+        target_ingress_name=envs.GATEWAY_MIRROR_INGRESS_NAME,
+    )
+    if not anchor.hosts:
+        logger.warning(
+            "Watch isolation: the anchor Ingress %s in namespace %s has no "
+            "rules to mirror the /v2 route's hosts from.",
+            envs.GATEWAY_MIRROR_INGRESS_NAME,
+            cfg.get_namespace(),
+        )
+        await _cleanup_watch_isolation_resources(cfg, network_v1_client, istio_api)
+        return
+    await ensure_api_ingress(
+        cfg, network_v1_client, get_gpustack_higress_registry(cfg=cfg), anchor
+    )
+    plugins = disableable_watch_isolation_plugins(plugin_names)
+    await ensure_api_route_envoyfilter(cfg, istio_api, plugins)
+    if not plugins:
+        logger.warning(
+            "Watch isolation: every published WasmPlugin is on the retained "
+            "list, so the /v2 route has no filter to disable."
+        )
+    else:
+        logger.info(
+            "The /v2 API route %s skips %d Wasm filter(s): %s",
+            api_route_name(cfg),
+            len(plugins),
+            ", ".join(plugins),
+        )
+
+
+async def _cleanup_watch_isolation_resources(
+    cfg: Config,
+    network_v1_client: k8s_client.NetworkingV1Api,
+    istio_api: NetworkingIstioIoV1Alpha3Api,
+):
+    await _cleanup_managed_ingresses(
+        network_v1_client,
+        cfg.get_namespace(),
+        [],
+        api_ingress_name(),
+        "watch isolation",
+    )
+    await cleanup_fallback_filters(
+        namespace=cfg.gateway_namespace,
+        expected_names=[],
+        cleanup_prefix=api_envoyfilter_name(),
+        reason="watch isolation",
+        networking_istio_api=istio_api,
+    )
+
+
+async def watch_isolation_enabled(
+    cfg: Config, api_client: k8s_client.ApiClient
+) -> bool:
+    """Whether ``gateway_watch_isolation`` asks for the /v2 route isolation."""
+    setting = cfg.gateway_watch_isolation
+    if setting == GatewayWatchIsolationEnum.off:
+        logger.info("Watch isolation is off (gateway_watch_isolation=off).")
+        return False
+    if setting == GatewayWatchIsolationEnum.on:
+        logger.info("Watch isolation forced on (gateway_watch_isolation=on).")
+        return True
+    version, detail = await detect_higress_version(cfg, api_client)
+    if version is None or not higress_supports_watch_isolation(version):
+        logger.warning(
+            "Watch isolation is off: %s. Set gateway_watch_isolation=on only "
+            "on a gateway known to honor a per-route FilterConfig.disabled "
+            "(Higress >= %s).",
+            detail,
+            ".".join(str(part) for part in MINIMUM_HIGRESS_VERSION),
+        )
+        return False
+    logger.info(
+        "Watch isolation on: %s supports a per-route FilterConfig.disabled.",
+        detail,
+    )
+    return True
+
+
+async def detect_higress_version(
+    cfg: Config, api_client: k8s_client.ApiClient
+) -> Tuple[Optional[str], str]:
+    """The Higress version the gateway runs, or why it is unknown.
+
+    Embedded mode ships its own Higress, so the version is the one in this
+    image. Otherwise read the ``app.kubernetes.io/version`` label the Higress
+    chart puts on its objects: the ``higress-config`` ConfigMap first (the
+    bundled chart lets the server read ConfigMaps, not Deployments), then the
+    ``higress-gateway`` Deployment. Unknown is an answer, not an error: the
+    caller treats it as unsupported and says why in the log.
+    """
+    if cfg.gateway_mode == GatewayModeEnum.embedded:
+        return __higress_version__, f"the bundled Higress {__higress_version__}"
+    namespace = cfg.gateway_namespace
+    probes = (
+        (
+            "ConfigMap",
+            "higress-config",
+            lambda: k8s_client.CoreV1Api(api_client).read_namespaced_config_map,
+        ),
+        (
+            "Deployment",
+            "higress-gateway",
+            lambda: k8s_client.AppsV1Api(api_client).read_namespaced_deployment,
+        ),
+    )
+    attempts = []
+    for kind, name, read in probes:
+        try:
+            obj = await read()(name=name, namespace=namespace)
+        except ApiException as e:
+            if e.status not in (403, 404):
+                raise
+            attempts.append(f"{kind} {name}: {e.reason}")
+            continue
+        version = (getattr(obj.metadata, 'labels', None) or {}).get(
+            HIGRESS_VERSION_LABEL
+        )
+        if version:
+            return version, f"{kind} {name} labeled {version}"
+        attempts.append(f"{kind} {name} carries no {HIGRESS_VERSION_LABEL} label")
+    return None, "; ".join(attempts)
+
+
+async def ensure_api_ingress(
+    cfg: Config,
+    network_v1_client: k8s_client.NetworkingV1Api,
+    registry: McpBridgeRegistry,
+    anchor: AnchorIngressSettings,
+):
+    """Create or update the /v2 Ingress next to the anchor Ingress."""
+    namespace = cfg.get_namespace()
+    ingress_name = api_ingress_name()
+    expected_ingress = generate_api_ingress(
+        name=ingress_name,
+        namespace=namespace,
+        registry=registry,
+        ingress_class_name=cfg.gateway_ingress_class,
+        hosts=anchor.hosts,
+        tls=anchor.tls,
+        tls_protocol_annotations=anchor.tls_protocol_annotations,
+    )
+    try:
+        ingress: k8s_client.V1Ingress = await network_v1_client.read_namespaced_ingress(
+            name=ingress_name, namespace=namespace
+        )
+    except ApiException as e:
+        if e.status == 404:
+            ingress = None
+        else:
+            raise
+    if ingress is None:
+        await network_v1_client.create_namespaced_ingress(
+            namespace=namespace, body=expected_ingress
+        )
+        logger.info(
+            "Created Ingress %s for the /v2 API route in namespace %s.",
+            ingress_name,
+            namespace,
+        )
+    elif match_labels(getattr(ingress.metadata, 'labels', {}), managed_labels):
+        # only update ingress managed by gpustack
+        if not mcp_ingress_equal(ingress, expected_ingress):
+            await network_v1_client.replace_namespaced_ingress(
+                name=ingress_name, namespace=namespace, body=expected_ingress
+            )
+            logger.info(
+                "Updated Ingress %s for the /v2 API route in namespace %s.",
+                ingress_name,
+                namespace,
+            )
+
+
+async def ensure_api_route_envoyfilter(
+    cfg: Config,
+    istio_api: NetworkingIstioIoV1Alpha3Api,
+    plugin_names: List[str],
+):
+    """Create, update or delete the EnvoyFilter that turns ``plugin_names``
+    off on the /v2 route. An empty list removes the filter."""
+    name = api_envoyfilter_name()
+    namespace = cfg.gateway_namespace
+    existing: Optional[EnvoyFilter] = None
+    try:
+        existing = EnvoyFilter.model_validate(
+            await istio_api.get_envoyfilter(namespace=namespace, name=name)
+        )
+    except ApiException as e:
+        if e.status != 404:
+            raise
+    managed = existing is not None and match_labels(
+        (existing.metadata or {}).get("labels"), managed_labels
+    )
+    if not plugin_names:
+        if managed:
+            await istio_api.delete_envoyfilter(namespace=namespace, name=name)
+            logger.info(
+                "Deleted EnvoyFilter %s in namespace %s: no Wasm filter left "
+                "to disable on the /v2 route.",
+                name,
+                namespace,
+            )
+        return
+    expected_filter = get_route_wasm_disable_envoyfilter(
+        name=name,
+        namespace=namespace,
+        route_name=api_route_name(cfg),
+        plugin_names=plugin_names,
+        gateway_namespace=cfg.gateway_namespace,
+        labels={**managed_labels},
+    )
+    if existing is None:
+        await istio_api.create_envoyfilter(namespace=namespace, body=expected_filter)
+        logger.info(
+            "Created EnvoyFilter %s disabling %d Wasm filter(s) on the /v2 "
+            "API route in namespace %s.",
+            name,
+            len(plugin_names),
+            namespace,
+        )
+    elif not managed:
+        logger.warning(
+            "EnvoyFilter %s in namespace %s exists but is not managed by "
+            "GPUStack; leaving it alone.",
+            name,
+            namespace,
+        )
+    elif (
+        existing.spec.model_dump(exclude_none=True) if existing.spec else {}
+    ) != expected_filter.spec.model_dump(exclude_none=True):
+        existing.spec = expected_filter.spec
+        await istio_api.edit_envoyfilter(name=name, namespace=namespace, body=existing)
+        logger.info(
+            "Updated EnvoyFilter %s disabling %d Wasm filter(s) on the /v2 "
+            "API route in namespace %s.",
+            name,
+            len(plugin_names),
+            namespace,
+        )
 
 
 def ext_auth_plugin(cfg: Config) -> Tuple[str, WasmPluginSpec]:
@@ -467,102 +881,230 @@ def transform_header(
     }
 
 
+def _transformer_base_req_rules() -> List[Dict[str, Any]]:
+    return [
+        # Strip everything a client must not be able to say about
+        # itself. Runs at priority 810, ahead of ext-auth at 360 in the
+        # same AUTHN phase, so removal always precedes injection of the
+        # trusted values.
+        #
+        # The two identity headers are as load-bearing as the gateway
+        # token: the server skips authentication entirely when it sees
+        # them behind a valid gateway token, so a client that could set
+        # one would be able to name any access_key -- and with
+        # authentication moved to the edge there is no second gate
+        # behind this one.
+        #
+        # ``x-mse-consumer`` is stripped here rather than left to
+        # ext-auth because ext-auth only reaches its own removal on
+        # routes it owns -- its route gate returns first for everything
+        # else. This plugin has no such gate, so it covers the routes
+        # ext-auth declines: the control-plane mirror ingress, and any
+        # other tenant on a shared gateway. Without it a client could
+        # name itself on those routes and be believed, because
+        # ai-statistics and token-usage read this header globally and
+        # write it into the access log and the usage records. Stripping
+        # it globally is safe precisely because ext-auth runs later and
+        # replaces it with an authoritative value where it applies.
+        transform_header(
+            "remove",
+            HeaderRule(
+                key=GATEWAY_AUTH_TOKEN_HEADER,
+            ),
+            # A caller must not be able to continue an arbitrary trace;
+            # the mirror-ingress rule adds the server-derived value.
+            HeaderRule(
+                key=GATEWAY_HOP_HEADER,
+            ),
+            HeaderRule(
+                key=router_header_key,
+            ),
+            HeaderRule(
+                key=GATEWAY_ASSERTED_ACCESS_KEY_HEADER,
+            ),
+            HeaderRule(
+                key=GATEWAY_ASSERTED_KEY_REF_HEADER,
+            ),
+            # The request priority is the server's to publish, on
+            # ``/token-auth``, and the gateway's to turn into the
+            # engine's scheduling input: a client-supplied copy would
+            # let a caller schedule itself ahead of everyone.
+            HeaderRule(
+                key=GATEWAY_REQUEST_PRIORITY_HEADER,
+            ),
+            HeaderRule(
+                key=consumer_header,
+            ),
+        ),
+        transform_header(
+            "rename",
+            HeaderRule(
+                oldKey="x-gpustack-model",
+                newKey="x-higress-llm-model",
+            ),
+            HeaderRule(
+                oldKey=gpustack_fallback_path_header,
+                newKey=":path",
+            ),
+        ),
+        transform_header(
+            "dedupe",
+            HeaderRule(
+                key="x-gpustack-model",
+                strategy="RETAIN_FIRST",
+            ),
+            HeaderRule(
+                key="x-higress-llm-model",
+                strategy="RETAIN_FIRST",
+            ),
+            HeaderRule(
+                key=":path",
+                strategy="RETAIN_LAST",
+            ),
+        ),
+        transform_header(
+            "map",
+            HeaderRule(
+                fromKey=':path',
+                toKey=gpustack_original_path_header,
+            ),
+        ),
+        transform_header(
+            "remove",
+            HeaderRule(
+                key=gpustack_fallback_path_header,
+            ),
+        ),
+    ]
+
+
 def transformer_plugin(cfg: Config) -> Tuple[str, WasmPluginSpec]:
     resource_name = "gpustack-header-transformer"
+    base_req_rules = _transformer_base_req_rules()
+    ingress_prefix = f"{cfg.get_namespace()}/"
+    if cfg.get_namespace() == cfg.gateway_namespace:
+        ingress_prefix = ""
+    mirror_ingress = f"{ingress_prefix}{envs.GATEWAY_MIRROR_INGRESS_NAME}"
     expected_spec = WasmPluginSpec(
-        defaultConfig={
-            "reqRules": [
-                # Strip everything a client must not be able to say about
-                # itself. Runs at priority 810, ahead of ext-auth at 360 in the
-                # same AUTHN phase, so removal always precedes injection of the
-                # trusted values.
-                #
-                # The two identity headers are as load-bearing as the gateway
-                # token: the server skips authentication entirely when it sees
-                # them behind a valid gateway token, so a client that could set
-                # one would be able to name any access_key -- and with
-                # authentication moved to the edge there is no second gate
-                # behind this one.
-                #
-                # ``x-mse-consumer`` is stripped here rather than left to
-                # ext-auth because ext-auth only reaches its own removal on
-                # routes it owns -- its route gate returns first for everything
-                # else. This plugin has no such gate, so it covers the routes
-                # ext-auth declines: the control-plane mirror ingress, and any
-                # other tenant on a shared gateway. Without it a client could
-                # name itself on those routes and be believed, because
-                # ai-statistics and token-usage read this header globally and
-                # write it into the access log and the usage records. Stripping
-                # it globally is safe precisely because ext-auth runs later and
-                # replaces it with an authoritative value where it applies.
-                transform_header(
-                    "remove",
-                    HeaderRule(
-                        key=GATEWAY_AUTH_TOKEN_HEADER,
-                    ),
-                    HeaderRule(
-                        key=router_header_key,
-                    ),
-                    HeaderRule(
-                        key=GATEWAY_ASSERTED_ACCESS_KEY_HEADER,
-                    ),
-                    HeaderRule(
-                        key=GATEWAY_ASSERTED_KEY_REF_HEADER,
-                    ),
-                    HeaderRule(
-                        key=consumer_header,
-                    ),
-                ),
-                transform_header(
-                    "rename",
-                    HeaderRule(
-                        oldKey="x-gpustack-model",
-                        newKey="x-higress-llm-model",
-                    ),
-                    HeaderRule(
-                        oldKey=gpustack_fallback_path_header,
-                        newKey=":path",
-                    ),
-                ),
-                transform_header(
-                    "dedupe",
-                    HeaderRule(
-                        key="x-gpustack-model",
-                        strategy="RETAIN_FIRST",
-                    ),
-                    HeaderRule(
-                        key="x-higress-llm-model",
-                        strategy="RETAIN_FIRST",
-                    ),
-                    HeaderRule(
-                        key=":path",
-                        strategy="RETAIN_LAST",
-                    ),
-                ),
-                transform_header(
-                    "map",
-                    HeaderRule(
-                        fromKey=':path',
-                        toKey=gpustack_original_path_header,
-                    ),
-                ),
-                transform_header(
-                    "remove",
-                    HeaderRule(
-                        key=gpustack_fallback_path_header,
-                    ),
-                ),
-            ],
-        },
+        defaultConfig={"reqRules": base_req_rules},
         defaultConfigDisable=False,
         failStrategy="FAIL_OPEN",
         imagePullPolicy="UNSPECIFIED_POLICY",
-        matchRules=[],
+        matchRules=[
+            WasmPluginMatchRule(
+                ingress=[mirror_ingress],
+                configDisable=False,
+                config={
+                    "reqRules": base_req_rules
+                    + [
+                        transform_header(
+                            "add",
+                            HeaderRule(
+                                key=GATEWAY_HOP_HEADER,
+                                value=cfg.get_derived_gateway_hop_marker(),
+                            ),
+                        )
+                    ]
+                },
+            )
+        ],
         phase="AUTHN",
         priority=810,
         **plugin_spec_overrides("transformer", cfg=cfg),
     )
     return resource_name, expected_spec
+
+
+class TokenEstimationOverride(BaseModel):
+    """The router's ``tokenEstimation`` block as an operator may set it.
+
+    Shaped like the plugin's own key (``extensions/gpustack-generic-proxy-router``,
+    ``parseTokenEstimation``), field for field; an unknown key fails
+    validation here rather than being ignored by the plugin. ``None`` leaves
+    a key out of the CR so the plugin's default governs -- except an explicit
+    ``encoding: null``, which the plugin reads as its off switch and which
+    ``token_estimation_config`` therefore renders as a null rather than
+    dropping.
+    """
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    # The only vocabulary the plugin ships; anything else is a startup
+    # error in the wasm VM rather than a fallback.
+    encoding: Optional[Literal["o200k_base"]] = None
+    # Calibration against the served model's own tokenizer: a positive
+    # multiplier on the o200k_base count. Finite only: YAML's ``.inf`` is a
+    # float to pydantic, and a non-finite number has no place in the CR.
+    ratio: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False)
+    # Bodies above this size are not examined at all. Unset = no gate.
+    max_body_bytes: Optional[int] = Field(default=None, ge=1, alias="maxBodyBytes")
+    # Path-driven requests are not read by default; on, they are buffered
+    # so the ``contextTokens`` / ``hasImage`` group conditions can match
+    # them. Model routes are body-driven, so they are measured either way.
+    # Strict: lax mode reads "yes" / "on" as True, and the plugin would reject
+    # the same text at startup.
+    buffer_path_driven: Optional[bool] = Field(
+        default=None, alias="bufferPathDriven", strict=True
+    )
+
+
+class GenericProxyRouterOverride(BaseModel):
+    """``gateway_plugin.gpustack-generic-proxy-router.config``: the keys an
+    operator may set on the router's deployment-level ``defaultConfig``."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    token_estimation: Optional[TokenEstimationOverride] = Field(
+        default=None, alias="tokenEstimation"
+    )
+
+
+def generic_proxy_router_override(cfg: Optional[Config]) -> GenericProxyRouterOverride:
+    entry = plugin_entry("gpustack-generic-proxy-router", cfg)
+    if entry is None or not entry.config:
+        return GenericProxyRouterOverride()
+    try:
+        return GenericProxyRouterOverride.model_validate(entry.config)
+    except ValidationError as e:
+        # Field locations only: the error text embeds the rejected values,
+        # and startup logs the exception with its chain -- so the pydantic
+        # error is not attached as the cause either.
+        locations = ", ".join(
+            ".".join(str(part) for part in error["loc"]) for error in e.errors()
+        )
+        raise ValueError(
+            "Invalid gateway_plugin.gpustack-generic-proxy-router.config: "
+            f"unsupported or misspelled field(s): {locations}"
+        ) from None
+
+
+def token_estimation_config(cfg: Optional[Config]) -> Dict[str, Any]:
+    """The ``tokenEstimation`` defaultConfig keys, or nothing when unset.
+
+    The plugin measures by default (on, o200k_base, ratio 1.0), so a route
+    with a ``contextTokens`` / ``hasImage`` group needs nothing here; this
+    block is how an operator tunes the estimate or turns measurement off.
+    Its shape must reach the plugin exactly: ``tokenEstimation: null`` and
+    ``encoding: null`` are the plugin's off switch and are rendered as
+    explicit nulls rather than dropped, while an unset key stays out so the
+    plugin's default governs. Rendered when the router CR is written
+    (``generic_proxy_router_plugin``, at startup): the reconcile path only
+    touches ``aliasNameMapping``, so a change to config.yaml applies after
+    a restart.
+    """
+    override = generic_proxy_router_override(cfg)
+    if "token_estimation" not in override.model_fields_set:
+        return {}
+    token_estimation = override.token_estimation
+    if token_estimation is None:
+        return {"tokenEstimation": None}
+    block = token_estimation.model_dump(exclude_none=True, by_alias=True)
+    if (
+        "encoding" in token_estimation.model_fields_set
+        and token_estimation.encoding is None
+    ):
+        block["encoding"] = None
+    return {"tokenEstimation": block}
 
 
 def generic_proxy_router_plugin(cfg: Config) -> Tuple[str, WasmPluginSpec]:
@@ -654,6 +1196,11 @@ def generic_proxy_router_plugin(cfg: Config) -> Tuple[str, WasmPluginSpec]:
             "videoRegexes": [dict(rule) for rule in async_video_regexes],
             "videoIdRewriteOnRouteNamePrefix": [model_route_ingress_prefix],
             "aliasNameMapping": {},
+            # The measurement behind the LB plugin's contextTokens / hasImage
+            # group conditions; absent when the operator set nothing, which
+            # leaves the plugin's defaults (and path-driven requests
+            # unmeasured).
+            **token_estimation_config(cfg),
         },
         defaultConfigDisable=False,
         failStrategy="FAIL_OPEN",
@@ -668,17 +1215,30 @@ def generic_proxy_router_plugin(cfg: Config) -> Tuple[str, WasmPluginSpec]:
 
 def token_usage_plugin(cfg: Config) -> Tuple[str, WasmPluginSpec]:
     registry = get_gpustack_higress_registry(cfg=cfg)
+    if cfg.usage_ingest_enabled():
+        # Reports go to the usage-ingest process, off the server's event
+        # loop; the registry carries both the suffix the service name takes
+        # (static or dns) and the port the plugin must send to.
+        ingest_registry = get_usage_ingest_registry(cfg)
+        service_name = ingest_registry.get_service_name()
+        service_port = ingest_registry.port
+    else:
+        service_name, service_port = registry.get_service_name(), registry.port
     resource_name = "gpustack-token-usage"
     expected_spec = WasmPluginSpec(
         defaultConfig={
             'endpoint': {
                 "path": "/v2/usage/gateway-metrics",
-                "service_name": registry.get_service_name(),
-                "service_port": registry.port,
+                "service_name": service_name,
+                "service_port": service_port,
             },
             'header_add': {
                 GATEWAY_AUTH_TOKEN_HEADER: cfg.get_derived_gateway_token(),
             },
+            # Which request headers land on each usage-detail row as tags.
+            # The operator's list when configured, else the client's user
+            # agent — see ``attribution_headers``.
+            'attributionHeaders': attribution_headers(cfg),
         },
         defaultConfigDisable=False,
         failStrategy="FAIL_OPEN",
@@ -772,6 +1332,27 @@ async def ensure_tls_secret(cfg: Config, api_client: k8s_client.ApiClient):
             )
 
 
+_DEFAULT_DOWNSTREAM_IDLE_TIMEOUT = 1800
+
+
+def desired_downstream_idle_timeout(cfg: Config) -> int:
+    """Compute Higress ``downstream.idleTimeout`` in seconds.
+
+    Keep the larger of ``PROXY_TIMEOUT`` (falling back to 1800 seconds if
+    non-positive) and ``log_stream_timeout_seconds`` so a live log stream
+    configured above ``PROXY_TIMEOUT`` is not closed early by the gateway
+    while idle. When ``log_stream_timeout_seconds == 0``, this matches the
+    server's idle read bound without disabling idle connection reaping
+    globally.
+    """
+    base = (
+        envs.PROXY_TIMEOUT
+        if envs.PROXY_TIMEOUT > 0
+        else _DEFAULT_DOWNSTREAM_IDLE_TIMEOUT
+    )
+    return max(base, cfg.log_stream_timeout_seconds)
+
+
 async def ensure_gateway_timeout(cfg: Config, api_client: k8s_client.ApiClient):
     namespace = cfg.gateway_namespace
     higress_config_name = "higress-config"
@@ -785,20 +1366,15 @@ async def ensure_gateway_timeout(cfg: Config, api_client: k8s_client.ApiClient):
         should_update = False
         config_data: str = higress_config.data["higress"]
         config = yaml.safe_load(config_data)
-        idle_timeout = (
-            config.get("downstream", {}).get("idleTimeout")
-            if isinstance(config, dict)
-            else None
-        )
-        if idle_timeout is None or str(idle_timeout) != f"{envs.PROXY_TIMEOUT}":
-            config.setdefault("downstream", {})["idleTimeout"] = envs.PROXY_TIMEOUT
+        if not isinstance(config, dict):
+            config = {}
+        desired_idle_timeout = desired_downstream_idle_timeout(cfg)
+        idle_timeout = config.get("downstream", {}).get("idleTimeout")
+        if idle_timeout is None or str(idle_timeout) != f"{desired_idle_timeout}":
+            config.setdefault("downstream", {})["idleTimeout"] = desired_idle_timeout
             higress_config.data["higress"] = yaml.safe_dump(config)
             should_update = True
-        upstream_idle_timeout = (
-            config.get("upstream", {}).get("idleTimeout")
-            if isinstance(config, dict)
-            else None
-        )
+        upstream_idle_timeout = config.get("upstream", {}).get("idleTimeout")
         if (
             upstream_idle_timeout is None
             or str(upstream_idle_timeout) != f"{envs.PROXY_UPSTREAM_IDLE_TIMEOUT}"
@@ -1054,6 +1630,11 @@ def initialize_gateway(cfg: Config, timeout: int = 60, interval: int = 5):
                 ", ".join(
                     f"{name}={spec.url}" for name, spec in plugin_list if spec.url
                 ),
+            )
+            await ensure_watch_isolation_resources(
+                cfg=cfg,
+                api_client=api_client,
+                plugin_names=[name for name, _ in plugin_list],
             )
 
         try:

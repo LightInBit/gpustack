@@ -12,17 +12,24 @@ from functools import reduce
 from math import gcd
 from typing import Dict, List, Literal, Optional, Tuple, Union
 
+from gpustack.schemas.models import BackendEnum, ModelSpecBase
 from gpustack.utils.command import (
+    ExecutorBackend,
+    VLLM_DISTRIBUTED_EXECUTOR_BACKEND_FLAGS,
     find_int_parameter,
     find_last_int_parameter,
     find_last_parameter,
     find_bool_parameter,
     flatten_to_argv,
+    resolve_executor_backend,
 )
 
 # vLLM excludes this window from automatic ports when VLLM_DP_MASTER_PORT
 # is set. Both placement budgeting and Worker reservations protect it.
 VLLM_MP_CONNECTING_PORT_COUNT = 10
+
+VLLM_HYBRID_LB_ALIASES = ("data-parallel-hybrid-lb", "dph")
+VLLM_HYBRID_LB_NEGATIVE_ALIASES = ("no-data-parallel-hybrid-lb",)
 
 
 def normalize_vllm_parameters(
@@ -41,6 +48,53 @@ def normalize_vllm_parameters(
             token = f'{name.replace("_", "-")}{dot}{field}{separator}{value}'
         result.append(token)
     return result
+
+
+def vllm_executor_parameter(
+    parameters: Optional[List[str]], *, tokenized: bool = False
+) -> Optional[str]:
+    """Read the executor option with vLLM's aliases and last-value semantics."""
+    return find_last_parameter(
+        parameters,
+        VLLM_DISTRIBUTED_EXECUTOR_BACKEND_FLAGS,
+        tokenized=tokenized,
+    )
+
+
+def model_executor_backend(model: ModelSpecBase) -> ExecutorBackend:
+    """Choose the distributed launcher for a model using vLLM."""
+    return vllm_executor_backend(
+        model.backend_parameters,
+        getattr(model, "backend", None),
+        getattr(model, "backend_version", None),
+        getattr(model, "image_name", None),
+    )
+
+
+def vllm_executor_backend(
+    parameters: Optional[List[str]],
+    backend: Optional[str],
+    backend_version: Optional[str],
+    image_name: Optional[str],
+    *,
+    tokenized: bool = False,
+) -> ExecutorBackend:
+    """Use the same launcher for resolved command parameters and stored models."""
+    explicit = vllm_executor_parameter(parameters, tokenized=tokenized)
+    if explicit is not None:
+        return "mp" if explicit == "mp" else "ray"
+    if backend and backend != BackendEnum.VLLM:
+        # Independent backend definitions select their own runtime image.
+        return "mp"
+    return resolve_executor_backend(None, backend_version, image_name)
+
+
+def ray_dp_requires_rpc_port(parameters: List[str]) -> bool:
+    """Whether normalized vLLM arguments need a separate RPC port on multi-node Ray."""
+    dp = find_last_int_parameter(
+        parameters, ["data-parallel-size", "dp"], tokenized=True
+    )
+    return dp is not None and dp > 1
 
 
 def manual_dp_enabled(env: Optional[Dict[str, str]]) -> bool:
@@ -98,8 +152,8 @@ def vllm_lb_mode(parameters: Optional[List[str]], *, tokenized: bool = False) ->
     )
     hybrid = find_bool_parameter(
         parameters,
-        ["data-parallel-hybrid-lb", "dph"],
-        negative_param_names=["no-data-parallel-hybrid-lb"],
+        VLLM_HYBRID_LB_ALIASES,
+        negative_param_names=VLLM_HYBRID_LB_NEGATIVE_ALIASES,
         last_wins=True,
         tokenized=True,
     ) or (
@@ -127,23 +181,43 @@ def vllm_lb_mode(parameters: Optional[List[str]], *, tokenized: bool = False) ->
     return "internal"
 
 
+_MANAGED_DIMENSIONS = (
+    ("dp", "data-parallel-size"),
+    ("tp", "tensor-parallel-size"),
+    ("pp", "pipeline-parallel-size"),
+    ("pcp", "prefill-context-parallel-size"),
+    ("dpl", "data-parallel-size-local"),
+)
+
+
+def validate_managed_lb_command(argv: List[str], parameters: List[str]) -> None:
+    """Require managed rank dimensions to be visible to the port and rank planners."""
+    parameters = normalize_vllm_parameters(parameters)
+    for short, name in _MANAGED_DIMENSIONS:
+        names = (name, short)
+        # Backend parameters follow the command, so an explicit override wins.
+        if (
+            find_last_parameter(parameters, names, tokenized=True) is None
+            and find_last_parameter(argv, names, tokenized=True) is not None
+        ):
+            raise ValueError(
+                f"Managed vLLM load balancing cannot use --{name} from the entrypoint "
+                "or run command. Set it in backend_parameters instead."
+            )
+
+
 def external_lb_parallelism(
     parameters: List[str], gpu_count: Union[int, List[int]], *, tokenized: bool = False
 ) -> "ValidatedTopology":
     """Validate the complete allocation and split uniform rank fragments."""
     parameters = normalize_vllm_parameters(parameters, tokenized=tokenized)
     values = {}
-    for field, names in (
-        ("dp", ["data-parallel-size", "dp"]),
-        ("tp", ["tensor-parallel-size", "tp"]),
-        ("pp", ["pipeline-parallel-size", "pp"]),
-        ("pcp", ["prefill-context-parallel-size", "pcp"]),
-        ("dpl", ["data-parallel-size-local", "dpl"]),
-    ):
+    for field, name in _MANAGED_DIMENSIONS:
+        names = (name, field)
         raw = find_last_parameter(parameters, names, tokenized=True)
         value = find_last_int_parameter(parameters, names, tokenized=True)
         if raw is not None and (value is None or value <= 0):
-            raise ValueError(f"--{names[0]} must be a positive integer.")
+            raise ValueError(f"--{name} must be a positive integer.")
         values[field] = value
     counts = [gpu_count] if isinstance(gpu_count, int) else gpu_count
     if not counts or min(counts) <= 0:

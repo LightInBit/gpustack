@@ -296,7 +296,7 @@ async def test_schedule_to_single_worker_multi_gpu_with_deepseek_r1(config):
             side_effect=mock_calculate_model_resource_claim_for_deepseek_r1,
         ),
         patch(
-            'gpustack.schemas.workers.Worker.all',
+            'gpustack.schemas.workers.Worker.all_by_ids',
             return_value=workers,
         ),
         patch(
@@ -786,7 +786,7 @@ async def test_schedule_to_multi_worker_multi_gpu(config):
             return_value=True,
         ),
         patch(
-            'gpustack.schemas.workers.Worker.all',
+            'gpustack.schemas.workers.Worker.all_by_ids',
             return_value=workers,
         ),
         patch(
@@ -887,7 +887,7 @@ async def test_manual_schedule_to_multi_worker_multi_gpu(config):
             return_value=True,
         ),
         patch(
-            'gpustack.schemas.workers.Worker.all',
+            'gpustack.schemas.workers.Worker.all_by_ids',
             return_value=workers,
         ),
         patch(
@@ -993,7 +993,7 @@ async def test_manual_schedule_to_multi_worker_multi_gpu_with_deepseek_r1(config
             return_value=True,
         ),
         patch(
-            'gpustack.schemas.workers.Worker.all',
+            'gpustack.schemas.workers.Worker.all_by_ids',
             return_value=workers,
         ),
         patch(
@@ -1129,7 +1129,7 @@ async def test_manual_schedule_to_multi_worker_multi_gpu_with_deepseek_r1_distil
             return_value=True,
         ),
         patch(
-            'gpustack.schemas.workers.Worker.all',
+            'gpustack.schemas.workers.Worker.all_by_ids',
             return_value=workers,
         ),
         patch(
@@ -1465,7 +1465,7 @@ async def test_schedule_candidates_1x_197gx1(config, m, expected):
 
     with (
         patch(
-            "gpustack.schemas.workers.Worker.all",
+            "gpustack.schemas.workers.Worker.all_by_ids",
             return_value=workers,
         ),
         patch(
@@ -1783,3 +1783,46 @@ async def test_gpu_layers_all_does_not_fall_back_to_partial_offload(
     assert [
         c.computed_resource_claim.offload_layers for c in candidates
     ] == expected_offload_layers
+
+
+def test_gguf_selector_validates_distributed_limit_with_families_by_owner():
+    from gpustack.schemas.models import BackendEnum, DistributedServers
+
+    worker = linux_nvidia_1_4090_24gx1()
+    existing_model = Model(
+        id=2,
+        name="custom-vllm-model",
+        source="local_path",
+        local_path="/models/custom",
+        backend="vendor-vllm",
+        owner_principal_id=7,
+    )
+    existing_instance = ModelInstance(
+        id=20,
+        name="custom-vllm-inst",
+        model_id=2,
+        model_name="custom-vllm-model",
+        worker_id=worker.id,
+        state=ModelInstanceStateEnum.RUNNING,
+        backend="vendor-vllm",
+        distributed_servers=DistributedServers(
+            subordinate_workers=[ModelInstanceSubordinateWorker(worker_id=99)]
+        ),
+    )
+    existing_instance.model = existing_model
+    gguf_model = new_model(
+        1,
+        "test-gguf",
+        1,
+        "Meta-Llama-3-70B-Instruct-GGUF",
+        huggingface_filename="*Q4_K_M*.gguf",
+    )
+
+    selector = GGUFResourceFitSelector(
+        gguf_model,
+        [existing_instance],
+        resource_view=ResourceView([existing_instance]),
+        families_by_owner={7: {"vendor-vllm": BackendEnum.VLLM}},
+    )
+
+    assert selector._validate_distributed_limit_per_worker(worker) is True

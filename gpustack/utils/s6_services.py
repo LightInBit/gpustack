@@ -88,6 +88,29 @@ observability_services = S6Services(
     S6Service("prometheus", ["builtin_prometheus_port"]),
     support_pipeline=True,
 )
+log_collection_services = S6Services(S6Service("alloy"))
+managed_trace_receivers = S6Services(S6Service("alloy", [14317, 14318]))
+managed_export_bridge = S6Services(S6Service(gpustack_service_name, [19318]))
+trace_storage_services = S6Services(
+    S6Service(
+        "tempo",
+        [
+            "builtin_tempo_otlp_port",
+            "builtin_tempo_otlp_http_port",
+            "builtin_tempo_http_port",
+            "builtin_tempo_grpc_port",
+        ],
+    )
+)
+usage_ingest_services = S6Services(
+    S6Service("usage-ingest", ["usage_ingest_port"]),
+)
+trace_ingest_services = S6Services(
+    S6Service("trace-ingest", ["trace_ingest_port"]),
+)
+gpustack_stop_services = S6Services(
+    S6Service("gpustack-stop", [], True, False),
+)
 
 
 def all_services() -> List[str]:
@@ -96,6 +119,11 @@ def all_services() -> List[str]:
         *postgres_services.all_services(),
         *migration_services.all_services(),
         *observability_services.all_services(),
+        *log_collection_services.all_services(),
+        *trace_storage_services.all_services(),
+        *trace_ingest_services.all_services(),
+        *usage_ingest_services.all_services(),
+        *gpustack_stop_services.all_services(),
     ]
 
 

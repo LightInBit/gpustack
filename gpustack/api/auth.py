@@ -1,12 +1,15 @@
 import asyncio
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from functools import lru_cache
+from functools import lru_cache, partial
 import hmac
 import ipaddress
 import logging
+from pathlib import Path
 from fastapi import Depends, Request, WebSocket
 from starlette.datastructures import Headers
+from starlette.types import Scope
 from gpustack.config.config import Config, get_global_config
 from gpustack.schemas.config import GatewayModeEnum
 from gpustack.server.db import async_session
@@ -40,23 +43,33 @@ from gpustack.api.exceptions import (
 )
 from gpustack.schemas.api_keys import ApiKey, PermissionScope
 from gpustack.schemas.users import User
+from gpustack.schemas.workers import Worker
 from gpustack.schemas.principals import Principal, PrincipalType
 from gpustack.security import (
     JWTManager,
     LEGACY_TOKEN_ACCESS_KEY,
+    LOCAL_ADMIN_JWT_PURPOSE,
     is_legacy_token_access_key,
     is_valid_format,
     new_secret_key_digest,
     parse_hyphen_uuid,
+    parse_session_jwt_claims,
     secret_key_digest_usable,
+    session_revocation_key,
     verify_hashed_secret,
     verify_secret_key_digest,
     get_key_pair,
 )
-from gpustack.server.cache import delete_cache_by_key
+from gpustack.server.cache import delete_cache_by_key, get_cache_by_key_sync
 from gpustack.server.passwords import verify_password
-from gpustack.server.services import APIKeyService, UserService
-from gpustack.extension import Plugin, plugin_needs_instantiation
+from gpustack.server.services import APIKeyService, RevokedSessionService, UserService
+from gpustack.server.trace_db import (
+    DB_ERRORS,
+    database_error,
+    in_trace_upload,
+    read_trace_db,
+)
+from gpustack.extension import Plugin, PluginContext, plugin_needs_instantiation
 from gpustack.websocket_proxy.authenticator import (
     Authenticator as WebsocketAuthenticator,
 )
@@ -75,12 +88,18 @@ SSO_LOGIN_COOKIE_NAME = "gpustack_sso_login"
 SYSTEM_USER_PREFIX = "system/"
 SYSTEM_WORKER_USER_PREFIX = "system/worker/"
 GATEWAY_AUTH_TOKEN_HEADER = "X-GPUStack-Auth-Token"
+GATEWAY_HOP_HEADER = "X-GPUStack-Gateway-Hop"
 # Identity the gateway plugin says it has already verified locally, sent
 # *instead of* the credential. Both are request headers a client must never be
 # able to set: the transformer plugin strips them at priority 810, before
 # ext-auth injects the trusted values at 360 in the same AUTHN phase.
 GATEWAY_ASSERTED_ACCESS_KEY_HEADER = "X-GPUStack-Access-Key"
 GATEWAY_ASSERTED_KEY_REF_HEADER = "X-GPUStack-Key-Ref"
+# The inference request priority the server answers ``/token-auth`` with, for
+# a caller the gateway could not resolve from its own tables. The gateway
+# relays it to ai-proxy, which turns it into the engine's scheduling input.
+# Server-produced like the consumer: the gateway strips any client copy.
+GATEWAY_REQUEST_PRIORITY_HEADER = "X-GPUStack-Request-Priority"
 # The client connection the gateway plugin observed for this request, used to
 # bind an auth-cache marker to it. The server never derives this -- only the
 # plugin can read source.address -- so it embeds whatever the plugin sends at
@@ -144,6 +163,15 @@ def gateway_token_auth(
     cfg: Config = request.app.state.server_config
     if token != cfg.get_derived_gateway_token():
         raise UnauthorizedException(message="Invalid gateway token")
+
+
+def is_trusted_gateway_hop(scope: Scope, cfg: Config) -> bool:
+    """Return whether exactly one valid tracing-only hop marker is present."""
+    values = Headers(scope=scope).getlist(GATEWAY_HOP_HEADER)
+    if len(values) != 1 or not values[0]:
+        return False
+    expected = cfg.get_derived_gateway_hop_marker()
+    return hmac.compare_digest(values[0].encode("utf-8"), expected.encode("utf-8"))
 
 
 def client_ip_getter(request: Request) -> str:
@@ -267,13 +295,19 @@ async def get_current_user(
     # non-``Depends`` parameter (e.g. ``session``) -- FastAPI would try to
     # build a Pydantic field for it and fail route registration. Callers that
     # already hold a session should call ``authenticate_request`` directly.
-    return await authenticate_request(
+    authenticate = partial(
+        authenticate_request,
         request,
         basic_credentials=basic_credentials,
         bearer_token=bearer_token,
         x_api_key=x_api_key,
         cookie_token=cookie_token,
     )
+    # Direct Worker uploads can miss the API's credential cache. The dedicated
+    # receiver already resolved this identity before entering this dependency.
+    if in_trace_upload() and not hasattr(request.state, "user"):
+        return await read_trace_db("worker_auth", authenticate)
+    return await authenticate()
 
 
 async def authenticate_request(
@@ -285,28 +319,52 @@ async def authenticate_request(
     session: Optional[AsyncSession] = None,
 ) -> User:
     if hasattr(request.state, "user"):
-        user: User = getattr(request.state, "user")
-        return user
+        return request.state.user
     api_key: Optional[ApiKey] = None
     user = None
     error: Optional[HTTPException] = None
     try:
         server_config: Config = request.app.state.server_config
         if basic_credentials and is_system_user(basic_credentials.username):
+            try:
+                user = await authenticate_system_principal(
+                    server_config, basic_credentials
+                )
+            except HTTPException as e:
+                error = e
+            if session is None and not _has_authenticated_hooks(request):
+                return await _settle_authentication(request, None, user, api_key, error)
             # Same short-scoped session as the other branches: the
             # ``on_authenticated`` hooks run inside it and may query their
             # own tables without opening a second connection.
             async with _optional_session(session) as auth_session:
-                try:
-                    user = await authenticate_system_principal(
-                        server_config, basic_credentials
-                    )
-                except HTTPException as e:
-                    error = e
                 return await _settle_authentication(
                     request, auth_session, user, api_key, error
                 )
+        elif (
+            (bearer_token or x_api_key)
+            and not basic_credentials
+            and session is None
+            and not _has_authenticated_hooks(request)
+        ):
+            # API-key authentication hits in-memory caches on steady-state
+            # worker traffic; defer opening a DB session until a cache miss.
+            user, api_key, error = await _resolve_request_identity(
+                request,
+                None,
+                None,
+                None,
+                bearer_token,
+                x_api_key,
+            )
+            return await _settle_authentication(request, None, user, api_key, error)
         elif basic_credentials or cookie_token or bearer_token or x_api_key:
+            used_session_cookie = bool(
+                cookie_token
+                and not basic_credentials
+                and not bearer_token
+                and not x_api_key
+            )
             # Scoped to just the auth lookup (not Depends(get_session)) so the
             # connection/transaction isn't held open for the lifetime of the
             # request -- otherwise a long-lived StreamingResponse (SSE watch,
@@ -322,7 +380,12 @@ async def authenticate_request(
                     x_api_key,
                 )
                 return await _settle_authentication(
-                    request, auth_session, user, api_key, error
+                    request,
+                    auth_session,
+                    user,
+                    api_key,
+                    error,
+                    used_session_cookie=used_session_cookie,
                 )
     except HTTPException:
         raise
@@ -334,13 +397,16 @@ async def authenticate_request(
 
 async def _resolve_request_identity(
     request: Request,
-    session: AsyncSession,
+    session: Optional[AsyncSession],
     basic_credentials: Optional[HTTPBasicCredentials],
     cookie_token: Optional[str],
     bearer_token: Optional[HTTPAuthorizationCredentials],
     x_api_key: Optional[str],
 ) -> Tuple[Optional[User], Optional[ApiKey], Optional[HTTPException]]:
     """Resolve presented credentials into an identity.
+
+    Explicit per-request credentials (Basic, Bearer, X-API-Key) take precedence
+    over ambient session cookies when both are sent on the same request.
 
     Returns ``(user, api_key, error)``; every failure is an outcome
     rather than a raise, so the ``on_authenticated`` hooks observe the
@@ -351,13 +417,13 @@ async def _resolve_request_identity(
     try:
         if basic_credentials:
             user = await authenticate_basic_user(session, basic_credentials)
-        elif cookie_token:
-            jwt_manager: JWTManager = request.app.state.jwt_manager
-            user = await get_user_from_jwt_token(session, jwt_manager, cookie_token)
         elif bearer_token or x_api_key:
             token = (bearer_token.credentials if bearer_token else None) or x_api_key
             if token is not None:
                 user, api_key = await get_user_from_api_token(session, token)
+        elif cookie_token:
+            jwt_manager: JWTManager = request.app.state.jwt_manager
+            user = await get_user_from_jwt_token(session, jwt_manager, cookie_token)
     except HTTPException as e:
         return None, None, e
     except Exception as e:
@@ -371,10 +437,12 @@ async def _resolve_request_identity(
 
 async def _settle_authentication(
     request: Request,
-    session: AsyncSession,
+    session: Optional[AsyncSession],
     user: Optional[User],
     api_key: Optional[ApiKey],
     error: Optional[HTTPException],
+    *,
+    used_session_cookie: bool = False,
 ) -> User:
     """Finish the auth funnel once an outcome exists.
 
@@ -396,9 +464,16 @@ async def _settle_authentication(
         # Credentials that resolved to nothing: the hooks observe the
         # same 401 the client is about to get.
         error = credentials_exception()
-    await _run_authenticated_hooks(request, session, error)
+    if _has_authenticated_hooks(request):
+        if session is None:
+            async with async_session() as hook_session:
+                await _run_authenticated_hooks(request, hook_session, error)
+        else:
+            await _run_authenticated_hooks(request, session, error)
     if error is not None:
         raise error
+    if used_session_cookie:
+        request.state.session_authenticated = True
     return user
 
 
@@ -420,6 +495,37 @@ def is_policy_rejection(exc: BaseException) -> bool:
     return getattr(exc, _POLICY_REJECTION_FLAG, False) is True
 
 
+def _get_plugin_contexts(request: Request) -> Optional[Dict[str, PluginContext]]:
+    state = getattr(getattr(request, "app", None), "state", None)
+    return getattr(state, "plugin_contexts", None)
+
+
+def _has_authenticated_hooks(request: Request) -> bool:
+    contexts = _get_plugin_contexts(request)
+    if not contexts:
+        return False
+    for ctx in contexts.values():
+        if ctx.plugin_cls is None or plugin_needs_instantiation(ctx.plugin_cls):
+            continue
+        hook = ctx.plugin_cls.on_authenticated
+        if getattr(hook, "__func__", None) is not _DEFAULT_ON_AUTHENTICATED:
+            return True
+    return False
+
+
+async def authorize_login(request: Request, session: AsyncSession, user: User) -> None:
+    """Let plugins check the resolved login before group sync and JWT issuance."""
+    if not _get_plugin_contexts(request) or not user.is_active:
+        return
+    request.state.user = user
+    try:
+        await _run_authenticated_hooks(request, session, None)
+    except Exception:
+        if hasattr(request.state, "user"):
+            del request.state.user
+        raise
+
+
 async def _run_authenticated_hooks(
     request: Request, session: AsyncSession, error: Optional[HTTPException]
 ) -> None:
@@ -431,8 +537,7 @@ async def _run_authenticated_hooks(
     already-failed one it is only logged, so it cannot mask the real
     auth error.
     """
-    state = getattr(getattr(request, "app", None), "state", None)
-    contexts = getattr(state, "plugin_contexts", None)
+    contexts = _get_plugin_contexts(request)
     if not contexts:
         return
     for name, ctx in contexts.items():
@@ -451,17 +556,31 @@ async def _run_authenticated_hooks(
                 _mark_policy_rejection(e)
                 raise
             logger.warning(
-                "on_authenticated hook of plugin %s raised %r on an "
+                "on_authenticated hook of plugin %s raised HTTP %s on an "
                 "already-failed auth; keeping the original error",
                 name,
-                e,
+                e.status_code,
             )
-        except Exception:
-            logger.exception("on_authenticated hook of plugin %s crashed", name)
-            if error is None:
-                raise InternalServerErrorException(
+        except Exception as exc:
+            # Plugin exceptions may contain SQL parameters or credentials.
+            if in_trace_upload() and isinstance(exc, DB_ERRORS):
+                failure = database_error("worker_auth", exc)
+            else:
+                tb = exc.__traceback__
+                while tb.tb_next is not None:
+                    tb = tb.tb_next
+                logger.error(
+                    "on_authenticated hook of plugin %s crashed (%s) at %s:%d",
+                    name,
+                    type(exc).__name__,
+                    Path(tb.tb_frame.f_code.co_filename).name,
+                    tb.tb_lineno,
+                )
+                failure = InternalServerErrorException(
                     message="Authentication policy hook failed"
                 )
+            if error is None:
+                raise failure from None
 
 
 async def get_admin_user(
@@ -604,23 +723,49 @@ def get_access_token(
         raise credentials_exception()
 
 
+def _is_matching_user_principal(user: Optional[User], username: str) -> bool:
+    return (
+        user is not None
+        and user.kind == PrincipalType.USER
+        and user.deleted_at is None
+        and user.name == username
+    )
+
+
 async def get_user_from_jwt_token(
-    session: AsyncSession, jwt_manager: JWTManager, access_token: str
+    session: Optional[AsyncSession], jwt_manager: JWTManager, access_token: str
 ) -> Optional[User]:
     try:
         payload = jwt_manager.decode_jwt_token(access_token)
-        username = payload.get("sub")
     except Exception:
         logger.debug("Failed to decode JWT token")
         return None
 
-    if username is None:
+    parsed = parse_session_jwt_claims(payload)
+    if parsed is None:
         return None
+    username, uid, purpose = parsed
 
+    revocation_key = session_revocation_key(payload, access_token)
     try:
-        user = await UserService(session).get_by_username(username)
+        if await RevokedSessionService(session).is_revoked(revocation_key):
+            return None
+        user_service = UserService(session)
+        if purpose == LOCAL_ADMIN_JWT_PURPOSE:
+            user = await user_service.get_by_username(username)
+            if (
+                not _is_matching_user_principal(user, username)
+                or not user.is_admin
+                or (uid is not None and user.id != uid)
+            ):
+                return None
+            return user
+        user = await user_service.get_by_id(uid)
     except Exception as e:
         raise InternalServerErrorException(message=f"Failed to get user: {e}")
+
+    if not _is_matching_user_principal(user, username):
+        return None
 
     return user
 
@@ -773,15 +918,28 @@ async def _verify_secret_against_key(api_key: ApiKey, plaintexts: List[str]) -> 
     return False
 
 
+async def verify_api_key(api_key: ApiKey, plaintexts: List[str]) -> bool:
+    """Check a live key against the credential presentations allowed by its caller."""
+    if api_key.expires_at is not None and api_key.expires_at <= datetime.now(
+        timezone.utc
+    ):
+        return False
+    return await _verify_secret_against_key(api_key, plaintexts)
+
+
 async def _get_api_token_candidates(
-    session: AsyncSession, access_key: str
+    session: Optional[AsyncSession], access_key: str
 ) -> List[ApiKey]:
     """An exact key owns its credential; legacy markers are independent candidates."""
-    service = APIKeyService(session)
     if access_key and parse_hyphen_uuid(access_key) is None:
-        api_key = await service.get_by_access_key(access_key)
+        cached_key = get_cache_by_key_sync(APIKeyService.get_by_access_key, access_key)
+        if cached_key is not None:
+            return [cached_key]
+        api_key = await APIKeyService(session).get_by_access_key(access_key)
         if api_key is not None:
             return [api_key]
+
+    service = APIKeyService(session)
 
     # Both representations can coexist, so a lookup hit alone cannot choose
     # which deployment-token row owns the presented secret.
@@ -794,7 +952,7 @@ async def _get_api_token_candidates(
 
 
 async def get_user_from_api_token(
-    session: AsyncSession, token: str
+    session: Optional[AsyncSession], token: str
 ) -> Tuple[Optional[Principal], Optional[ApiKey]]:
     try:
         access_key, secret_key = get_key_pair(token)
@@ -808,14 +966,10 @@ async def get_user_from_api_token(
         # verify: the verify is deliberately expensive and CPU-bound, and
         # holding a connection idle across it starves the pool under load.
         # rollback() is safe -- this lookup is read-only.
-        await session.rollback()
+        if session is not None:
+            await session.rollback()
 
         for api_key in candidates:
-            if api_key.expires_at is not None and api_key.expires_at <= datetime.now(
-                timezone.utc
-            ):
-                continue
-
             # Deployment-token rows can hash the UUID-wrapped secret or the
             # whole configured token. Standard-shaped tokens reaching this
             # fallback need one argon2 verify per row, against the whole string.
@@ -828,10 +982,14 @@ async def get_user_from_api_token(
                 elif token != secret_key:
                     plaintexts.append(token)
 
-            if await _verify_secret_against_key(api_key, plaintexts):
-                user: Optional[User] = await UserService(session).get_by_id(
-                    user_id=api_key.user_id,
+            if await verify_api_key(api_key, plaintexts):
+                user: Optional[User] = get_cache_by_key_sync(
+                    UserService.get_by_id, api_key.user_id
                 )
+                if user is None:
+                    user = await UserService(session).get_by_id(
+                        user_id=api_key.user_id,
+                    )
                 if user is None:
                     return None, None
                 return user, api_key
@@ -980,6 +1138,31 @@ async def authenticate_user(
     return user
 
 
+def verify_worker_token(
+    request: Request,
+    bearer_token: Optional[HTTPAuthorizationCredentials],
+    x_api_key: Optional[str],
+    *,
+    allow_registration_token: bool,
+) -> bool:
+    """Validate internal worker bearer/X-API-Key credentials in constant time."""
+    token_value = (bearer_token.credentials if bearer_token else None) or x_api_key
+    if not token_value:
+        return False
+    worker_token = getattr(request.app.state, "token", None)
+    if bool(worker_token) and hmac.compare_digest(
+        token_value.encode("utf-8"), worker_token.encode("utf-8")
+    ):
+        return True
+    if not allow_registration_token:
+        return False
+    config: Optional[Config] = getattr(request.app.state, "config", None)
+    registration_token = getattr(config, "token", None) if config is not None else None
+    return bool(registration_token) and hmac.compare_digest(
+        token_value.encode("utf-8"), registration_token.encode("utf-8")
+    )
+
+
 async def worker_auth(
     request: Request,
     bearer_token: Annotated[
@@ -987,16 +1170,11 @@ async def worker_auth(
     ] = None,
     x_api_key: Annotated[Optional[str], Depends(api_key_header_auth)] = None,
 ) -> None:
-    """Require a worker or registration token for worker management APIs."""
-    token_value = (bearer_token.credentials if bearer_token else None) or x_api_key
-    if not token_value:
+    """Require the node-specific worker token for worker management APIs."""
+    if not verify_worker_token(
+        request, bearer_token, x_api_key, allow_registration_token=False
+    ):
         raise UnauthorizedException(message="Invalid authentication credentials")
-    token = request.app.state.token
-    config: Config = request.app.state.config
-    registration_token = config.token
-    if token_value in [token, registration_token]:
-        return
-    raise UnauthorizedException(message="Invalid authentication credentials")
 
 
 async def worker_proxy_auth(
@@ -1006,8 +1184,15 @@ async def worker_proxy_auth(
     ] = None,
     x_api_key: Annotated[Optional[str], Depends(api_key_header_auth)] = None,
 ) -> None:
-    """Require internal credentials on every Worker inference proxy target."""
-    await worker_auth(request, bearer_token, x_api_key)
+    """Require internal credentials on every Worker inference proxy target.
+
+    Accepts the node's worker token as well as the cluster registration token
+    injected by the gateway's ai-proxy plugin for inference traffic.
+    """
+    if not verify_worker_token(
+        request, bearer_token, x_api_key, allow_registration_token=True
+    ):
+        raise UnauthorizedException(message="Invalid authentication credentials")
 
 
 def get_scopes(
@@ -1019,7 +1204,7 @@ def get_scopes(
     return [PermissionScope.ALL]
 
 
-def inference_scope(
+async def inference_scope(
     request: Request, _current_user: Annotated[User, Depends(get_current_user)]
 ):
     scopes = get_scopes(request, _current_user)
@@ -1029,7 +1214,7 @@ def inference_scope(
         )
 
 
-def management_scope(
+async def management_scope(
     request: Request, _current_user: Annotated[User, Depends(get_current_user)]
 ):
     scopes = get_scopes(request, _current_user)
@@ -1076,7 +1261,17 @@ async def authenticate_worker_by_request_headers(
         return user
 
 
-async def authenticate_proxy_request_headers(header_dict: Dict[str, str]) -> bool:
+@dataclass(frozen=True)
+class ProxyAuthContext:
+    """Authenticated caller identity for a server forward-proxy request."""
+
+    is_gateway: bool = False
+    principal: Optional[Principal] = None
+
+
+async def resolve_proxy_request_auth(
+    header_dict: Dict[str, str],
+) -> Optional[ProxyAuthContext]:
     """Authenticate a request to the server's forward proxy (tunnel mode).
 
     Every proxied request must authenticate, metrics scrapes included: the
@@ -1092,7 +1287,7 @@ async def authenticate_proxy_request_headers(header_dict: Dict[str, str]) -> boo
       server-side (see ``Config.get_derived_gateway_token``), held by the
       gateway and the built-in Prometheus scraper, or
     * a SYSTEM principal's API key, the same check worker WebSocket registration
-      and ``pd_membership`` hops use (``Proxy-Authorization`` rides this
+      and ``pd.membership`` hops use (``Proxy-Authorization`` rides this
       path too).
 
     The gateway token authenticates the hop only, never the target.
@@ -1100,12 +1295,17 @@ async def authenticate_proxy_request_headers(header_dict: Dict[str, str]) -> boo
     forwards — it is consumed here, whichever credential ends up
     authenticating the request. A token in ``Proxy-Authorization`` needs
     no such handling: hop-by-hop headers are stripped before forwarding.
+
+    Returns:
+        A :class:`ProxyAuthContext` identifying the caller so downstream
+        authorization can bind the request to its allowed tunnel targets, or
+        ``None`` when authentication fails.
     """
     headers = Headers(header_dict)
     authorization = headers.get("Proxy-Authorization") or headers.get("Authorization")
     scheme, credentials = get_authorization_scheme_param(authorization)
     if scheme.lower() != "bearer" or not credentials:
-        return False
+        return None
     gateway_token = get_global_config().get_derived_gateway_token()
 
     # compare_digest raises TypeError on str arguments containing
@@ -1121,11 +1321,18 @@ async def authenticate_proxy_request_headers(header_dict: Dict[str, str]) -> boo
                 del header_dict[key]
 
     if hmac.compare_digest(credentials.encode("utf-8"), gateway_token.encode("utf-8")):
-        return True
+        return ProxyAuthContext(is_gateway=True)
     principal = await authenticate_worker_by_request_headers(
         header_dict, validate_proxy=None
     )
-    return principal is not None and principal.kind == PrincipalType.SYSTEM
+    if principal is None or principal.kind != PrincipalType.SYSTEM:
+        return None
+    return ProxyAuthContext(is_gateway=False, principal=principal)
+
+
+async def authenticate_proxy_request_headers(header_dict: Dict[str, str]) -> bool:
+    """Return whether ``header_dict`` carries a valid forward-proxy credential."""
+    return (await resolve_proxy_request_auth(header_dict)) is not None
 
 
 class BearerTokenAuthenticator(WebsocketAuthenticator):
@@ -1165,10 +1372,22 @@ class BearerTokenAuthenticator(WebsocketAuthenticator):
                 f"Authenticated user {user.id} with bearer token but it is not associated with any worker"
             )
             return False
-        if websocket.headers.get("x-client-id") != user.worker.worker_uuid:
+        # The principal and its worker come from a cache that outlives a
+        # change of the worker's address, so the worker row bound to the
+        # principal is read again: the tunnel may only claim the addresses
+        # the worker has now.
+        async with async_session() as session:
+            worker = await Worker.one_by_field(session, "system_principal_id", user.id)
+        if worker is None:
             logger.debug(
-                f"Authenticated worker {user.worker.id} with bearer token but client_id {websocket.headers.get('x-client-id')} does not match worker_uuid {user.worker.worker_uuid}"
+                f"Authenticated user {user.id} with bearer token but it is no longer bound to a worker"
+            )
+            return False
+        if websocket.headers.get("x-client-id") != worker.worker_uuid:
+            logger.debug(
+                f"Authenticated worker {worker.id} with bearer token but client_id {websocket.headers.get('x-client-id')} does not match worker_uuid {worker.worker_uuid}"
             )
             return False
         websocket.scope["user"] = user
+        websocket.scope["worker"] = worker
         return True

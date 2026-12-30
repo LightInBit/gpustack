@@ -13,17 +13,29 @@ from typing import (
 )
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse, JSONResponse
-from starlette.background import BackgroundTask
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Receive, Scope, Send
 
-from gpustack.api.auth import worker_proxy_auth
+from gpustack.api.auth import api_key_header_auth, bearer_auth, worker_proxy_auth
 from gpustack.api.exceptions import (
     GatewayTimeoutException,
     ServiceUnavailableException,
     NotFoundException,
+    UnauthorizedException,
     ErrorResponse,
 )
 from gpustack import envs
-from gpustack.utils.network import use_proxy_env_for_url
+from gpustack.observability.tracing import (
+    PUBLIC_INFERENCE_PATHS,
+    current_inference_span,
+    inject_trace_context,
+    set_span_error,
+    trace_inference_http,
+    trace_log_fields,
+)
+from gpustack.utils.asgi import get_route_path
+from gpustack.utils.http_headers import filter_proxy_request_headers
+from gpustack.utils.network import format_url_host, use_proxy_env_for_url
 from gpustack.utils.stall import stall_error_sse
 from gpustack.gateway.utils import router_header_key
 from gpustack.utils.model_instance_workers import parse_model_instance_target
@@ -64,6 +76,52 @@ def _is_event_stream(content_type: Optional[str]) -> bool:
     return _EVENT_STREAM_CONTENT_TYPE in (content_type or "").lower()
 
 
+class WorkerProxyTracingMiddleware:
+    """Trace authenticated inference through the Worker response relay."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] != "http"
+            or scope["method"] != "POST"
+            or scope["path"].removeprefix("/proxy") not in PUBLIC_INFERENCE_PATHS
+        ):
+            await self.app(scope, receive, send)
+            return
+        tracer = getattr(scope["app"].state, "inference_tracer", None)
+        state = scope.get("state", {})
+        endpoint = state.get("model_instance_endpoint")
+        if tracer is None or endpoint is None:
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope, receive)
+        try:
+            await worker_proxy_auth(
+                request,
+                bearer_token=await bearer_auth(request),
+                x_api_key=await api_key_header_auth(request),
+            )
+        except UnauthorizedException:
+            # Let the router return its authentication error without a span.
+            await self.app(scope, receive, send)
+            return
+        await trace_inference_http(
+            self.app,
+            scope,
+            receive,
+            send,
+            tracer,
+            "POST inference proxy",
+            {
+                "http.request.method": "POST",
+                "gpustack.model_id": endpoint.model_id,
+                "gpustack.model_instance_id": endpoint.instance_id,
+            },
+        )
+
+
 async def _read_first_chunk(
     body_iter: AsyncIterator[bytes], timeout: Optional[float]
 ) -> Optional[bytes]:
@@ -89,6 +147,8 @@ async def _stream_body(
     body_iter: AsyncIterator[bytes],
     first_chunk: Optional[bytes],
     idle_timeout: Optional[float],
+    *,
+    log_context: Optional[dict] = None,
 ) -> AsyncIterator[bytes]:
     """Stream the response body, bounding the gap between chunks.
 
@@ -96,28 +156,53 @@ async def _stream_body(
     of seconds means the upstream is wedged: a healthy engine emits tokens
     continuously. When the gap is exceeded the headers are long committed, so
     the stall is reported as a terminal in-stream error rather than by dropping
-    the connection, which would look exactly like a truncated generation.
+    the connection, which would look exactly like a truncated generation. A
+    value of ``0`` or less disables the budget: an engine may stay silent for
+    the whole time it spends generating a long tool-call argument, leaving the
+    request-wide ``PROXY_TIMEOUT`` as the only bound. ``None`` is a non-streaming
+    response, where no idle bound exists in the first place and nothing
+    meaningful can be appended to a half-delivered body, so the connection
+    breaks instead.
 
     Anything other than a timeout (upstream reset, for one) propagates as
     before.
     """
+    # ``None`` and a non-positive value both leave the read unbounded, but only
+    # the latter is a stream that can carry a terminal error event.
+    streaming = idle_timeout is not None
+    budget = idle_timeout if idle_timeout is not None and idle_timeout > 0 else None
+    loop = asyncio.get_running_loop()
     if first_chunk is not None:
         yield first_chunk
     while True:
+        started = loop.time()
         try:
-            if idle_timeout is None:
-                # Non-streaming response: no idle bound applies, and nothing
-                # meaningful can be appended to a half-delivered JSON body, so
-                # keep the existing behavior of letting the connection break.
+            if budget is None:
                 yield await body_iter.__anext__()
             else:
-                yield await asyncio.wait_for(body_iter.__anext__(), idle_timeout)
+                yield await asyncio.wait_for(body_iter.__anext__(), budget)
         except StopAsyncIteration:
             return
         except (asyncio.TimeoutError, TimeoutError):
+            set_span_error(current_inference_span(), "timeout")
+            extra = {**(log_context or {}), **trace_log_fields()}
+            # The request-wide ceiling surfaces as the same plain TimeoutError
+            # as this budget does, so the elapsed wait is what distinguishes an
+            # upstream that stopped sending from one that merely ran long.
+            if budget is not None and loop.time() - started >= budget:
+                cause = f"stopped sending data for {budget}s"
+            else:
+                cause = f"exceeded the {envs.PROXY_TIMEOUT}s request timeout"
+            if not streaming:
+                logger.error(
+                    "Upstream %s mid-response, aborting it", cause, extra=extra
+                )
+                raise
             logger.error(
-                f"Upstream stopped sending data for {idle_timeout}s mid-stream, "
-                "terminating the response with an error event"
+                "Upstream %s mid-stream, terminating the response with an "
+                "error event",
+                cause,
+                extra=extra,
             )
             yield stall_error_sse()
             return
@@ -192,6 +277,16 @@ async def _cancel_on_client_disconnect(
         raise
 
 
+def _filter_request_headers(request_headers) -> dict[str, str]:
+    """Drop hop-by-hop, credential, and internal GPUStack headers before
+    forwarding to the local inference backend."""
+    return filter_proxy_request_headers(
+        request_headers,
+        extra_excluded=("host",),
+        strip_internal_prefix=True,
+    )
+
+
 def _filter_response_headers(resp_headers) -> List[Tuple[str, str]]:
     # Return a list of tuples (not a dict) so multi-value headers such as
     # Set-Cookie are preserved; aiohttp's CIMultiDictProxy emits one item per
@@ -201,6 +296,25 @@ def _filter_response_headers(resp_headers) -> List[Tuple[str, str]]:
         for k, v in resp_headers.items()
         if k.lower() not in _EXCLUDED_RESPONSE_HEADERS
     ]
+
+
+class _ProxyStreamingResponse(StreamingResponse):
+    def __init__(
+        self, upstream: aiohttp.ClientResponse, content: AsyncIterator[bytes]
+    ) -> None:
+        super().__init__(content, status_code=upstream.status)
+        self._upstream = upstream
+        # Append each occurrence to preserve duplicate headers such as Set-Cookie.
+        for k, v in _filter_response_headers(upstream.headers):
+            self.headers.append(k, v)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # close() touches the transport and must run on its event loop.
+            # A disconnect can interrupt send() before the body iterator starts.
+            self._upstream.close()
 
 
 @router.api_route(
@@ -222,14 +336,36 @@ async def proxy(path: str, request: Request):  # noqa: C901
         logger.debug(
             f"Proxying request to worker at port {target_service_port} for path: {path}"
         )
-        url = f"http://{worker_ip_getter()}:{target_service_port}/{path}"
+        url = (
+            f"http://{format_url_host(worker_ip_getter())}:{target_service_port}/{path}"
+        )
         if request.url.query:
             url = f"{url}?{request.url.query}"
-        headers = dict(request.headers)
-        headers.pop("host", None)
-        # Read the header while popping it: aiohttp sets its own framing, and
-        # checking after the pop would never see a chunked upload.
-        transfer_encoding = headers.pop("transfer-encoding", "")
+        headers = _filter_request_headers(request.headers)
+        span = current_inference_span()
+        inject_trace_context(headers, span)
+        target_instance_id = getattr(request.state, "x_target_instance_id", None)
+        request_id = request.headers.get("x-request-id") or None
+        if request_id:
+            span.set_attribute("gpustack.request_id", request_id)
+        log_context = {
+            "request_id": request_id,
+            "model_instance_id": target_instance_id,
+        }
+        if span.is_recording() and target_instance_id:
+            span.set_attribute("gpustack.model_instance_id", int(target_instance_id))
+            endpoint = getattr(request.state, "model_instance_endpoint", None)
+            if endpoint is not None:
+                span.set_attribute("gpustack.model_id", endpoint.model_id)
+                if endpoint.instance_name:
+                    span.set_attribute(
+                        "gpustack.model_instance_name", endpoint.instance_name
+                    )
+            if f"/{path}" in PUBLIC_INFERENCE_PATHS:
+                span.set_attribute("http.route", f"/{path}")
+        # Read Transfer-Encoding from the inbound request: _filter_request_headers
+        # strips hop-by-hop framing so aiohttp sets its own.
+        transfer_encoding = request.headers.get("transfer-encoding", "")
         body_consumed = asyncio.Event()
         if transfer_encoding.lower() == "chunked":
 
@@ -266,7 +402,9 @@ async def proxy(path: str, request: Request):  # noqa: C901
             )
 
             streaming = _is_event_stream(resp.headers.get("content-type"))
-            body_iter = resp.content.iter_chunked(1024)
+            # iter_chunked caps each read without waiting for a full chunk.
+            # Reduce ASGI sends for large non-SSE bodies such as base64 images.
+            body_iter = resp.content.iter_chunked(1024 if streaming else 16 * 1024)
 
             # Hold the downstream headers until the first body chunk arrives. vLLM
             # answers an SSE request with 200 + text/event-stream *before* prefill,
@@ -291,9 +429,7 @@ async def proxy(path: str, request: Request):  # noqa: C901
                     is_openai_exception=True,
                 )
             except Exception:
-                # Any other read failure happens before the StreamingResponse (and
-                # its background close) exists, so the connection must be closed
-                # here or it leaks out of the pool.
+                # The streaming response only takes ownership after the first read.
                 resp.close()
                 raise
             except asyncio.CancelledError:
@@ -321,41 +457,29 @@ async def proxy(path: str, request: Request):  # noqa: C901
             return Response(status_code=499)
         resp, streaming, body_iter, first_chunk = upstream
 
-        # Heuristic: treat a started response body as a successful inference
-        # signal so the active health-check loop can skip this instance.
-        # Recorded here rather than off the status code alone because an SSE 200
-        # arrives before prefill, which would let a wedged instance report
-        # itself healthy.
-        target_instance_id = getattr(request.state, "x_target_instance_id", None)
-        if resp.status < 400 and target_instance_id:
-            record_fn = getattr(request.app.state, "record_successful_inference", None)
-            if record_fn:
-                record_fn(int(target_instance_id))
+        try:
+            # SSE headers can arrive before prefill finishes. Wait for the first
+            # read before letting the health checker skip this instance.
+            if resp.status < 400 and target_instance_id:
+                record_fn = getattr(
+                    request.app.state, "record_successful_inference", None
+                )
+                if record_fn:
+                    record_fn(int(target_instance_id))
 
-        async def stream_response():
-            try:
-                async for chunk in _stream_body(
+            return _ProxyStreamingResponse(
+                resp,
+                _stream_body(
                     body_iter,
                     first_chunk,
                     envs.PROXY_STREAM_IDLE_TIMEOUT if streaming else None,
-                ):
-                    yield chunk
-            finally:
-                # A failed or cancelled stream may never run the background task.
-                resp.close()
-
-        response = StreamingResponse(
-            stream_response(),
-            status_code=resp.status,
-            # Also close when disconnect handling prevents iteration from starting.
-            background=BackgroundTask(resp.close),
-        )
-        # Use append (not the headers= constructor kwarg) so duplicate header
-        # names like Set-Cookie survive instead of being overwritten by
-        # Starlette's MutableHeaders.update.
-        for k, v in _filter_response_headers(resp.headers):
-            response.headers.append(k, v)
-        return response
+                    log_context=log_context,
+                ),
+            )
+        except BaseException:
+            # Until construction succeeds, the route owns the open connection.
+            resp.close()
+            raise
 
     except GatewayTimeoutException:
         # Already carries the right status code and message; keep the catch-all
@@ -385,21 +509,13 @@ def localhost_fallback() -> str:
     return "127.0.0.1"
 
 
-def get_model_instance_info_from_model_name(
-    request: Request,
-) -> Tuple[int, int]:
-    """
-    Get model instance port and instance id from model name in header
-    "x-gpustack-model-instance".
-
-    Return (port, model_instance_id).
-    """
+def _resolve_model_instance_endpoint(app: Any, raw_target: str):
     try:
-        target = parse_model_instance_target(request.headers.get(router_header_key, ""))
+        target = parse_model_instance_target(raw_target)
     except ValueError as exc:
         raise NotFoundException(message="Invalid model destination") from exc
     model_instance_id = target.instance_id
-    endpoint = request.app.state.get_instance_endpoint_by_model_instance_id(
+    endpoint = app.state.get_instance_endpoint_by_model_instance_id(
         model_instance_id,
         model_id=target.model_id,
         dp_rank=target.dp_rank,
@@ -409,33 +525,47 @@ def get_model_instance_info_from_model_name(
         raise NotFoundException(
             message=f"No running model instance found for model name: {model_instance_id}",
         )
-    request.state.model_instance_endpoint = endpoint
     logger.debug(
         f"Found port {endpoint.port} from model instance id {model_instance_id}"
     )
-    return endpoint.port, model_instance_id
+    return endpoint, model_instance_id
 
 
-async def set_port_from_model_name(request: Request, call_next):
-    model_name = request.headers.get(router_header_key, None)
-    if model_name is None:
-        return await call_next(request)
-    try:
-        port, model_instance_id = get_model_instance_info_from_model_name(request)
-        request.scope["path"] = f"/proxy{request.url.path}"
-        request.state.x_target_port = str(port)
-        request.state.x_target_instance_id = model_instance_id
-        return await call_next(request)
-    except (NotFoundException, ServiceUnavailableException) as e:
-        logger.debug("failed to find model instance for proxying: %s", e.message)
-        return JSONResponse(
-            status_code=e.status_code,
-            content=ErrorResponse(
-                code=e.status_code,
-                reason=e.reason,
-                message=e.message,
-            ).model_dump(),
-        )
-    except HTTPException as e:
-        logger.debug("failed to find model instance for proxying: %s", e.detail)
-        return await call_next(request)
+class WorkerProxyRoutingMiddleware:
+    """Resolve the local model-instance target port from the routing header."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        model_name = Headers(scope=scope).get(router_header_key)
+        if model_name is None:
+            await self.app(scope, receive, send)
+            return
+        try:
+            endpoint, model_instance_id = _resolve_model_instance_endpoint(
+                scope["app"], model_name
+            )
+            state = scope.setdefault("state", {})
+            state["model_instance_endpoint"] = endpoint
+            state["x_target_port"] = str(endpoint.port)
+            state["x_target_instance_id"] = model_instance_id
+            scope["path"] = f"/proxy{get_route_path(scope)}"
+        except (NotFoundException, ServiceUnavailableException) as e:
+            logger.debug("failed to find model instance for proxying: %s", e.message)
+            response = JSONResponse(
+                status_code=e.status_code,
+                content=ErrorResponse(
+                    code=e.status_code,
+                    reason=e.reason,
+                    message=e.message,
+                ).model_dump(),
+            )
+            await response(scope, receive, send)
+            return
+        except HTTPException as e:
+            logger.debug("failed to find model instance for proxying: %s", e.detail)
+        await self.app(scope, receive, send)

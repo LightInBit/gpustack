@@ -18,8 +18,8 @@ Please note the following limitations when deploying GPUStack on Kubernetes:
 
 - GPUStack Server is deployed as a StatefulSet and currently does not support more than one replica.
 - By default, the built-in `Postgres` database is used at startup. It is recommended to specify an external database using the `server.externalDatabaseURL` parameter.
-- By default, the StatefulSet uses `volumeClaimTemplates` (10Gi PVC), which requires a default `StorageClass` to be configured in your cluster (in k3s, the default is `local-path`). Alternatively, set `server.dataVolume.hostPath` to use a host path volume instead of a PVC.
-- Higress plugins are served by a dedicated Deployment installed alongside GPUStack. It runs on the gpustack server image by default, so its plugin modules stay version-locked to the server. When the Higress gateway restarts, it will attempt to download the plugins from this service. If the service is unavailable, the gateway's startup will be blocked until the plugins are accessible.
+- By default, the Server StatefulSet requests a `100Gi` PVC per replica using the cluster's default `StorageClass` (`local-path` in k3s). Set `server.dataVolume.size` to request a different capacity, or set `server.dataVolume.hostPath` to use a host path volume.
+- Higress plugins are served by a dedicated Deployment installed alongside GPUStack. It runs on the gpustack server image by default, so its plugin modules stay version-locked to the server. When the Higress gateway restarts, it will attempt to download the plugins from this service. If the service is unavailable, the gateway's startup will be blocked until the plugins are accessible. Every gateway replica downloads each plugin module from this service at start, all at once, so the service's resources (`higressPlugins.resources`) must carry that burst: a download the service cannot finish within the gateway agent's timeout leaves that gateway pod unready until it is restarted.
 - The bundled `higress-core` sub-chart deploys Higress as the cluster's ingress controller. If another ingress controller is already running in the cluster, set `higress-core.enabled=false` and configure `gateway.ingressClassname` to use the existing Higress instance instead.
 
 ## Install k3s
@@ -53,6 +53,9 @@ helm install -n gpustack-system gpustack-server oci://registry-1.docker.io/gpust
   --version <chart-version>
 ```
 
+For a source checkout, run `helm dependency update charts/gpustack-chart`
+before rendering or packaging the chart.
+
 By default, the `higress-core` sub-chart is enabled and deployed alongside GPUStack. If you already have Higress installed in your cluster, disable the bundled Higress and point GPUStack to your existing instance:
 
 ```bash
@@ -60,6 +63,12 @@ helm install -n gpustack-system gpustack-server oci://registry-1.docker.io/gpust
   --set higress-core.enabled=false \
   --set gateway.ingressClassname=<your-higress-ingressclass>
 ```
+
+### Isolating Watch Requests
+
+The server isolates its `/v2` API route from the inference Wasm filters by default (`gateway_watch_isolation=auto`: on with Higress 2.2.8 or newer), so long-lived Watch streams no longer hold old Wasm VMs after a rebuild. It creates the `<release>-api` Ingress and the `<release>-api-disable-wasm` EnvoyFilter itself; nothing in this chart needs to be set for that.
+
+For a server older than that, set `gateway.watchIsolation.enabled=true` on the server release. This requires the bundled Higress gateway with `higress-core.global.enableIstioAPI=true`. Only new `GET` requests with `watch=true` on the six exact Watch paths skip the inference filters. Authentication and request header cleanup stay enabled. Existing streams use their original route until they reconnect. If you manually created the `<release>-watch` Ingress or the `<release>-watch-disable-ai-wasm` EnvoyFilter, check Helm ownership before enabling this option.
 
 ### Installing Higress Separately
 
@@ -69,8 +78,8 @@ If you set `higress-core.enabled=false`, install a compatible Higress instance b
 # Add the Higress Helm repository
 helm repo add higress.io https://higress.io/helm-charts
 
-# Install higress-core v2.1.9
-helm install higress higress.io/higress-core -n higress-system --create-namespace --version 2.1.9
+# Install higress-core v2.2.8
+helm install higress higress.io/higress-core -n higress-system --create-namespace --version 2.2.8
 ```
 
 Verify the IngressClass is available:
@@ -83,17 +92,124 @@ kubectl get ingressclass higress
 
 If you need to customize Higress parameters, refer to the [Higress documentation](https://higress.cn/en/docs/latest/ops/deploy-by-helm).
 
+### Observability
+
+Setting `logging.endpoint` enables the release's Alloy Deployment using
+`gpustack/mirrored-alloy:v1.22.0`. The chart mounts the Alloy ConfigMap at
+`/etc/gpustack/logging`. Alloy stores Kubernetes log read positions in an
+`emptyDir`. Replacing its Pod can replay logs that Kubernetes still retains.
+
+With tracing enabled and `tracing.endpoint` empty, the Server release runs a
+separate `gpustack/mirrored-tempo:2.10.10` Deployment. It reads the mounted ConfigMap at
+`/etc/tempo/config.yaml` and stores the WAL and blocks under `/var/tempo`.
+By default, Tempo uses an `emptyDir` and replacing its Pod discards traces stored
+there. Set `tracing.tempo.existingClaim` to an existing PVC in the
+release namespace to retain traces across Pod replacements. The volume must be
+writable by UID or group `10001`. The default Tempo volume works without a
+StorageClass. Upgrading from a release that ran Tempo in a Server Pod leaves
+the old `<data_dir>/tempo` files on the Server volume and starts Tempo on its
+own volume.
+
+Tempo removes aged blocks during periodic cleanup. Total disk use depends on
+ingest volume, WAL, compaction, and blocks pending deletion.
+
+All Server Pods query Tempo via
+`https://<release>-tempo.<namespace>.svc.<cluster-domain>:3200` with mTLS, including
+when there is one Server. The Server and bundled Higress write to Tempo with
+mTLS. Workers and engines use an instance-authenticated local proxy and the
+Server's authenticated ingest API; they do not receive Tempo client certificates.
+Worker-only releases can use this API without an explicit receiver address.
+A live Helm upgrade reuses the generated TLS Secret. Offline
+rendering generates fresh certificates. For GitOps, create a Secret with
+`ca.crt`, `server.crt`, `server.key`, `client.crt`, `client.key`, `tls.crt`, and
+`tls.key`, then set
+`tracing.tempo.queryTLSSecretName`. `tls.crt` and `tls.key` must contain the same
+client certificate and key as `client.crt` and `client.key`; Higress loads these
+aliases through SDS. The server certificate must cover the full
+Tempo Service DNS name. To renew certificates, sign them with the same CA,
+create a new Secret, and update the Helm value to roll the Tempo and Server Pods.
+
+#### Manage external exports in Settings
+
+Managed trace and log exports are experimental. Enable either or both on a
+release that includes the Server. These values enable collection. A platform
+administrator must configure and enable the external destinations in Settings
+before data is exported.
+
+```yaml
+server:
+  settingsKeySecretName: gpustack-settings
+tracing:
+  managedExport: true
+logging:
+  managedExport: true
+```
+
+For saved credentials, provision an existing Secret with a
+`GPUSTACK_SYSTEM_SETTINGS_KEY` entry containing a persistent Fernet key shared by
+all Server replicas. Keep it separate from the JWT key and back it up separately
+from the database. The chart passes the key to the Server container via
+`secretKeyRef`. Never put it in `environmentConfig`, which creates a ConfigMap.
+Restart the Server Pods after changing the Secret. Without the key, Settings
+cannot store new credentials or decrypt existing ones.
+
+- **Traces** require built-in Tempo and an empty `tracing.advertiseEndpoint`.
+  Leave `tracing.endpoint` empty. When using bundled Higress, enable
+  `higress-core.global.enableIstioAPI`. Server and Higress send OTLP/gRPC to
+  `<release>-alloy.<namespace>.svc.<clusterDomain>:4317`. Worker traffic still
+  uses the authenticated Server API, which forwards verified traces over HTTPS
+  to the same Service on port 4318. Each Alloy sidecar forwards traces to Tempo
+  with a separate queue and sends a copy to the local Server. The existing Tempo
+  storage, query URL, ports and TLS Secret stay in use.
+- **Logs** require empty `logging.endpoint`, `logging.authorizationSecret.name`
+  and `logging.caSecret.name`. Opting in creates one Alloy Deployment per release
+  with a namespace Role granting read access to Pods and their logs. This
+  collector uses the existing release selectors, engine filters and
+  `logging.redactPatterns`. It sends redacted records to the Alloy Service over
+  mTLS on port 4319. A separate Worker-only release retains its own collection
+  configuration. It cannot opt into this release's managed log pipeline.
+
+The chart creates separate mTLS identities for the trace and log receivers.
+Live Helm upgrades reuse the generated Secrets. Offline rendering generates
+fresh identities, so coordinate certificate replacement and restart clients
+and receivers together when applying offline manifests or changing the cluster
+DNS domain. The Server Pod creates a private token on a memory-backed volume
+for the loopback bridge at `127.0.0.1:19318`. Only the Server and sidecar mount
+it during normal operation. Restrict access to namespace Secrets and Pod exec,
+including the permissions of the Worker service account.
+
+Managed copies use no retries or sending queue. A bridge outage can lose
+external copies. The optional test in Settings sends one sample from the Server.
+Check the Collector for actual traffic after saving. A directly configured
+destination for the other signal can remain in place.
+
+### Deployment values and Settings
+
+Leave `debug` unset or `null` to manage the Server log level in Settings.
+Workers default to `false` and keep their deployment log level when the Server
+level changes. An explicit `debug: true` or `debug: false` configures both
+components and makes the Server log level read-only in Settings. A component's
+`environmentConfig.GPUSTACK_DEBUG` takes precedence over `debug` for that
+component only. Remove any explicit Server override when returning control to
+Settings.
+
+The chart always supplies `global.hub` (default `docker.io`) as the default
+container registry, so that setting is read-only. Setting
+`server.ingress.hostname` also makes the Server external URL read-only. An
+explicit `server.environmentConfig.GPUSTACK_SERVER_EXTERNAL_URL` takes
+precedence over the URL derived from the hostname.
+
 ### GPUStack Helm Chart Parameters
 
 | Parameter                                | Default                           | Description                                                               |
 | ---------------------------------------- | --------------------------------- | ------------------------------------------------------------------------- |
-| debug                                    | false                             | Enable debug mode                                                         |
+| debug                                    | null                              | Optional debug mode for Server and Workers. See [Deployment values and Settings](#deployment-values-and-settings). |
 | registrationToken                        | null                              | Registration token; auto-generated if null, reused across upgrades. Required when `server.enabled` is false |
 | registrationTokenSecretName              | ""                                | Reference an existing Secret holding `GPUSTACK_TOKEN` instead of creating one |
 | defaultDataDir                           | /var/lib/gpustack                 | Host data directory path for worker nodes                                 |
 | enableWorkers                            | true                              | Enable worker nodes                                                       |
 | clusterDomain                            | cluster.local                     | Kubernetes cluster service domain suffix                                  |
-| global.hub                               | docker.io                         | Container registry host for every image in the release; see private-registry note |
+| global.hub                               | docker.io                         | Default container registry host; see the private registry section       |
 | global.nodeSelector                      | {}                                | Default nodeSelector for every component; replaced by server/worker value |
 | image.repository                         | gpustack/gpustack                 | Image repo with namespace; see note below                                 |
 | image.tag                                | null                              | Image tag; **required** — published charts carry it, a checkout must state it |
@@ -109,14 +225,26 @@ If you need to customize Higress parameters, refer to the [Higress documentation
 | server.ingress.tls.key                   | null                              | Ingress TLS private key content                                           |
 | server.externalDatabaseURL               | null                              | External database connection string                                       |
 | server.dataVolume.hostPath               | null                              | Host path for data volume; if set, uses hostPath instead of PVC           |
-| server.dataVolume.size                   | 10Gi                              | Server data volume size (PVC)                                             |
+| server.dataVolume.size                   | `100Gi`                           | PVC storage request per Server replica. An explicit empty value falls back to `10Gi`. |
+| logging.managedExport                    | false                             | Collect release logs for a Settings-managed external destination. Requires the Server. |
+| logging.endpoint                         | `""`                              | Full OTLP/HTTP logs ingest URL. A value enables the release's Alloy Deployment. |
+| tracing.managedExport                    | false                             | Send a trace copy to the Settings-managed exporter alongside built-in Tempo. |
+| tracing.enabled                          | true                              | Enable GPUStack-managed tracing. |
+| tracing.endpoint                         | `""`                              | External OTLP/gRPC `host:port`. A value overrides built-in Tempo. With a built-in Server receiver, Worker-only releases use the authenticated Server API. |
+| tracing.queryURL                         | `""`                              | Tempo HTTP(S) base URL for trace queries. The built-in Service URL is used by default when the release deploys Tempo. |
+| tracing.advertiseEndpoint                | `""`                              | Override the external OTLP/gRPC address in Worker registration commands. Built-in Tempo always uses the Server API. |
+| tracing.tempo.retention                  | `168h`                            | Built-in Tempo block retention. Use a positive Go duration such as `72h`. Invalid or empty values use `168h`. |
+| tracing.tempo.existingClaim               | `""`                              | Existing PVC for built-in Tempo. An empty value selects `emptyDir`. |
+| tracing.tempo.queryTLSSecretName          | `""`                              | Existing mTLS Secret for built-in Tempo queries and ingestion, including the client `tls.crt` / `tls.key` aliases used by Higress. |
 | server.apiPort                           | 30080                             | API service port                                                          |
 | server.metricsPort                       | 10161                             | Metrics port                                                              |
+| server.settingsKeySecretName             | `""`                              | Existing Secret with `GPUSTACK_SYSTEM_SETTINGS_KEY` for Server-side encryption. |
 | server.environmentConfig                 | {}                                | Extra environment variables for GPUStack server                           |
 | server.extraVolumeMounts                 | []                                | Extra volume mounts appended to the server container                      |
 | server.extraVolumes                      | []                                | Extra volumes appended to the server StatefulSet                          |
 | server.nodeSelector                      | {}                                | Server pod nodeSelector; replaces `global.nodeSelector` when non-empty    |
 | gateway.ingressClassname                 | higress                           | Higress IngressClass name; enables in-cluster mode when found             |
+| gateway.watchIsolation.enabled           | false                             | Manual Watch isolation for servers that do not isolate the `/v2` route themselves; see [Isolating Watch Requests](#isolating-watch-requests). |
 | higress-core.enabled                     | true                              | Deploy Higress gateway as a sub-chart; disable if already installed       |
 | higress-core.global.ingressClass         | higress                           | Must match `gateway.ingressClassname`                                     |
 | higress-core.global.enablePluginServer   | false                             | GPUStack manages its own plugin server; keep disabled                     |
@@ -135,7 +263,10 @@ If you need to customize Higress parameters, refer to the [Higress documentation
 | higressPlugins.image.repository          | "" (server image)                 | Image repo with namespace; empty runs the gpustack server image           |
 | higressPlugins.image.tag                 | "" (follows image.tag)            | Required together with repository when pinning a dedicated image          |
 | higressPlugins.image.pullPolicy          | IfNotPresent                      | Higress plugins image pull policy                                         |
-| worker.gpuVendors                        | [nvidia]                          | List of GPU vendors; `[]` renders the CPU worker DaemonSet only           |
+| higressPlugins.resources                 | limits 2000m / 1024Mi             | Plugin-server pod resources; the limits carry the gateway start-up wasm download burst |
+| worker.gpuVendors                        | [nvidia]                          | GPU vendors; `[]` renders the CPU DaemonSet only; unknown names fail      |
+| worker.intel.nodeSelector                | {}                                | `intel` vendor only: replaces the class-scoped NFD GPU label and skips the bundled `NodeFeatureRule` |
+| worker.intel.injectionPolicy             | ""                                | `intel` vendor only: how model Pods get their cards (`Env`, `Auto`, `KDP`); empty leaves it to the runtime (`Auto`) |
 | worker.cpuEnabled                        | true                              | Render the CPU worker DaemonSet; `false` requires a GPU vendor            |
 | worker.nodeSelector                      | {}                                | Base worker nodeSelector; replaces `global.nodeSelector` when non-empty   |
 | worker.port                              | 10150                             | Worker service port                                                       |
@@ -151,7 +282,11 @@ To customize parameters, use `--set key=value` or `-f your-values.yaml` during i
 
 ### Multi-vendor Worker Deployment
 
-When `worker.gpuVendors` lists one or more vendors, the chart renders a per-vendor DaemonSet (`<release>-worker-<vendor>`) for each, alongside the CPU DaemonSet (`<release>-worker`) unless `worker.cpuEnabled` is false. Each vendor DS gets the per-vendor driver mounts, `runtimeClassName`, and an automatic PCI-presence nodeSelector label (e.g. `feature.node.kubernetes.io/pci-10de.present: "true"` for NVIDIA) based on the vendor's PCI ID. Whenever at least one GPU vendor is listed, all worker pods additionally get a required `podAntiAffinity` (topologyKey=hostname, namespaceSelector={}) so two workers can't share a node — protects the `hostNetwork: true` ports from collision across namespaces.
+When `worker.gpuVendors` lists one or more vendors, the chart renders a per-vendor DaemonSet (`<release>-worker-<vendor>`) for each, alongside the CPU DaemonSet (`<release>-worker`) unless `worker.cpuEnabled` is false. Each vendor DS gets the per-vendor driver mounts and an automatic PCI-presence nodeSelector label (e.g. `feature.node.kubernetes.io/pci-10de.present: "true"` for NVIDIA) based on the vendor's PCI ID. Whenever at least one GPU vendor is listed, all worker pods additionally get a required `podAntiAffinity` (topologyKey=hostname, namespaceSelector={}) so two workers can't share a node — protects the `hostNetwork: true` ports from collision across namespaces.
+
+Workers use the bundled operator's RuntimeClass when the runtime injects the vendor's driver libraries (`runtimeInjectsDriver: true`). The defaults are `nvidia` for NVIDIA, `mthreads` for Moore Threads, and `dlrt` for Denglin. CPU workers and workers that only need device injection omit `runtimeClassName`. A worker also omits the field if the operator's effective configuration has no entry for its vendor or the entry has an empty `runtimeName`.
+
+Set `global.manufacturers.<vendor>.runtimeName` to the runtime handler configured on the nodes. For example, if NVIDIA nodes use `runc` with `nvidia-container-runtime`, override the `nvidia` default with `--set global.manufacturers.nvidia.runtimeName=runc`. With this override, the NVIDIA worker requests `runc`. If RuntimeClass creation is enabled and the class is absent, the operator creates it with name and handler `runc`.
 
 > **Prerequisite:** The PCI-presence labels are advertised by [Node Feature Discovery (NFD)](https://kubernetes-sigs.github.io/node-feature-discovery/). NFD must be installed in the cluster for worker pods to schedule onto GPU nodes. Without NFD, no nodes will carry the required labels and all worker pods will remain Pending.
 
@@ -183,16 +318,20 @@ worker:
 
 ### Pulling Images From a Private Registry
 
-To pull all images (gpustack server/worker and higress-plugins, the bundled higress-core gateway/controller/pilot, and the gpustack-operator with the Kueue / NFD / CSI charts under it) from a mirrored private registry, override `global.hub`:
+To pull the GPUStack server/worker, higress-plugins, bundled Higress gateway/controller/pilot, and operator images from a mirrored private registry, override `global.hub`:
 
 ```bash
 helm install -n gpustack-system gpustack-server oci://registry-1.docker.io/gpustack/gpustack-chart --create-namespace \
   --set global.hub=myregistry.example.com
 ```
 
-One value covers every image. `higress-core` reads `global.hub` natively (the Istio convention it inherits), and the `gpustack-operator` chart — along with the Kueue / NFD / CSI charts vendored under it — accepts it as an alias for the `global.imageRegistry` its own tree uses.
+`higress-core` uses `global.hub` for the gateway, controller, and pilot. The `gpustack-operator` chart and its Kueue, NFD, and CSI dependencies accept it as an alias for `global.imageRegistry`. If you enable Promtail or the Higress built-in Plugin Server, configure their [private image repositories separately](../../docs/installation/air-gapped.md#optional-higress-images-for-helm).
 
 The `image.repository` values include the namespace (e.g. `gpustack/gpustack`), so `global.hub` only needs the registry host. Mirrors that flatten namespaces are not covered by it: those need the per-image `repository` values overridden individually.
+
+Tempo and Alloy also use `global.hub`, which defaults to `docker.io`. For a
+private registry, mirror `gpustack/mirrored-tempo:2.10.10` and
+`gpustack/mirrored-alloy:v1.22.0` under the `gpustack` namespace.
 
 > `global.hub` reaches the `gpustack-operator` sub-chart tree through an alias that chart added in **0.8.7**. When this chart is pinned to an older operator — check the dependency version in `Chart.yaml` — a mirrored install with `worker.enabled=true` needs one more value, or the operator, Kueue, NFD and the CSI drivers keep pulling from Docker Hub:
 >

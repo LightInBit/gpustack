@@ -470,6 +470,20 @@ def cluster_scoped_system(ctx: Optional[TenantContext]) -> bool:
     )
 
 
+def tenant_cache_scope(ctx: Optional[TenantContext]) -> tuple:
+    """Canonical hashable cache-key component representing a caller's tenant
+    visibility scope."""
+    if ctx is None:
+        return (None,)
+    return (
+        bypass_tenant_filter(ctx),
+        cluster_scoped_system(ctx),
+        getattr(ctx, "scoped_cluster_id", None),
+        getattr(ctx, "scoped_cluster_owner_id", None),
+        getattr(ctx, "current_principal_id", None),
+    )
+
+
 # Sentinel distinguishing "resource has no cluster_id attribute" from
 # "cluster_id is NULL" in scoped-row checks.
 _UNSET = object()
@@ -819,4 +833,6 @@ def require_org_role(*allowed: OrgRole, allow_system: bool = False):
         ctx.assert_org_role(*allowed)
         return ctx
 
+    _dep.required_org_roles = frozenset(allowed)
+    _dep.allow_system = allow_system
     return _dep

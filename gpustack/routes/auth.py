@@ -1,40 +1,61 @@
 import base64
 import functools
+import hashlib
 import hmac
 import json
 import os
 import secrets
+import shlex
+import time
+import zlib
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import httpx
 import logging
 import jwt
 from jwt.algorithms import RSAAlgorithm
 from gpustack.config.config import Config
-from typing import Annotated, Dict, List, Optional
-from fastapi import APIRouter, Depends, Form, Request, Response
+from typing import Annotated, Callable, Dict, List, Optional, Tuple
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from gpustack.api.exceptions import (
     ConflictException,
+    ErrorResponse,
+    InternalServerErrorException,
     InvalidException,
+    ServiceUnavailableException,
     UnauthorizedException,
     BadRequestException,
 )
 from gpustack.schemas.users import UpdatePassword
 from gpustack.schemas.principals import PrincipalType
+from gpustack.schemas.request_priority_classes import default_request_priority_class
 from gpustack.schemas.users import User, AuthProviderEnum
-from gpustack.security import JWTManager
-from gpustack import envs
+from gpustack.security import (
+    JWTManager,
+    parse_session_jwt_claims,
+    session_revocation_key,
+)
 from gpustack.api.auth import (
     SESSION_COOKIE_NAME,
     OIDC_ID_TOKEN_COOKIE_NAME,
     OIDC_STATE_COOKIE_NAME,
     SSO_LOGIN_COOKIE_NAME,
     authenticate_user,
+    authorize_login,
+    is_policy_rejection,
 )
 from gpustack.server.deps import CurrentUserDep, SessionDep
 from gpustack.server.passwords import change_password, is_password_change_required
-from gpustack.server.services import sync_user_group_memberships
+from gpustack.server.services import (
+    RevokedSessionService,
+    delete_accessible_model_cache,
+    sync_user_group_memberships,
+)
+from gpustack.server.settings.authentication import SSOClient, resolve_authentication
 from onelogin.saml2.auth import OneLogin_Saml2_Auth
-from fastapi.responses import RedirectResponse
+from onelogin.saml2.constants import OneLogin_Saml2_Constants
+from onelogin.saml2.xml_utils import OneLogin_Saml2_XML
+from fastapi.responses import JSONResponse, RedirectResponse
 from lxml import etree
 from gpustack.utils.convert import safe_b64decode, inflate_data
 from urllib.parse import quote, urlencode, urlparse
@@ -47,44 +68,287 @@ timeout = httpx.Timeout(connect=15.0, read=60.0, write=60.0, pool=10.0)
 logger = logging.getLogger(__name__)
 
 
-async def decode_and_validate_token(
-    client: httpx.AsyncClient, token: str, config: Config
-) -> Dict:
+def _first_choice_key(jwks: Dict, kid: Optional[str]) -> List[Dict]:
     """
-    Decode the JWT token without verification and check if required fields are present.
+    Select the one key a token is verified with before any wider search.
+
+    That is the first JWKS key when the token has no ``kid``, and otherwise
+    the first key with the token's ``kid``, searched only up to the first key
+    without a ``kid``. Existing deployments depend on this choice: trying it
+    before ``_rsa_signing_keys`` keeps each login whose tokens verify this way
+    reading its claims from the same token, so the key's ``use`` is not
+    checked. Only an RSA key can verify an RS256 signature, so any other key
+    type yields no candidate.
 
     Args:
-        token: token from OIDC provider
+        jwks: The provider's JSON Web Key Set
+        kid: Key ID from the token header, if any
+    Returns:
+        A list with the selected key, or an empty list if there is none
+    """
+    for key in jwks.get("keys", []):
+        if not isinstance(key, dict) or (kid and "kid" not in key):
+            break
+        if not kid or key["kid"] == kid:
+            return [key] if key.get("kty") == "RSA" else []
+    return []
+
+
+def _rsa_signing_keys(jwks: Dict, kid: Optional[str]) -> List[Dict]:
+    """
+    Select the JWKS keys that may have signed a token.
+
+    A JWKS may hold keys without a ``kid`` and keys meant for encryption
+    (RFC 7517), so only RSA signing keys are candidates, narrowed to the
+    token's ``kid`` when its header names one.
+
+    Args:
+        jwks: The provider's JSON Web Key Set
+        kid: Key ID from the token header, if any
+    Returns:
+        Candidate JWKs in JWKS order
+    """
+    keys = [
+        key
+        for key in jwks.get("keys", [])
+        if isinstance(key, dict)
+        and key.get("kty") == "RSA"
+        and key.get("use", "sig") == "sig"
+    ]
+    if kid:
+        keys = [key for key in keys if key.get("kid") == kid]
+    return keys
+
+
+_KeySelector = Callable[[Dict, Optional[str]], List[Dict]]
+
+
+class _UnverifiedTokenError(jwt.InvalidTokenError):
+    """
+    No candidate key in the JWKS verified the token's signature, or the token
+    failed before its signature was checked, for example because it is
+    malformed or not signed with RS256.
+    """
+
+
+def _verify_token(
+    token: str,
+    jwks: Dict,
+    select_keys: _KeySelector,
+    audience: Optional[str] = None,
+    required_claims: Optional[List[str]] = None,
+) -> Tuple[Dict, Dict]:
+    """
+    Verify the RS256 signature and time claims of a JWT from the OIDC provider.
+
+    Time claims such as ``exp`` are checked only when present, unless they are
+    listed in ``required_claims``.
+
+    Args:
+        token: JWT from the OIDC token response
+        jwks: The provider's JSON Web Key Set
+        select_keys: Selects the candidate keys for the token's ``kid``
+        audience: Client ID the ``aud`` claim must contain; unchecked when unset
+        required_claims: Claims the token must contain
+    Returns:
+        The verified claims and the JWK that verified the signature
+    Raises:
+        _UnverifiedTokenError: The token is malformed, or no candidate key
+            verified its RS256 signature
+        jwt.InvalidTokenError: The signature verified but the payload or one
+            of its claims is invalid
+    """
+    try:
+        kid = jwt.get_unverified_header(token).get("kid")
+    except jwt.InvalidTokenError as e:
+        raise _UnverifiedTokenError(f"Token is malformed: {e}") from e
+    # Without a ``kid`` any of the provider's signing keys may have been used,
+    # so a malformed key must not stop the others from being tried.
+    error = None
+    for key in select_keys(jwks, kid):
+        try:
+            public_key = RSAAlgorithm.from_jwk(json.dumps(key))
+        except (jwt.InvalidKeyError, TypeError, ValueError) as e:
+            logger.warning(
+                f"Skipping JWKS key {key.get('kid')!r} that cannot be loaded: {e}"
+            )
+            continue
+        # The signature is verified on its own first, because a failure before
+        # it verifies, such as an algorithm other than RS256, says nothing
+        # about whether the provider issued the token.
+        try:
+            jwt.PyJWS().decode(token, public_key, algorithms=['RS256'])
+        except jwt.PyJWTError as e:
+            error = e
+            continue
+        claims = jwt.decode(
+            token,
+            public_key,
+            algorithms=['RS256'],
+            audience=audience,
+            options={
+                "verify_aud": audience is not None,
+                "verify_iss": False,  # nosec: validated in _validate_issuer
+                "require": required_claims or [],
+            },
+        )
+        return claims, key
+    if error is None:
+        raise _UnverifiedTokenError(
+            f"JWKS has no loadable RSA signing key with kid {kid!r}"
+            if kid
+            else "JWKS has no loadable RSA signing key"
+        )
+    raise _UnverifiedTokenError(
+        f"No JWKS key with kid {kid!r} verified the token: {error}"
+        if kid
+        else f"No JWKS key verified the token: {error}"
+    ) from error
+
+
+# Google documents both its issuer URL and the bare host as the ``iss`` of its
+# ID tokens, while its discovery document advertises only the URL.
+_GOOGLE_ISSUER = "https://accounts.google.com"
+_GOOGLE_ISSUER_HOST = "accounts.google.com"
+
+
+def _is_templated_oidc_issuer(issuer: Optional[str]) -> bool:
+    """Return True if an OIDC issuer uses a multi-tenant ``{tenantid}`` template."""
+    return isinstance(issuer, str) and "{tenantid}" in issuer.lower()
+
+
+def _validate_issuer(claims: Dict, issuer: str, key: Dict) -> None:
+    """
+    Check that ``iss`` equals the expected issuer exactly, as OpenID Connect
+    Core 1.0 section 3.1.3.7 requires, apart from Google's bare host
+    ``accounts.google.com`` for its issuer URL.
+
+    Templated multi-tenant issuers containing ``{tenantid}`` are rejected so
+    tokens from arbitrary external tenants cannot be accepted. When the
+    signing JWK specifies its own ``issuer``, ``iss`` must match it as well.
+
+    Args:
+        claims: Verified claims of the ID token
+        issuer: Issuer from the provider's discovery document
+        key: The JWK that verified the token's signature
+    Raises:
+        jwt.InvalidIssuerError: ``iss`` does not match or the issuer is templated
+    """
+    if _is_templated_oidc_issuer(issuer):
+        raise jwt.InvalidIssuerError(
+            "Multi-tenant OIDC issuer templates containing '{tenantid}' "
+            "are not supported"
+        )
+    iss = claims.get("iss")
+    accepted = {issuer}
+    if issuer == _GOOGLE_ISSUER:
+        accepted.add(_GOOGLE_ISSUER_HOST)
+    if not isinstance(iss, str) or iss not in accepted:
+        raise jwt.InvalidIssuerError(f"Issuer {iss!r} does not match {issuer!r}")
+    key_issuer = key.get("issuer")
+    if isinstance(key_issuer, str):
+        expected_key_issuer = key_issuer
+        tenant_id = claims.get("tid")
+        if "{tenantid}" in expected_key_issuer and isinstance(tenant_id, str):
+            expected_key_issuer = expected_key_issuer.replace("{tenantid}", tenant_id)
+        if expected_key_issuer != iss:
+            raise jwt.InvalidIssuerError(
+                f"Issuer {iss!r} does not match {key_issuer!r} of its signing key"
+            )
+
+
+def _decode_id_token(
+    token: str, jwks: Dict, select_keys: _KeySelector, config: Config
+) -> Dict:
+    """
+    Validate an ID token as OpenID Connect Core 1.0 section 3.1.3.7 requires:
+    signed by the provider, unexpired, issued by the configured issuer and for
+    this client. An ID token without ``exp`` is rejected, because OIDC
+    requires the claim.
+
+    Args:
+        token: ID token from the OIDC token response
+        jwks: The provider's JSON Web Key Set
+        select_keys: Selects the candidate keys for the token's ``kid``
         config: Application configuration
     Returns:
-        Dictionary containing decoded token data
+        Dictionary containing the verified claims
+    Raises:
+        _UnverifiedTokenError: The token is malformed, or no candidate key
+            verified its RS256 signature
+        jwt.InvalidTokenError: The signature verified but the token fails
+            validation, or the issuer or client ID is not configured
     """
-    jwks_uri = config.openid_configuration["jwks_uri"]
-    jwks_res = await client.get(jwks_uri)
-    jwks = jwks_res.json()
-
-    unverified_header = jwt.get_unverified_header(token)
-    kid = unverified_header.get("kid", None)
-
-    public_key = None
-    if kid:
-        for key in jwks['keys']:
-            if key['kid'] == kid:
-                public_key = RSAAlgorithm.from_jwk(json.dumps(key))
-                break
-    else:
-        public_key = RSAAlgorithm.from_jwk(json.dumps(jwks['keys'][0]))
-
-    if public_key is None:
-        raise UnauthorizedException(message="Public key not found in JWKS")
-
-    claims = jwt.decode(
+    issuer = config.openid_configuration.get("issuer") or config.oidc_issuer
+    if not issuer or not config.oidc_client_id:
+        raise jwt.InvalidTokenError(
+            "OIDC issuer and client ID are required to validate the ID token"
+        )
+    claims, key = _verify_token(
         token,
-        public_key,
-        algorithms=['RS256'],
-        options={"verify_aud": False, "verify_iss": False},
+        jwks,
+        select_keys,
+        audience=config.oidc_client_id,
+        required_claims=["exp"],
     )
+    _validate_issuer(claims, issuer, key)
     return claims
+
+
+async def _get_user_data_from_tokens(
+    client: httpx.AsyncClient, token_res: Dict, config: Config
+) -> Optional[Dict]:
+    """
+    Read user claims from the tokens of the authorization code exchange.
+
+    When the access token is a JWT signed by the provider, its claims are used
+    alone, as the usernames of existing users are derived from them. Only its
+    signature and time claims are checked because its ``aud``, and on some
+    providers such as AD FS its ``iss``, describe the resource server rather
+    than this client. Otherwise the ID token claims are used, and the ID token
+    must then pass OIDC validation or the login is rejected.
+
+    Both tokens are first verified with the key from ``_first_choice_key``.
+    Only if neither verifies that way are they verified with every RSA signing
+    key, so a wider search cannot move a login from the ID token's claims to
+    the access token's.
+
+    Args:
+        client: HTTP client for making requests
+        token_res: The token response from OIDC provider
+        config: Application configuration
+    Returns:
+        Dictionary containing user data, or None if no token could be verified
+    """
+    jwks_res = await client.get(config.openid_configuration["jwks_uri"])
+    jwks = jwks_res.json()
+    access_token = token_res.get("access_token")
+    id_token = token_res.get("id_token")
+
+    id_token_error = None
+    for select_keys in (_first_choice_key, _rsa_signing_keys):
+        if access_token:
+            try:
+                access_claims, _ = _verify_token(access_token, jwks, select_keys)
+                if access_claims:
+                    return access_claims
+            except Exception as e:
+                logger.debug("OIDC access token did not verify: %s", e)
+        if id_token:
+            try:
+                return _decode_id_token(id_token, jwks, select_keys, config)
+            except _UnverifiedTokenError as e:
+                id_token_error = e
+            except Exception as e:
+                # The ID token is signed by the provider but invalid, or the
+                # issuer or client ID needed to validate it is not configured.
+                id_token_error = e
+                break
+
+    if id_token_error is not None:
+        logger.warning(f"OIDC ID token validation failed: {id_token_error}")
+        raise UnauthorizedException(message="Invalid OIDC ID token") from id_token_error
+    return None
 
 
 async def get_oidc_user_data(
@@ -94,7 +358,8 @@ async def get_oidc_user_data(
     Retrieve user data from OIDC token or userinfo endpoint.
 
     By default, it uses the userinfo endpoint (standard OIDC).
-    If `oidc_skip_userinfo` is set to True in config, it retrieves data from the ID token.
+    If `oidc_skip_userinfo` is set to True in config, it retrieves data from the
+    claims of a signed JWT access token, or else of the validated ID token.
 
     Args:
         client: HTTP client for making requests
@@ -108,19 +373,22 @@ async def get_oidc_user_data(
     if not isinstance(token_res, Dict):
         raise InvalidException(message="Invalid token response")
 
+    openid_config = getattr(config, "openid_configuration", None)
+    discovered_issuer = (
+        openid_config.get("issuer") if isinstance(openid_config, dict) else None
+    )
+    if _is_templated_oidc_issuer(
+        getattr(config, "oidc_issuer", None)
+    ) or _is_templated_oidc_issuer(discovered_issuer):
+        raise UnauthorizedException(
+            message=(
+                "Multi-tenant OIDC issuer templates containing '{tenantid}' "
+                "are not supported"
+            )
+        )
+
     if config.oidc_skip_userinfo:
-        tokens = []
-        if access_token := token_res.get("access_token", None):
-            tokens.append(access_token)
-        if id_token := token_res.get("id_token", None):
-            tokens.append(id_token)
-        for token in tokens:
-            try:
-                user_data = await decode_and_validate_token(client, token, config)
-                if user_data:
-                    break
-            except Exception as e:
-                logger.warning(f"Token decoding/validation failed: {str(e)}")
+        user_data = await _get_user_data_from_tokens(client, token_res, config)
     else:
         token = token_res.get("access_token", "")
         userinfo_endpoint = config.openid_configuration["userinfo_endpoint"]
@@ -165,25 +433,41 @@ def _auth_failed_redirect() -> RedirectResponse:
     return RedirectResponse(url=AUTH_FAILED_LOGIN_URL, status_code=303)
 
 
+class _SAMLCallbackError(UnauthorizedException):
+    """Fixed, log-safe category for an online SAML failure. Never include IdP data."""
+
+
 def _sso_callback_errors_to_redirect(fn):
     """Decorator: turn auth failures inside an SSO callback into a
     redirect to ``/login?error=<code>``.
 
-    ``ConflictException`` maps to ``source_conflict`` (specific
-    actionable case). Any other exception — typed auth errors,
-    malformed-IdP-response errors, even programming errors — maps to
-    the generic ``auth_failed`` code and is logged with stacktrace so
-    the cause is recoverable from server-side logs without exposing
-    the original message to the browser.
+    Account source conflicts map to ``source_conflict``. All other
+    errors, including a policy hook raising ``ConflictException``, are
+    logged with a stack trace and map to ``auth_failed`` to keep the
+    original message out of the browser.
     """
 
     @functools.wraps(fn)
     async def wrapper(*args, **kwargs):
         try:
             return await fn(*args, **kwargs)
-        except ConflictException:
-            return _source_conflict_redirect()
         except Exception as exc:
+            if isinstance(exc, ConflictException) and not is_policy_rejection(exc):
+                return _source_conflict_redirect()
+
+            snapshot = kwargs.get("snapshot")
+            if snapshot and snapshot[0] is not None:
+                logger.warning(
+                    "SSO callback %s failed: %s",
+                    fn.__name__,
+                    (
+                        exc.message
+                        if isinstance(exc, _SAMLCallbackError)
+                        else type(exc).__name__
+                    ),
+                )
+                return _auth_failed_redirect()
+
             # ``HTTPException`` subclasses store the description on
             # ``.message`` and don't pass it to ``Exception.__init__``,
             # so ``str(exc)`` (and thus the traceback's tail line) is
@@ -237,6 +521,7 @@ async def _resolve_or_provision_external_user(
     display_name: str = "",
     avatar_url: Optional[str] = None,
     is_active: bool = True,
+    revision: Optional[int] = None,
 ):
     """Resolve an SSO-callback user, provisioning a new principal row
     when the username is new.
@@ -248,9 +533,20 @@ async def _resolve_or_provision_external_user(
     so the resolve-or-create idiom (and the source-mismatch check
     inside it) stays identical across providers.
     """
+    if not isinstance(username, str) or not username.strip():
+        raise UnauthorizedException(message="Missing SSO username")
+    if revision is not None:
+        from gpustack.server.settings.service import lock_revision
+
+        # Keep the current-read lock through lookup and User.create's commit.
+        if await lock_revision(session, "authentication") != revision:
+            raise UnauthorizedException(message="SSO configuration changed")
     user = await _resolve_external_user(session, username, expected_source)
     if user is not None:
         return user
+    # Provisioned rather than created by an administrator, so the class a
+    # new user is given has to be named here too: the default.
+    default_class = await default_request_priority_class(session)
     user_info = User(
         kind=PrincipalType.USER,
         name=username,
@@ -259,6 +555,7 @@ async def _resolve_or_provision_external_user(
         is_admin=False,
         is_active=is_active,
         source=expected_source,
+        request_priority_class_id=default_class.id if default_class else None,
     )
     return await User.create(session, user_info)
 
@@ -434,9 +731,33 @@ def _saml_settings(config: Config, *, xml_bytes: Optional[bytes] = None) -> Dict
     }
 
 
+async def _auth_snapshot(
+    request: Request, session: SessionDep
+) -> Tuple[Optional[int], Config]:
+    try:
+        revision, config = await resolve_authentication(
+            session, request.app.state.server_config
+        )
+        if revision is not None:
+            # Release the read transaction before contacting the IdP. Callbacks
+            # lock and recheck this revision before looking up the account.
+            await session.rollback()
+        return revision, config
+    except Exception as exc:
+        # A broken online record must never reactivate another provider.
+        # Driver and validation messages may contain credentials.
+        logger.error("Failed to resolve SSO settings (%s)", type(exc).__name__)
+        raise ServiceUnavailableException(
+            message="SSO configuration unavailable"
+        ) from None
+
+
+# FastAPI caches this dependency for both the sub-router gate and its handler.
+AuthDep = Annotated[Tuple[Optional[int], Config], Depends(_auth_snapshot)]
+
+
 def _provider_gate(provider: AuthProviderEnum):
-    """Build a FastAPI dependency that rejects a request with 400 unless
-    ``provider`` is the active auth provider.
+    """Allow only the active provider. Redirect superseded callbacks to login.
 
     Attached at the sub-router level (see ``oidc_router`` / ``saml_router``
     / ``cas_router``) so every current *and future* route under it is
@@ -452,9 +773,13 @@ def _provider_gate(provider: AuthProviderEnum):
     needless attack surface.
     """
 
-    def _dependency(request: Request) -> None:
-        config: Config = request.app.state.server_config
+    def _dependency(request: Request, snapshot: AuthDep) -> None:
+        revision, config = snapshot
         if config.external_auth_type != provider:
+            if revision is not None and request.url.path.endswith("/callback"):
+                raise HTTPException(
+                    status_code=303, headers={"Location": AUTH_FAILED_LOGIN_URL}
+                )
             raise BadRequestException(message=f"{provider.value} is not configured")
 
     return _dependency
@@ -469,11 +794,75 @@ saml_router = APIRouter(dependencies=[Depends(_provider_gate(AuthProviderEnum.SA
 cas_router = APIRouter(dependencies=[Depends(_provider_gate(AuthProviderEnum.CAS))])
 
 
-async def init_saml_auth(request: Request):
+# Upper bound for a SAML message received through the HTTP-Redirect binding,
+# both as base64 text and once inflated to XML. Real IdP messages stay in the
+# KiB range, and even responses carrying large group lists remain well below
+# 1 MiB. The bound keeps a DEFLATE bomb (about 1000:1) sent by an
+# unauthenticated caller from expanding into gigabytes before any signature
+# is checked.
+SAML_REDIRECT_MESSAGE_MAX_BYTES = 2 * 1024 * 1024
+
+
+def _check_saml_redirect_message_length(value: str) -> None:
+    if len(value) > SAML_REDIRECT_MESSAGE_MAX_BYTES:
+        raise BadRequestException(message="SAML message is too large")
+
+
+def _inflate_saml_redirect_message(value: str) -> bytes:
+    """Decode an HTTP-Redirect binding SAML message (base64 of raw DEFLATE)
+    into XML bytes, refusing oversized input or output.
+
+    Raises:
+        BadRequestException: The encoded message exceeds the size limit.
+        ValueError: The inflated message exceeds the size limit.
+        zlib.error: The decoded bytes are not a complete DEFLATE stream.
+    """
+    _check_saml_redirect_message_length(value)
+    return inflate_data(safe_b64decode(value), max_size=SAML_REDIRECT_MESSAGE_MAX_BYTES)
+
+
+def _check_saml_slo_message_size(query_params) -> None:
+    """Refuse an oversized or repeated HTTP-Redirect Single Logout message
+    before python3-saml sees it.
+
+    ``process_slo`` inflates ``SAMLRequest`` / ``SAMLResponse`` from the
+    query string with an unbounded ``zlib.decompress`` before checking any
+    signature, so the same message is decoded the way the toolkit does it
+    (plain ``base64.b64decode``) and inflated with a bound first. The
+    toolkit only reads the last value of each parameter, so a repeated
+    parameter is refused before any value is inflated.
+
+    Raises:
+        BadRequestException: A message parameter is repeated, or an encoded
+            message exceeds the size limit.
+        ValueError: An inflated message exceeds the size limit.
+    """
+    keys = ("SAMLRequest", "SAMLResponse")
+    for key in keys:
+        if len(query_params.getlist(key)) > 1:
+            raise BadRequestException(message=f"Duplicate {key} parameter")
+    for key in keys:
+        value = query_params.get(key)
+        if value is None:
+            continue
+        _check_saml_redirect_message_length(value)
+        try:
+            decoded = base64.b64decode(value)
+        except ValueError:
+            # The toolkit cannot decode it either, so never inflates it.
+            continue
+        try:
+            inflate_data(decoded, max_size=SAML_REDIRECT_MESSAGE_MAX_BYTES)
+        except zlib.error:
+            # Not a DEFLATE stream: the toolkit falls back to the decoded
+            # bytes, which the length check already bounds.
+            continue
+
+
+async def init_saml_auth(request: Request, config: Config):
     """
     Initialize SAML authentication configuration.
     """
-    config: Config = request.app.state.server_config
     form_data = await request.form()
     req = {
         "http_host": request.client.host,
@@ -484,20 +873,120 @@ async def init_saml_auth(request: Request):
     return OneLogin_Saml2_Auth(req, _saml_settings(config))
 
 
+_SAML_FLOW = "gpustack_saml_state"
+_CAS_FLOW = "gpustack_cas_state"
+
+
+def _session_marker(revision: Optional[int]) -> str:
+    return "true" if revision is None else f"settings.{revision}"
+
+
+def _sign_flow(
+    config: Config, revision: int, nonce: str, issued: Optional[int] = None
+) -> str:
+    # Shared signing key lets a different replica finish the same login.
+    payload = f"settings.{issued or int(time.time())}.{nonce}"
+    message = f"sso-flow:{config.external_auth_type}:{revision}:{payload}"
+    signature = hmac.digest(config.jwt_secret_key.encode(), message.encode(), "sha256")
+    return f"{payload}.{signature.hex()}"
+
+
+def _verify_flow(config: Config, revision: int, flow: Optional[str]) -> str:
+    parts = (flow or "").split(".")
+    if len(parts) == 4 and parts[1].isdigit() and parts[2]:
+        issued = int(parts[1])
+        expected = _sign_flow(config, revision, parts[2], issued)
+        # A different replica may be slightly behind the issuing Server.
+        if -30 <= time.time() - issued <= 600 and hmac.compare_digest(flow, expected):
+            return parts[2]
+    raise UnauthorizedException(message="Invalid or expired SSO state")
+
+
+def _sso_client(config: Config, revision: Optional[int], url: str):
+    if revision is not None:
+        return SSOClient()
+    verify = (
+        False if config.external_auth_insecure_skip_tls_verify else make_ssl_context()
+    )
+    return httpx.AsyncClient(
+        timeout=timeout, verify=verify, trust_env=use_proxy_env_for_url(url)
+    )
+
+
 # SAML login and callback endpoints
 
 
 @saml_router.get("/saml/login")
-async def saml_login(request: Request):
-    auth = await init_saml_auth(request)
-    return RedirectResponse(url=auth.login())
+async def saml_login(request: Request, snapshot: AuthDep):
+    revision, config = snapshot
+    auth = await init_saml_auth(request, config)
+    response = RedirectResponse(url=auth.login())
+    if revision is not None:
+        flow = _sign_flow(config, revision, auth.get_last_request_id())
+        response.set_cookie(
+            _SAML_FLOW, flow, httponly=True, secure=True, samesite="none", max_age=600
+        )
+    return response
 
 
-@saml_router.api_route("/saml/callback", methods=["GET", "POST"])
-@_sso_callback_errors_to_redirect
-async def saml_callback(request: Request, session: SessionDep):
-    logger.debug("Invoke saml callback.")
-    config: Config = request.app.state.server_config
+def _saml_request_bound(
+    auth: OneLogin_Saml2_Auth, request_id: str, response_signed: bool
+) -> bool:
+    if auth.get_last_response_in_response_to() != request_id:
+        return False
+    if response_signed:
+        return True
+
+    # Only the assertion is signed. Use the toolkit's validated, decrypted
+    # assertion and require the binding on every eligible bearer confirmation,
+    # since the toolkit does not expose which one passed its other checks.
+    root = OneLogin_Saml2_XML.to_etree(auth.get_last_response_xml())
+    ns = OneLogin_Saml2_Constants.NSMAP
+    assertion = root.find("saml:Assertion", ns)
+    if (
+        assertion is None
+        or not assertion.get("ID")
+        or assertion.get("ID") != auth.get_last_assertion_id()
+    ):
+        return False
+    confirmations = [
+        data
+        for node in assertion.findall("saml:Subject/saml:SubjectConfirmation", ns)
+        if not node.get("Method")
+        or node.get("Method") == OneLogin_Saml2_Constants.CM_BEARER
+        for data in node.findall("saml:SubjectConfirmationData", ns)
+    ]
+    return bool(confirmations) and all(
+        data.get("InResponseTo") == request_id for data in confirmations
+    )
+
+
+def _process_saml_response(
+    auth: OneLogin_Saml2_Auth, request_id: Optional[str], response_signed: bool
+) -> None:
+    auth.process_response(request_id=request_id)
+    errors = auth.get_errors()
+    if errors:
+        if request_id:
+            raise _SAMLCallbackError("SAML response validation failed")
+        raise UnauthorizedException(
+            message="SAML response validation failed: "
+            + (auth.get_last_error_reason() or ", ".join(errors))
+        )
+    if not auth.is_authenticated():
+        raise _SAMLCallbackError("SAML response is not authenticated")
+    if request_id and not _saml_request_bound(auth, request_id, response_signed):
+        raise _SAMLCallbackError("Invalid SAML response binding")
+
+
+async def _saml_response_attributes(
+    request: Request, config: Config, revision: Optional[int]
+) -> Dict:
+    request_id = None
+    if revision is not None:
+        request_id = _verify_flow(config, revision, request.cookies.get(_SAML_FLOW))
+    elif _SAML_FLOW in request.cookies:
+        raise UnauthorizedException(message="SSO configuration changed")
 
     # Normalise the SAMLResponse to plain base64 (HTTP-POST binding
     # shape) so the OneLogin toolkit can consume it via
@@ -506,7 +995,7 @@ async def saml_callback(request: Request, session: SessionDep):
     # toolkit doesn't unwrap on its own — inflate here and re-encode.
     if request.method == "GET":
         raw = request.query_params.get("SAMLResponse", "")
-        xml_bytes = inflate_data(safe_b64decode(raw))
+        xml_bytes = _inflate_saml_redirect_message(raw)
         saml_response = base64.b64encode(xml_bytes).decode("ascii")
     else:
         form_data = await request.form()
@@ -550,23 +1039,11 @@ async def saml_callback(request: Request, session: SessionDep):
             "get_data": dict(request.query_params),
             "post_data": {"SAMLResponse": saml_response},
         }
-        saml_auth = OneLogin_Saml2_Auth(
-            req, _saml_settings(config, xml_bytes=xml_bytes)
+        settings = _saml_settings(config, xml_bytes=xml_bytes)
+        saml_auth = OneLogin_Saml2_Auth(req, settings)
+        _process_saml_response(
+            saml_auth, request_id, settings["security"].get("wantMessagesSigned", False)
         )
-        saml_auth.process_response()
-
-        errors = saml_auth.get_errors()
-        if errors:
-            # The descriptive reason goes to the server log via the
-            # decorator's ``logger.exception``; the browser only sees
-            # a generic ``auth_failed`` redirect. Prefer the reason
-            # string over the coarse code list when present.
-            raise UnauthorizedException(
-                message="SAML response validation failed: "
-                + (saml_auth.get_last_error_reason() or ", ".join(errors))
-            )
-        if not saml_auth.is_authenticated():
-            raise UnauthorizedException(message="SAML response is not authenticated")
 
         # Collapse ``dict[str, list[str]]`` (what the toolkit returns)
         # into "bare string for single-valued, list for multi-valued"
@@ -579,6 +1056,18 @@ async def saml_callback(request: Request, session: SessionDep):
         }
         attributes["name_id"] = saml_auth.get_nameid()
 
+    return attributes
+
+
+@saml_router.api_route("/saml/callback", methods=["GET", "POST"])
+@_sso_callback_errors_to_redirect
+async def saml_callback(
+    request: Request, session: SessionDep, snapshot: AuthDep = None
+):
+    logger.debug("Invoke saml callback.")
+    revision, config = snapshot or (None, request.app.state.server_config)
+
+    attributes = await _saml_response_attributes(request, config, revision)
     if config.external_auth_name:
         # If external_auth_name is set, use it as username.
         username = get_saml_attributes(config, attributes, config.external_auth_name)
@@ -613,10 +1102,9 @@ async def saml_callback(request: Request, session: SessionDep):
     elif config.external_auth_full_name:
         # external_auth_full_name is set with concat symbol '+'.
         full_name = ' '.join(
-            [
-                get_saml_attributes(config, attributes, v.strip())
-                for v in config.external_auth_full_name.split('+')
-            ]
+            part
+            for field in config.external_auth_full_name.split('+')
+            if (part := get_saml_attributes(config, attributes, field.strip()))
         )
     else:
         full_name = ""
@@ -639,30 +1127,35 @@ async def saml_callback(request: Request, session: SessionDep):
         display_name=full_name or username,
         avatar_url=avatar_url,
         is_active=not config.external_auth_default_inactive,
+        revision=revision,
     )
 
+    await authorize_login(request, session, user)
     await _sync_saml_groups_if_enabled(session, user, attributes, config)
 
     jwt_manager: JWTManager = request.app.state.jwt_manager
     access_token = jwt_manager.create_jwt_token(
-        username=username,
+        username=user.name,
+        user_id=user.id,
     )
     response = RedirectResponse(url='/', status_code=303)
+    if revision is not None:
+        response.delete_cookie(_SAML_FLOW)
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=access_token,
         httponly=True,
-        max_age=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
-        expires=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
+        max_age=jwt_manager.expires_in_seconds,
+        expires=jwt_manager.expires_in_seconds,
         samesite="lax",
         secure=request.url.scheme == "https",
     )
     response.set_cookie(
         key=SSO_LOGIN_COOKIE_NAME,
-        value="true",
+        value=_session_marker(revision),
         httponly=True,
-        max_age=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
-        expires=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
+        max_age=jwt_manager.expires_in_seconds,
+        expires=jwt_manager.expires_in_seconds,
         samesite="lax",
         secure=request.url.scheme == "https",
     )
@@ -671,15 +1164,20 @@ async def saml_callback(request: Request, session: SessionDep):
 
 
 @saml_router.api_route("/saml/logout/callback", methods=["GET", "POST"])
-async def saml_logout_callback(request: Request):
+async def saml_logout_callback(request: Request, snapshot: AuthDep = None):
+    _, config = snapshot or (None, request.app.state.server_config)
     try:
-        auth = await init_saml_auth(request)
+        await _revoke_session_cookie(request)
+    except Exception:
+        logger.exception("Failed to revoke session during SAML logout callback")
+    try:
+        _check_saml_slo_message_size(request.query_params)
+        auth = await init_saml_auth(request, config)
         auth.process_slo(False)
     except Exception:
         pass
     response = RedirectResponse(url="/")
-    response.delete_cookie(key=SESSION_COOKIE_NAME)
-    response.delete_cookie(key=SSO_LOGIN_COOKIE_NAME)
+    _delete_session_cookies(response, request, include_oidc=False)
     return response
 
 
@@ -740,6 +1238,9 @@ async def _sync_oidc_groups_if_enabled(
         session, user.id, AuthProviderEnum.OIDC, group_names
     )
     await session.commit()
+    # The sync may have added or removed groups, and with them routes the
+    # user can reach; the cached accessible-model set no longer holds.
+    await delete_accessible_model_cache(user.id)
 
 
 async def _sync_saml_groups_if_enabled(
@@ -756,6 +1257,9 @@ async def _sync_saml_groups_if_enabled(
         session, user.id, AuthProviderEnum.SAML, group_names
     )
     await session.commit()
+    # The sync may have added or removed groups, and with them routes the
+    # user can reach; the cached accessible-model set no longer holds.
+    await delete_accessible_model_cache(user.id)
 
 
 def _coerce_group_claim(raw) -> List[str]:
@@ -801,21 +1305,38 @@ def _coerce_group_claim(raw) -> List[str]:
 # OIDC login and callback endpoints
 
 
+def _oidc_code_verifier(config: Config, state: str) -> str:
+    # Any replica can recover the verifier from the fresh state. Domain
+    # separation keeps this use of the shared key distinct from session JWTs.
+    if not config.jwt_secret_key:
+        raise ValueError("OIDC PKCE requires a nonempty server signing key")
+    return hmac.new(
+        config.jwt_secret_key.encode(),
+        b"oidc-pkce\x00" + state.encode(),
+        hashlib.sha256,
+    ).hexdigest()
+
+
 @oidc_router.get("/oidc/login")
-async def oidc_login(request: Request):
-    config: Config = request.app.state.server_config
+async def oidc_login(request: Request, snapshot: AuthDep = None):
+    revision, config = snapshot or (None, request.app.state.server_config)
     authorization_endpoint = config.openid_configuration["authorization_endpoint"]
     state = secrets.token_urlsafe(32)
-    params = urlencode(
-        {
-            "response_type": "code",
-            "client_id": config.oidc_client_id,
-            "redirect_uri": config.oidc_redirect_uri,
-            "scope": "openid profile email",
-            "state": state,
-        }
-    )
-    authUrl = f'{authorization_endpoint}?{params}'
+    if revision is not None:
+        state = _sign_flow(config, revision, state)
+    params = {
+        "response_type": "code",
+        "client_id": config.oidc_client_id,
+        "redirect_uri": config.oidc_redirect_uri,
+        "scope": "openid profile email",
+        "state": state,
+    }
+    if config.oidc_pkce:
+        verifier = _oidc_code_verifier(config, state)
+        digest = hashlib.sha256(verifier.encode("ascii")).digest()
+        params["code_challenge"] = base64.urlsafe_b64encode(digest).decode().rstrip("=")
+        params["code_challenge_method"] = "S256"
+    authUrl = f'{authorization_endpoint}?{urlencode(params)}'
 
     response = RedirectResponse(url=authUrl)
     response.set_cookie(
@@ -829,15 +1350,111 @@ async def oidc_login(request: Request):
     return response
 
 
-@oidc_router.get("/oidc/callback")
-@_sso_callback_errors_to_redirect
-async def oidc_callback(request: Request, session: SessionDep):
-    logger.debug("Invoke oidc callback.")
-    config: Config = request.app.state.server_config
-    query = dict(request.query_params)
+async def _exchange_oidc_code(
+    client: httpx.AsyncClient, token_endpoint: str, data: Dict
+) -> Dict:
+    # The provider may echo sensitive form fields in its error description.
+    try:
+        token_res = await client.request("POST", token_endpoint, data=data)
+    except httpx.HTTPError as exc:
+        raise UnauthorizedException(
+            message=f"OIDC token exchange failed ({type(exc).__name__})"
+        ) from None
+    if token_res.status_code != 200:
+        raise UnauthorizedException(
+            message=f"OIDC token exchange failed (HTTP {token_res.status_code})"
+        )
+    return json.loads(token_res.text)
 
+
+def _is_verified_email_claim(value) -> bool:
+    """Return True when an OIDC ``email_verified`` claim explicitly confirms verification."""
+    if value is True:
+        return True
+    return isinstance(value, str) and value.strip().lower() == "true"
+
+
+def _is_verified_entra_email_claim(value) -> bool:
+    """Return True when a Microsoft Entra ``xms_edov`` claim explicitly confirms verification."""
+    if value is True:
+        return True
+    if type(value) is int and value == 1:
+        return True
+    return isinstance(value, str) and value.strip().lower() in ("true", "1")
+
+
+def _validate_oidc_email_verification(user_data: Dict) -> None:
+    """Reject explicitly unverified OIDC email claims.
+
+    When ``email`` is used to identify an account, an explicitly unverified
+    ``email_verified`` or Entra ``xms_edov`` claim must not bind to an existing
+    user. Omitted claims remain accepted for single-tenant IdPs that do not
+    emit them.
+    """
+    if "email_verified" in user_data and not _is_verified_email_claim(
+        user_data["email_verified"]
+    ):
+        raise UnauthorizedException(message="OIDC email claim is not verified")
+    if "xms_edov" in user_data and not _is_verified_entra_email_claim(
+        user_data["xms_edov"]
+    ):
+        raise UnauthorizedException(message="OIDC email claim is not verified")
+
+
+def _extract_jwt_payload_claims(token: Optional[str]) -> Optional[Dict]:
+    """Decode the payload JSON of a compact JWS returned by the token endpoint.
+
+    Used strictly as an additional deny check for unverified email claims on
+    the back-channel ``id_token`` without requiring JWKS verification in
+    default ``userinfo_endpoint`` mode. Returns ``None`` for missing,
+    malformed, or encrypted (JWE) tokens.
+    """
+    if not isinstance(token, str):
+        return None
+    parts = token.split(".")
+    if len(parts) != 3 or not parts[1]:
+        return None
+    try:
+        padded = parts[1] + "=" * (-len(parts[1]) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded))
+    except (ValueError, TypeError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _extract_oidc_username(
+    user_data: Dict, config: Config, id_token: Optional[str] = None
+) -> str:
+    """Resolve the GPUStack username from OIDC claims."""
+    if config.external_auth_name:
+        claim_name = config.external_auth_name
+        username = user_data.get(claim_name)
+    else:
+        # Try common OIDC fields for username if external_auth_name is not set.
+        # Ref: https://openid.net/specs/openid-connect-core-1_0.html#rfc.section.18.1.1
+        for claim_name in ("email", "sub"):
+            candidate = user_data.get(claim_name)
+            if isinstance(candidate, str) and candidate.strip():
+                username = candidate
+                break
+        else:
+            raise UnauthorizedException(message="No valid username found in user data")
+
+    if not isinstance(username, str) or not username.strip():
+        raise UnauthorizedException(message="No valid username found in user data")
+
+    if claim_name == "email":
+        _validate_oidc_email_verification(user_data)
+        id_token_claims = _extract_jwt_payload_claims(id_token)
+        if id_token_claims is not None:
+            _validate_oidc_email_verification(id_token_claims)
+
+    return username
+
+
+def _oidc_state(request: Request, config: Config, revision: Optional[int]) -> str:
     expected_state = request.cookies.get(OIDC_STATE_COOKIE_NAME)
-    received_state = query.get("state")
+    received_state = request.query_params.get("state")
     if (
         not expected_state
         or not received_state
@@ -845,6 +1462,24 @@ async def oidc_callback(request: Request, session: SessionDep):
     ):
         raise UnauthorizedException(message="Invalid OIDC state")
 
+    if revision is not None:
+        _verify_flow(config, revision, expected_state)
+    elif expected_state.startswith("settings."):
+        raise UnauthorizedException(message="SSO configuration changed")
+
+    return expected_state
+
+
+@oidc_router.get("/oidc/callback")
+@_sso_callback_errors_to_redirect
+async def oidc_callback(
+    request: Request, session: SessionDep, snapshot: AuthDep = None
+):
+    logger.debug("Invoke oidc callback.")
+    revision, config = snapshot or (None, request.app.state.server_config)
+    query = dict(request.query_params)
+
+    expected_state = _oidc_state(request, config, revision)
     code = query['code']
     data = {
         "grant_type": "authorization_code",
@@ -853,39 +1488,17 @@ async def oidc_callback(request: Request, session: SessionDep):
         "client_secret": config.oidc_client_secret,
         "redirect_uri": config.oidc_redirect_uri,
     }
+    if config.oidc_pkce:
+        data["code_verifier"] = _oidc_code_verifier(config, expected_state)
     token_endpoint = config.openid_configuration["token_endpoint"]
-    use_proxy_env = use_proxy_env_for_url(token_endpoint)
-    verify = (
-        False if config.external_auth_insecure_skip_tls_verify else make_ssl_context()
-    )
-    async with httpx.AsyncClient(
-        timeout=timeout, verify=verify, trust_env=use_proxy_env
-    ) as client:
+    async with _sso_client(config, revision, token_endpoint) as client:
+        res_data = await _exchange_oidc_code(client, token_endpoint, data)
         try:
-            token_res = await client.request("POST", token_endpoint, data=data)
-            res_data = json.loads(token_res.text)
-            if token_res.status_code != 200:
-                raise BadRequestException(
-                    message=f"Failed to get token, {res_data['error_description']}"
-                )
-
             # Get user data from token or userinfo endpoint
             user_data = await get_oidc_user_data(client, res_data, config)
-
-            if config.external_auth_name:
-                # If external_auth_name is set, use it as username.
-                username = user_data.get(config.external_auth_name)
-            else:
-                # Try common OIDC fields for username if external_auth_name is not set.
-                # Ref: https://openid.net/specs/openid-connect-core-1_0.html#rfc.section.18.1.1
-                for key in ["email", "sub"]:
-                    if key in user_data:
-                        username = user_data[key]
-                        break
-                else:
-                    raise UnauthorizedException(
-                        message="No valid username found in user data"
-                    )
+            username = _extract_oidc_username(
+                user_data, config, id_token=res_data.get("id_token")
+            )
 
             if (
                 config.external_auth_full_name
@@ -906,9 +1519,11 @@ async def oidc_callback(request: Request, session: SessionDep):
                 avatar_url = user_data.get(config.external_auth_avatar_url)
             else:
                 avatar_url = user_data.get("picture", None)
-        except Exception as e:
-            logger.error(f"Get OIDC user info error: {str(e)}")
-            raise UnauthorizedException(message=str(e))
+        except UnauthorizedException:
+            raise
+        except Exception as exc:
+            logger.warning("OIDC user lookup failed (%s)", type(exc).__name__)
+            raise UnauthorizedException(message="OIDC user lookup failed") from None
     user = await _resolve_or_provision_external_user(
         session,
         username,
@@ -916,13 +1531,16 @@ async def oidc_callback(request: Request, session: SessionDep):
         display_name=full_name or username,
         avatar_url=avatar_url,
         is_active=not config.external_auth_default_inactive,
+        revision=revision,
     )
 
+    await authorize_login(request, session, user)
     await _sync_oidc_groups_if_enabled(session, user, user_data, config)
 
     jwt_manager: JWTManager = request.app.state.jwt_manager
     access_token = jwt_manager.create_jwt_token(
-        username=username,
+        username=user.name,
+        user_id=user.id,
     )
     response = RedirectResponse(url='/')
     response.delete_cookie(key=OIDC_STATE_COOKIE_NAME)
@@ -930,8 +1548,8 @@ async def oidc_callback(request: Request, session: SessionDep):
         key=SESSION_COOKIE_NAME,
         value=access_token,
         httponly=True,
-        max_age=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
-        expires=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
+        max_age=jwt_manager.expires_in_seconds,
+        expires=jwt_manager.expires_in_seconds,
         samesite="lax",
         secure=request.url.scheme == "https",
     )
@@ -942,22 +1560,22 @@ async def oidc_callback(request: Request, session: SessionDep):
                 key=OIDC_ID_TOKEN_COOKIE_NAME,
                 value=id_token,
                 httponly=True,
-                max_age=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
-                expires=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
+                max_age=jwt_manager.expires_in_seconds,
+                expires=jwt_manager.expires_in_seconds,
                 samesite="lax",
                 secure=request.url.scheme == "https",
             )
             response.set_cookie(
                 key=SSO_LOGIN_COOKIE_NAME,
-                value="true",
+                value=_session_marker(revision),
                 httponly=True,
-                max_age=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
-                expires=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
+                max_age=jwt_manager.expires_in_seconds,
+                expires=jwt_manager.expires_in_seconds,
                 samesite="lax",
                 secure=request.url.scheme == "https",
             )
-    except Exception as e:
-        logger.warning(f"Failed to set id_token cookie: {str(e)}")
+    except Exception:
+        logger.warning("Failed to set id_token cookie")
     return response
 
 
@@ -997,23 +1615,61 @@ def _add_cas_attribute(
         target[name] = [existing, value]
 
 
+def _cas_flow_service(service: str, flow: str) -> str:
+    # The ticket is bound to this exact service, including the login nonce.
+    from gpustack.utils.url_security import validate_http_url
+
+    try:
+        validate_http_url(
+            service, allowed_schemes=("https",), allow_query=False, allow_fragment=False
+        )
+    except ValueError:
+        raise BadRequestException(message="Invalid CAS callback URL") from None
+    return f"{service}?{_CAS_FLOW}={flow}"
+
+
 def _cas_service_url(request: Request, config: Config) -> str:
     """Build the ``service`` URL sent to the CAS server. The exact
     value must match between ``/login`` and ``serviceValidate``, so
     derive it from one source.
 
-    Preference order: explicit ``cas_callback_url`` override →
-    ``{server_external_url}/<callback path>`` (robust behind a reverse
-    proxy that rewrites Host or terminates TLS) → ``request.url_for``
-    (last-resort derivation from the incoming request, fine for
-    direct-access dev / single-host setups).
+    The value comes strictly from operator configuration: explicit
+    ``cas_callback_url`` override first, otherwise
+    ``{server_external_url}/<callback path>``. Request headers such as
+    ``Host`` or ``X-Forwarded-Host`` are never consulted, so a caller
+    cannot validate a CAS ticket bound to another host against this
+    server.
     """
-    if config.cas_callback_url:
-        return config.cas_callback_url
-    callback_path = request.app.url_path_for("cas_callback")
-    if config.server_external_url:
-        return f"{config.server_external_url.rstrip('/')}{callback_path}"
-    return str(request.url_for("cas_callback"))
+    cas_callback_url = (config.cas_callback_url or "").strip()
+    if cas_callback_url:
+        return cas_callback_url
+    server_external_url = (config.server_external_url or "").strip()
+    if server_external_url:
+        callback_path = request.app.url_path_for("cas_callback")
+        return f"{server_external_url.rstrip('/')}{callback_path}"
+    raise InternalServerErrorException(
+        message=(
+            "CAS authentication requires either 'cas_callback_url' or "
+            "'server_external_url' to be configured."
+        )
+    )
+
+
+def _cas_logout_url(config: Config) -> str:
+    """Build the CAS Single Sign-Out URL using only operator-configured
+    URLs so request headers cannot redirect logout to an untrusted host.
+    """
+    base = config.cas_server_url.rstrip("/")
+    redirect_uri = (config.server_external_url or "").strip()
+    if not redirect_uri:
+        cas_callback_url = (config.cas_callback_url or "").strip()
+        if cas_callback_url:
+            parsed = urlparse(cas_callback_url)
+            if parsed.scheme and parsed.netloc:
+                redirect_uri = f"{parsed.scheme}://{parsed.netloc}/"
+    if redirect_uri:
+        return f"{base}/logout?service={quote(redirect_uri, safe='')}"
+    return f"{base}/logout"
 
 
 async def validate_cas_ticket(
@@ -1042,7 +1698,7 @@ async def validate_cas_ticket(
         f"?ticket={quote(ticket, safe='')}"
         f"&service={quote(service, safe='')}"
     )
-    logger.debug("Validating CAS ticket against %s", validate_url)
+    logger.debug("Validating CAS service ticket")
 
     try:
         response = await client.get(validate_url)
@@ -1050,9 +1706,11 @@ async def validate_cas_ticket(
     except httpx.HTTPStatusError as e:
         raise UnauthorizedException(
             message=f"CAS validation HTTP error: {e.response.status_code}"
-        )
+        ) from None
     except httpx.HTTPError as e:
-        raise UnauthorizedException(message=f"CAS validation request failed: {e}")
+        raise UnauthorizedException(
+            message=f"CAS validation request failed: {type(e).__name__}"
+        ) from None
 
     try:
         # Parse the raw bytes so the XML declaration's ``encoding=``
@@ -1068,16 +1726,26 @@ async def validate_cas_ticket(
         )
         root = etree.fromstring(response.content, parser=parser)
     except etree.XMLSyntaxError as e:
-        raise UnauthorizedException(message=f"Failed to parse CAS response: {e}")
+        line, column = e.position
+        raise UnauthorizedException(
+            message=f"Failed to parse CAS response at line {line}, column {column}"
+        ) from None
 
     success_elem = _cas_find(root, "authenticationSuccess")
     if success_elem is None:
         failure_elem = _cas_find(root, "authenticationFailure")
         if failure_elem is not None:
-            code = failure_elem.get("code", "UNKNOWN")
-            message = (failure_elem.text or "Authentication failed").strip()
+            code = failure_elem.get("code")
+            known_codes = {
+                "INVALID_REQUEST",
+                "INVALID_TICKET",
+                "INVALID_SERVICE",
+                "INTERNAL_ERROR",
+            }
+            # The CAS server's free-form error message can echo the ticket.
+            safe_code = code if code in known_codes else "UNKNOWN"
             raise UnauthorizedException(
-                message=f"CAS authentication failed: {code} - {message}"
+                message=f"CAS authentication failed: {safe_code}"
             )
         raise UnauthorizedException(
             message="CAS authentication failed: invalid response"
@@ -1111,31 +1779,39 @@ async def validate_cas_ticket(
 
 
 @cas_router.get("/cas/login")
-async def cas_login(request: Request):
-    config: Config = request.app.state.server_config
+async def cas_login(request: Request, snapshot: AuthDep = None):
+    revision, config = snapshot or (None, request.app.state.server_config)
     service = _cas_service_url(request, config)
     base = config.cas_server_url.rstrip("/")
-    return RedirectResponse(url=f"{base}/login?service={quote(service, safe='')}")
+    if revision is not None:
+        flow = _sign_flow(config, revision, secrets.token_urlsafe(32))
+        service = _cas_flow_service(service, flow)
+    response = RedirectResponse(url=f"{base}/login?service={quote(service, safe='')}")
+    if revision is not None:
+        response.set_cookie(_CAS_FLOW, flow, httponly=True, secure=True, max_age=600)
+    return response
 
 
 @cas_router.get("/cas/callback")
 @_sso_callback_errors_to_redirect
-async def cas_callback(request: Request, session: SessionDep):
+async def cas_callback(request: Request, session: SessionDep, snapshot: AuthDep = None):
     logger.debug("Invoke CAS callback.")
-    config: Config = request.app.state.server_config
+    revision, config = snapshot or (None, request.app.state.server_config)
 
     ticket = request.query_params.get("ticket")
     if not ticket:
         raise BadRequestException(message="Missing CAS ticket parameter")
 
     service = _cas_service_url(request, config)
-    use_proxy_env = use_proxy_env_for_url(config.cas_server_url)
-    verify = (
-        False if config.external_auth_insecure_skip_tls_verify else make_ssl_context()
-    )
-    async with httpx.AsyncClient(
-        timeout=timeout, verify=verify, trust_env=use_proxy_env
-    ) as client:
+    flow = request.query_params.get(_CAS_FLOW)
+    if revision is not None:
+        _verify_flow(config, revision, flow)
+        if not hmac.compare_digest(request.cookies.get(_CAS_FLOW, ""), flow):
+            raise UnauthorizedException(message="Invalid CAS state")
+        service = _cas_flow_service(service, flow)
+    elif flow:
+        raise UnauthorizedException(message="SSO configuration changed")
+    async with _sso_client(config, revision, config.cas_server_url) as client:
         user_data = await validate_cas_ticket(client, ticket, service, config)
 
     def _first(value):
@@ -1167,37 +1843,40 @@ async def cas_callback(request: Request, session: SessionDep):
     if config.cas_avatar_attribute:
         avatar_url = _first(user_data.get(config.cas_avatar_attribute))
 
-    # The JWT is keyed by ``username``; CAS has no group-sync step
-    # that would need the principal row, so the helper's return value
-    # is discarded once the resolve-or-provision side effects have
-    # run.
-    await _resolve_or_provision_external_user(
+    user = await _resolve_or_provision_external_user(
         session,
         username,
         AuthProviderEnum.CAS,
         display_name=full_name or username,
         avatar_url=avatar_url,
         is_active=not config.external_auth_default_inactive,
+        revision=revision,
     )
 
+    await authorize_login(request, session, user)
     jwt_manager: JWTManager = request.app.state.jwt_manager
-    access_token = jwt_manager.create_jwt_token(username=username)
+    access_token = jwt_manager.create_jwt_token(
+        username=user.name,
+        user_id=user.id,
+    )
     response = RedirectResponse(url="/")
+    if revision is not None:
+        response.delete_cookie(_CAS_FLOW)
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=access_token,
         httponly=True,
-        max_age=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
-        expires=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
+        max_age=jwt_manager.expires_in_seconds,
+        expires=jwt_manager.expires_in_seconds,
         samesite="lax",
         secure=request.url.scheme == "https",
     )
     response.set_cookie(
         key=SSO_LOGIN_COOKIE_NAME,
-        value="true",
+        value=_session_marker(revision),
         httponly=True,
-        max_age=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
-        expires=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
+        max_age=jwt_manager.expires_in_seconds,
+        expires=jwt_manager.expires_in_seconds,
         samesite="lax",
         secure=request.url.scheme == "https",
     )
@@ -1216,24 +1895,112 @@ async def login(
     password: Annotated[str, Form()] = "",
 ):
     user = await authenticate_user(session, username, password)
+    await authorize_login(request, session, user)
     jwt_manager: JWTManager = request.app.state.jwt_manager
     access_token = jwt_manager.create_jwt_token(
         username=user.name,
+        user_id=user.id,
     )
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=access_token,
         httponly=True,
-        max_age=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
-        expires=envs.JWT_TOKEN_EXPIRE_MINUTES * 60,
+        max_age=jwt_manager.expires_in_seconds,
+        expires=jwt_manager.expires_in_seconds,
         samesite="lax",
         secure=request.url.scheme == "https",
     )
 
 
+_REVOCATION_EXPIRY_MARGIN = timedelta(minutes=5)
+
+
+async def _revoke_session_cookie(request: Request) -> None:
+    """Record a valid, non-expired session cookie in the revocation table.
+
+    Invalid, malformed, or already-expired cookies are ignored without writing
+    to the database. Retention extends past ``max(token_exp, now + expires_delta)``
+    with a small margin so in-flight renewals and cross-node clock skew do not
+    outlive the revocation record before cleanup runs.
+    """
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if not isinstance(token, str) or not token:
+        return
+    app = getattr(request, "app", None)
+    jwt_manager = getattr(getattr(app, "state", None), "jwt_manager", None)
+    if not isinstance(jwt_manager, JWTManager):
+        return
+    try:
+        payload = jwt_manager.decode_jwt_token(token)
+    except Exception:
+        return
+    if parse_session_jwt_claims(payload) is None:
+        return
+
+    now = datetime.now(timezone.utc)
+    exp = payload.get("exp")
+    if isinstance(exp, (int, float)):
+        token_exp = datetime.fromtimestamp(exp, tz=timezone.utc)
+    else:
+        token_exp = now
+    revoke_until = (
+        max(token_exp, now + jwt_manager.expires_delta) + _REVOCATION_EXPIRY_MARGIN
+    )
+    revocation_key = session_revocation_key(payload, token)
+    await RevokedSessionService().revoke(revocation_key, revoke_until)
+
+
+def _delete_session_cookies(
+    response: Response, request: Request, *, include_oidc: bool = True
+) -> None:
+    secure = getattr(getattr(request, "url", None), "scheme", None) == "https"
+    cookie_names = [SESSION_COOKIE_NAME]
+    if include_oidc:
+        cookie_names.append(OIDC_ID_TOKEN_COOKIE_NAME)
+    cookie_names.append(SSO_LOGIN_COOKIE_NAME)
+    for name in cookie_names:
+        response.delete_cookie(
+            key=name,
+            httponly=True,
+            samesite="lax",
+            secure=secure,
+        )
+
+
 @router.post("/logout")
-async def logout(request: Request):
-    config: Config = request.app.state.server_config
+async def logout(request: Request, session: SessionDep):
+    try:
+        await _revoke_session_cookie(request)
+    except Exception:
+        logger.exception("Failed to revoke session on logout")
+        resp = JSONResponse(
+            status_code=500,
+            content=ErrorResponse(
+                code=500,
+                reason="InternalServerError",
+                message="Failed to terminate session",
+            ).model_dump(),
+        )
+        _delete_session_cookies(resp, request, include_oidc=True)
+        return resp
+
+    sso_login = request.cookies.get(SSO_LOGIN_COOKIE_NAME)
+    external_logout_url = None
+    if sso_login:
+        try:
+            revision, config = await _auth_snapshot(request, session)
+            if sso_login == _session_marker(revision):
+                external_logout_url = await _external_logout(request, config)
+        except ServiceUnavailableException:
+            # Always clear local session cookies, even if the IdP is unavailable.
+            pass
+    content = json.dumps({"logout_url": external_logout_url}) if sso_login else ""
+    resp = Response(content=content, media_type="application/json")
+    _delete_session_cookies(resp, request, include_oidc=True)
+    return resp
+
+
+async def _external_logout(request: Request, config: Config) -> Optional[str]:
     external_logout_url = None
     if (
         config.external_auth_type == AuthProviderEnum.OIDC
@@ -1255,7 +2022,7 @@ async def logout(request: Request):
             )
     elif config.external_auth_type == AuthProviderEnum.SAML:
         try:
-            auth = await init_saml_auth(request)
+            auth = await init_saml_auth(request, config)
             redirect_uri = str(config.server_external_url or request.base_url)
             params = {}
             if config.external_auth_post_logout_redirect_key:
@@ -1264,22 +2031,14 @@ async def logout(request: Request):
             query = urlencode({k: v for k, v in params.items() if v})
             if query:
                 external_logout_url += f"&{query}"
-        except Exception as e:
-            logger.error(f"Failed to get SAML logout url: {str(e)}")
+        except Exception:
+            logger.error("Failed to get SAML logout url")
             external_logout_url = None
     elif config.external_auth_type == AuthProviderEnum.CAS and config.cas_server_url:
         # CAS Single Sign-Out: the browser hits ``{cas}/logout?service=…``
         # which terminates the CAS session and bounces back to ``service``.
-        base = config.cas_server_url.rstrip("/")
-        redirect_uri = str(config.server_external_url or request.base_url)
-        external_logout_url = f"{base}/logout?service={quote(redirect_uri, safe='')}"
-    sso_login = request.cookies.get(SSO_LOGIN_COOKIE_NAME)
-    content = json.dumps({"logout_url": external_logout_url}) if sso_login else ""
-    resp = Response(content=content, media_type="application/json")
-    resp.delete_cookie(key=SESSION_COOKIE_NAME)
-    resp.delete_cookie(key=OIDC_ID_TOKEN_COOKIE_NAME)
-    resp.delete_cookie(key=SSO_LOGIN_COOKIE_NAME)
-    return resp
+        external_logout_url = _cas_logout_url(config)
+    return external_logout_url
 
 
 @router.post("/update-password")
@@ -1310,8 +2069,10 @@ _EXTERNAL_AUTH_PROVIDERS = (
 
 
 @router.get("/config")
-async def get_auth_config(request: Request, session: SessionDep):
-    config: Config = request.app.state.server_config
+async def get_auth_config(
+    request: Request, session: SessionDep, snapshot: AuthDep = None
+):
+    revision, config = snapshot or (None, request.app.state.server_config)
 
     external_auth = None
     auth_type = config.external_auth_type
@@ -1327,9 +2088,17 @@ async def get_auth_config(request: Request, session: SessionDep):
             # "" / "   " would otherwise render a nameless button.
             "display_name": (config.external_auth_provider_name or "").strip() or None,
         }
+        # Check the browser's scheme in the console. A TLS-terminating proxy
+        # may connect to the Server over HTTP even for a secure login.
+        if revision is not None and auth_type in (
+            AuthProviderEnum.SAML,
+            AuthProviderEnum.CAS,
+        ):
+            external_auth["requires_https"] = True
 
     req_dict = {
         "external_auth": external_auth,
+        "scheduler_validation": getattr(config, "scheduler_validation", None),
         # Deprecated: per-provider booleans kept for UI bundles that
         # pre-date the data-driven ``external_auth`` field. Only the
         # providers that were already public are exposed here — newer
@@ -1395,7 +2164,11 @@ def _get_initial_password_command(config: Config) -> Optional[str]:
         )
         return f"kubectl exec {pod_name} -n {namespace} -- cat {initial_password_file}"
     elif Path("/.dockerenv").exists():
-        return f"docker exec <container_name_or_id> cat {initial_password_file}"
+        # Use the Compose service's container name. Docker does not expose
+        # the name to the container and its hostname can be an internal ID.
+        return shlex.join(
+            ["docker", "exec", "gpustack-server", "cat", str(initial_password_file)]
+        )
     return f"cat {initial_password_file}"
 
 
