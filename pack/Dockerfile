@@ -601,7 +601,8 @@ EOF
 
 ## Install GPUStack
 
-ARG UI_DOWNLOAD=false
+ARG GIT_COMMIT
+ARG VERSION
 
 # Helm is a build dependency, not a runtime one: hack/install.sh packages the
 # GPUStack chart into the UI's static tree, which the server then serves to a
@@ -619,7 +620,7 @@ RUN --mount=type=cache,target=/root/.cache \
     export UV_NO_CACHE=0
     export UV_SYSTEM_PYTHON=1
     export UV_LINK_MODE=copy
-    export UI_DOWNLOAD=${UI_DOWNLOAD}
+    export GPUSTACK_BUILD_COMMIT="${GIT_COMMIT}"
 
     # Build GPUStack with runtime dependencies. The docs stage installs its own.
     cd /workspace/gpustack \

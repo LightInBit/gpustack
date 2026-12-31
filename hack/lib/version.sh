@@ -25,6 +25,13 @@ function gpustack::version::get_version_vars() {
   GIT_COMMIT="unknown"
   GIT_VERSION="unknown"
 
+  # The isolated build tree has no .git directory. Use its source revision.
+  if [[ ! -e "${ROOT_DIR}/.git" && "${GPUSTACK_BUILD_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]]; then
+    GIT_COMMIT="${GPUSTACK_BUILD_COMMIT}"
+    GIT_VERSION="${VERSION:-v0.0.0}"
+    return
+  fi
+
   # get the git tree state if the source was exported through git archive.
   # shellcheck disable=SC2016,SC2050
   if [[ '$Format:%%$' == "%" ]]; then
@@ -69,10 +76,6 @@ function gpustack::version::get_version_vars() {
     # specify to v0.0.0 if the tree is dirty.
     if [[ "${GIT_TREE_STATE:-dirty}" == "dirty" ]]; then
       echo "GIT Tree is dirty"
-      echo "======= GIT STATUS ======="
-      git status --short
-      echo "======= GIT DIFF ======="
-      git --no-pager diff
       GIT_VERSION="v0.0.0"
     elif ! [[ "${GIT_VERSION}" =~ ^v([0-9]+)\.([0-9]+)(\.[0-9]+)?(-?[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
       GIT_VERSION="v0.0.0"

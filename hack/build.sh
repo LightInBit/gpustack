@@ -39,7 +39,9 @@ function set_version() {
 function restore_version_file() {
   local version_file="${ROOT_DIR}/gpustack/__init__.py"
   local pyproject_file="${ROOT_DIR}/pyproject.toml"
-  git checkout -- "${version_file}" "${pyproject_file}"
+  cp "${backup}/__init__.py" "${version_file}"
+  cp "${backup}/pyproject.toml" "${pyproject_file}"
+  rm -r "${backup}"
 }
 
 #
@@ -47,8 +49,11 @@ function restore_version_file() {
 #
 
 gpustack::log::info "+++ BUILD +++"
+bash "${ROOT_DIR}/hack/ui.sh" ui-ensure
 prepare_dependencies
+backup="$(mktemp -d)"
+cp "${ROOT_DIR}/gpustack/__init__.py" "${ROOT_DIR}/pyproject.toml" "${backup}/"
+trap restore_version_file EXIT
 set_version
 build
-restore_version_file
 gpustack::log::info "--- BUILD ---"

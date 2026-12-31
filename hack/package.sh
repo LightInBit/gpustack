@@ -13,7 +13,6 @@ PACKAGE_ARCH=${PACKAGE_ARCH:-$(uname -m | sed 's/aarch64/arm64/' | sed 's/x86_64
 PACKAGE_TAG=${PACKAGE_TAG:-dev}
 PACKAGE_WITH_CACHE=${PACKAGE_WITH_CACHE:-true}
 PACKAGE_PUSH=${PACKAGE_PUSH:-false}
-PACKAGE_UI_DOWNLOAD=${PACKAGE_UI_DOWNLOAD:-false}
 
 function pack() {
     if ! command -v docker &>/dev/null; then
@@ -40,9 +39,18 @@ function pack() {
             --bootstrap
     fi
 
-    LABELS=("org.opencontainers.image.source=https://github.com/gpustack/gpustack" "org.opencontainers.image.version=main" "org.opencontainers.image.revision=$(git rev-parse HEAD 2>/dev/null || echo "unknown")" "org.opencontainers.image.created=$(date +"%Y-%m-%dT%H:%M:%S.%s")");
+    LABELS=(
+        "org.opencontainers.image.source=https://github.com/LightInBit/gpustack"
+        "org.opencontainers.image.version=${PACKAGE_TAG}"
+        "org.opencontainers.image.revision=${GIT_COMMIT}"
+        "org.opencontainers.image.created=$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+    )
     TAG="${PACKAGE_NAMESPACE}/${PACKAGE_REPOSITORY}:${PACKAGE_TAG}"
     EXTRA_ARGS=()
+    if [[ -n "${GPUSTACK_UI_COMMIT_ID:-}" ]]; then
+        EXTRA_ARGS+=("--build-arg" "VERSION=${GIT_VERSION}")
+        LABELS+=("ai.gpustack.ui.revision=${GPUSTACK_UI_COMMIT_ID}")
+    fi
 	if [[ "${PACKAGE_WITH_CACHE}" == "true" ]]; then
 		EXTRA_ARGS+=("--cache-from=type=registry,ref=gpustack/build-cache:gpustack-main")
 	fi
@@ -66,7 +74,6 @@ function pack() {
         --shm-size 16G \
         --progress plain \
         --build-arg "GPUSTACK_RUNTIME_DOCKER_MIRRORED_NAME_FILTER_LABELS=$(printf "%s;" "${LABELS[@]}")" \
-        --build-arg "UI_DOWNLOAD=${PACKAGE_UI_DOWNLOAD}" \
         --build-arg "GIT_COMMIT=${GIT_COMMIT}" \
         "${EXTRA_ARGS[@]}" \
         "${ROOT_DIR}"
@@ -74,5 +81,6 @@ function pack() {
 }
 
 gpustack::log::info "+++ PACKAGE +++"
+bash "${ROOT_DIR}/hack/ui.sh" ui-ensure
 pack
 gpustack::log::info "--- PACKAGE ---"

@@ -14,3 +14,6 @@ dist/
 # Offline docs are built in their own stage.
 gpustack/help/
 mkdocs.offline.generated.yml
+
+.env.dev
+.venv/

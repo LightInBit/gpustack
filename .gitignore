@@ -160,8 +160,7 @@ __pycache__/
 
 # GPUStack related
 */third_party/bin
-gpustack/ui/tmp/
-gpustack/ui/static/charts/
+*/ui/
 # Narrower than the pattern above on purpose: `*/help/` would also swallow a
 # docs/help/ section if anyone ever adds one.
 /gpustack/help/
@@ -185,3 +184,5 @@ charts/gpustack-chart/Chart.lock
 # avoid ignoring var in rootfs
 !/pack/rootfs/var
 !/pack/rootfs/var/**
+
+/.env.dev

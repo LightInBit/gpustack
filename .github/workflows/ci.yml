@@ -99,6 +99,7 @@ jobs:
           make test
 
   build:
+    if: github.repository != 'LightInBit/gpustack'
     needs: [lint, test]
     timeout-minutes: 15
     runs-on: ubuntu-latest

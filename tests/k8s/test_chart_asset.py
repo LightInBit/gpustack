@@ -39,9 +39,8 @@ def test_install_script_writes_where_the_asset_is_expected():
         f"hack/install.sh does not write the chart to gpustack/ui/{target}; "
         "the packaged chart would not be served"
     )
-    # Ordering matters as much as the path: download_ui removes the whole ui
-    # directory, so packaging has to come after it.
-    assert script.index("download_ui\n") < script.index("package_chart\n")
+    # The chart must land in the final console tree.
+    assert script.index("prepare_ui\n") < script.index("package_chart\n")
 
 
 def test_the_windows_build_packages_the_chart_too():
@@ -57,7 +56,7 @@ def test_the_windows_build_packages_the_chart_too():
     assert (
         f"gpustack/ui/{target}" in script
     ), f"hack/windows/install.ps1 does not write the chart to gpustack/ui/{target}"
-    # Same ordering constraint as the Unix path: Get-UI removes that directory.
+    # The chart must land in the final console tree.
     assert script.index("Get-UI\n") < script.index("Package-Chart\n")
 
 

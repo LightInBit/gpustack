@@ -10,7 +10,6 @@ from starlette.exceptions import HTTPException
 from starlette.routing import Mount
 from starlette.testclient import TestClient
 
-import gpustack
 from gpustack.routes import ui as ui_routes
 from gpustack.routes.ui import (
     CACHE_FOREVER,
@@ -35,11 +34,6 @@ HELP_JA_PAGE = "<html>オフラインインストール</html>".encode()
 # MkDocs emits this for the search plugin, with a .gz beside it in the offline
 # build: a plain file whose URL has no directory form.
 SEARCH_INDEX = b'{"docs": []}\n' * 500
-
-# `hack/install.sh` downloads this, and skips it when UI_DOWNLOAD=false, so a
-# checkout can legitimately lack it. Only the test that builds the real app
-# needs it.
-UI_DIR = Path(gpustack.__file__).parent / "ui"
 
 
 @pytest.fixture
@@ -393,11 +387,7 @@ def test_cache_control_for(path, expected):
     assert cache_control_for(path) == expected
 
 
-@pytest.mark.skipif(
-    not UI_DIR.is_dir(),
-    reason="UI assets not downloaded; create_app requires gpustack/ui",
-)
-def test_static_mount_is_not_shadowed_by_the_docs_mount(config):
+def test_static_mount_is_not_shadowed_by_the_docs_mount(config, tmp_path, monkeypatch):
     """``/static`` must resolve to our mount, not fastapi_cdn_host's.
 
     ``patch_docs`` auto-mounts a plain ``StaticFiles`` at ``/static`` unless
@@ -411,6 +401,8 @@ def test_static_mount_is_not_shadowed_by_the_docs_mount(config):
 
     from gpustack.server.app import create_app
 
+    _write_package_tree(tmp_path, with_help=False)
+    monkeypatch.setattr("gpustack.routes.ui.PACKAGE_DIR", str(tmp_path))
     app = create_app(config)
     static_mounts = [
         route

@@ -1,1 +1,0 @@
-"use strict";(self.webpackChunk=self.webpackChunk||[]).push([[3848],{33848:function(l,n,t){t.r(n),t.d(n,{default:function(){return E}});var e=t(75271),u=t(95936);function E(){const c=(0,u.useOutletContext)();return e.createElement(u.Outlet,{context:c})}}}]);

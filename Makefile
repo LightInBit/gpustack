@@ -32,7 +32,18 @@ else
 	powershell -NoProfile -ExecutionPolicy Bypass "$(curr_dir)/$(SCRIPT_DIR)/$(TARGET_NAME)$(SCRIPT_EXT) $(rest_args)"
 endif
 
+ifneq ($(OS),Windows_NT)
+integration_targets := dev-install dev dev-server dev-ui ui-ensure ui-build ui-sync ui-lock build-all package-all
+.PHONY: $(integration_targets)
+$(integration_targets):
+	@$(curr_dir)/hack/ui.sh $@
+endif
+
 help:
+	#   * [dev] make dev-install, prepare both repositories. make dev, dev-server or dev-ui to start.
+	#   * [dev] make ui-ensure, initialize missing UI. make ui-build, build dist. make ui-sync, import dist. make ui, do both.
+	#   * [dev] make ui-lock, pin the current clean frontend commit in ui.lock.
+	#   * [build] make build-all or package-all, build a wheel or image with local UI.
 	#
 	# Usage:
 	#

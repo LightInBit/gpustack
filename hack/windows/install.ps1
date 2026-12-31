@@ -25,78 +25,15 @@ function Install-Dependency {
 }
 
 function Get-UI {
-    if ($env:UI_DOWNLOAD -ne "true") {
-        GPUStack.Log.Info "skipping UI assets download"
-        return
-    }
-
-    $defaultTag = "latest"
-    $uiPath = Join-Path -Path $ROOT_DIR -ChildPath "gpustack/ui"
-    $tmpPath = Join-Path -Path $uiPath -ChildPath "tmp"
-    $tmpUIPath = Join-Path -Path $tmpPath -ChildPath "ui"
-    $tag = "latest"
-
-    if ($GIT_VERSION -ne "v0.0.0") {
-        $tag = $GIT_VERSION
-    }
-
-    $null = Remove-Item -Recurse -Force $uiPath -ErrorAction Ignore
-    $null = New-Item -ItemType Directory -Path $tmpUIPath
-
-    GPUStack.Log.Info "downloading '$tag' UI assets"
-
+    Push-Location $ROOT_DIR
     try {
-        $tmpFile = "$tmpPath/ui.tar.gz"
-        $url = "https://gpustack-ui-1303613262.cos.accelerate.myqcloud.com/releases/$tag.tar.gz"
-        DownloadWithRetries -url $url -outFile $tmpFile -maxRetries 3
-
-        # For git action's bug, can't use tar directly.
-        # https://github.com/julia-actions/setup-julia/issues/205
-        & "$env:WINDIR/System32/tar" -xzf "$tmpPath/ui.tar.gz" -C "$tmpUIPath"
-    }
-    catch {
-        GPUStack.Log.Fatal "failed to download '$tag' UI archive: $($_.Exception.Message)"
-
-        if (-eq $tag $defaultTag) {
-            return
-        }
-
-        GPUStack.Log.Warn "failed to download '$tag' UI archive, fallback to '$defaultTag' UI archive"
-
-        try {
-            $tmpFile = "$tmpPath/ui.tar.gz"
-            $url = "https://gpustack-ui-1303613262.cos.accelerate.myqcloud.com/releases/$defaultTag.tar.gz"
-            DownloadWithRetries -url $url -outFile $tmpFile -maxRetries 3
-            tar -xzf $tmpFile -C "$tmpUIPath"
-        }
-        catch {
-            GPUStack.Log.Fatal "failed to download '$defaultTag' UI archive: : $($_.Exception.Message)"
+        uv run python -m hack.ui ui-ensure
+        if ($LASTEXITCODE -ne 0) {
+            GPUStack.Log.Fatal "failed to initialize the console."
         }
     }
-
-    Copy-Item -Path "$tmpUIPath/dist/*" -Destination $uiPath -Recurse
-    Remove-Item -Recurse -Force $tmpUIPath -ErrorAction Ignore
-}
-
-function DownloadWithRetries {
-    param (
-        [string]$url,
-        [string]$outFile,
-        [int]$maxRetries = 3
-    )
-
-    for ($i = 1; $i -le $maxRetries; $i++) {
-        try {
-            GPUStack.Log.Info "Attempting to download from $url (Attempt $i of $maxRetries)"
-            Invoke-WebRequest -Uri $url -OutFile $outFile -ErrorAction Stop
-            return
-        }
-        catch {
-            GPUStack.Log.Warn "Download attempt $i failed: $($_.Exception.Message)"
-            if ($i -eq $maxRetries) {
-                throw $_
-            }
-        }
+    finally {
+        Pop-Location
     }
 }
 
@@ -106,7 +43,7 @@ function Package-Chart {
     # Without this the wheel builds and installs cleanly and then refuses every
     # manifest request, since `chart_available()` finds nothing to serve.
     #
-    # After Get-UI, never before: that step removes the whole ui directory.
+    # Assemble the console before packaging the chart.
     if ($env:CHART_PACKAGE -eq "false") {
         GPUStack.Log.Info "skipping Helm chart packaging"
         return

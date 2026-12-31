@@ -1,0 +1,94 @@
+name: Integrated build
+
+on:
+  push:
+    branches: [dev, main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      ui_sha:
+        description: Frontend commit for a dev build (defaults to frontend dev)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'LightInBit/gpustack'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: gpustack
+          persist-credentials: false
+      - name: Select frontend revision
+        id: ui
+        env:
+          REQUESTED_SHA: ${{ inputs.ui_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/heads/dev && -z "$REQUESTED_SHA" ]]; then
+            echo "ref=dev" >> "$GITHUB_OUTPUT"
+          else
+            ref=$(cat gpustack/ui.lock)
+            if [[ "$GITHUB_REF" == refs/heads/dev ]]; then ref="$REQUESTED_SHA"; fi
+            if [[ ! "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::Expected a full frontend commit SHA"
+              exit 1
+            fi
+            echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        with:
+          repository: LightInBit/gpustack-ui
+          ref: ${{ steps.ui.outputs.ref }}
+          path: gpustack-ui
+          token: ${{ secrets.UI_REPO_TOKEN || github.token }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: gpustack-ui/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: gpustack-ui/.nvmrc
+          cache: pnpm
+          cache-dependency-path: gpustack-ui/pnpm-lock.yaml
+      - name: Assemble console and build wheel
+        working-directory: gpustack
+        run: |
+          set -euo pipefail
+          ui_sha=$(git -C ../gpustack-ui rev-parse HEAD)
+          echo "UI_SHA=$ui_sha" >> "$GITHUB_ENV"
+          echo "Backend $GITHUB_SHA / UI $ui_sha" >> "$GITHUB_STEP_SUMMARY"
+          version=v0.0.0
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then version="$GITHUB_REF_NAME"; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          make ui
+          VERSION="$version" make build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: integrated-wheel
+          path: gpustack/dist/*.whl
+          if-no-files-found: error
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: gpustack
+          file: gpustack/pack/Dockerfile
+          push: false
+          build-args: |
+            GIT_COMMIT=${{ github.sha }}
+            VERSION=${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            ai.gpustack.ui.revision=${{ env.UI_SHA }}

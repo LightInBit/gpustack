@@ -22,42 +22,13 @@ function download_deps() {
   fi
 }
 
-function download_ui() {
-  if [[ "${UI_DOWNLOAD:-false}" != "true" ]]; then
-    gpustack::log::info "skipping UI assets download"
+function prepare_ui() {
+  if [[ "${DEPS_ONLY:-false}" == "true" ]]; then
+    # API tests mount these directories without fetching private frontend code.
+    mkdir -p "${ROOT_DIR}/gpustack/ui/"{css,js,static}
     return
   fi
-
-  local default_tag="latest"
-  local ui_path="${ROOT_DIR}/gpustack/ui"
-  local tmp_ui_path="${ui_path}/tmp"
-  local tag="latest"
-
-  if [[ "${GIT_VERSION}" != "v0.0.0" ]]; then
-    tag="${GIT_VERSION}"
-  fi
-
-  rm -rf "${ui_path}"
-  mkdir -p "${tmp_ui_path}/ui"
-
-  gpustack::log::info "downloading '${tag}' UI assets"
-
-  if ! curl --retry 3 --retry-connrefused --retry-delay 3 -sSfL "https://gpustack-ui-1303613262.cos.accelerate.myqcloud.com/releases/${tag}.tar.gz" 2>/dev/null |
-    tar -xzf - --directory "${tmp_ui_path}/ui" 2>/dev/null; then
-
-    if [[ "${tag:-}" =~ ^v([0-9]+)\.([0-9]+)(\.[0-9]+)?(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
-      gpustack::log::fatal "failed to download '${tag}' ui archive"
-    fi
-
-    gpustack::log::warn "failed to download '${tag}' ui archive, fallback to '${default_tag}' ui archive"
-    if ! curl --retry 3 --retry-connrefused --retry-delay 3 -sSfL "https://gpustack-ui-1303613262.cos.accelerate.myqcloud.com/releases/${default_tag}.tar.gz" |
-      tar -xzf - --directory "${tmp_ui_path}/ui" 2>/dev/null; then
-      gpustack::log::fatal "failed to download '${default_tag}' ui archive"
-    fi
-  fi
-  cp -a "${tmp_ui_path}/ui/dist/." "${ui_path}"
-
-  rm -rf "${tmp_ui_path}"
+  bash "${ROOT_DIR}/hack/ui.sh" ui-ensure
 }
 
 # Copy extra static files to ui including catalog icons
@@ -65,6 +36,7 @@ function copy_extra_static() {
   local extra_static_path="${ROOT_DIR}/static"
   local ui_static_path="${ROOT_DIR}/gpustack/ui/static"
   if [ -d "${extra_static_path}" ]; then
+    mkdir -p "${ui_static_path}"
     cp -a "${extra_static_path}/." "${ui_static_path}"
   fi
 }
@@ -75,8 +47,7 @@ function copy_extra_static() {
 # bootstrap Job at that URL, which is why this is a build dependency and not a
 # release-only step — a wheel without it hands out a manifest that 404s.
 #
-# Runs after copy_extra_static, never before: download_ui does `rm -rf` on the
-# whole ui directory, so anything written there earlier is lost.
+# Package after the frontend and catalog assets have been assembled.
 #
 # The chart's version and appVersion are left alone: the values file the server
 # generates names every image explicitly, so the chart's defaults never decide
@@ -146,7 +117,7 @@ function package_chart() {
 
 gpustack::log::info "+++ DEPENDENCIES +++"
 download_deps
-download_ui
+prepare_ui
 copy_extra_static
 package_chart
 gpustack::log::info "--- DEPENDENCIES ---"
