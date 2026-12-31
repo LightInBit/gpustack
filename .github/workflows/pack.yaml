@@ -198,6 +198,11 @@ jobs:
         with:
           username: ${{ env.INPUT_USERNAME }}
           password: ${{ env.INPUT_PASSWORD }}
+      - name: Prepare console outside the image build
+        uses: ./.github/actions/prepare-console
+        with:
+          token: ${{ secrets.UI_REPO_TOKEN || github.token }}
+
       - name: Build
         id: build
         uses: docker/build-push-action@v6

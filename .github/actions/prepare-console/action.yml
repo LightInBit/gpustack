@@ -1,0 +1,30 @@
+name: Prepare pinned console
+description: Supply the frontend build before packaging a clean backend checkout.
+inputs:
+  token:
+    description: Read access to the console repository
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: pin
+      shell: bash
+      run: |
+        ref=$(cat ui.lock)
+        if [[ ! "$ref" =~ ^[0-9a-f]{40}$ ]]; then exit 1; fi
+        echo "sha=$ref" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@v4
+      with:
+        repository: LightInBit/gpustack-ui
+        ref: ${{ steps.pin.outputs.sha }}
+        path: .cache/console
+        token: ${{ inputs.token }}
+        persist-credentials: false
+    - uses: actions/setup-node@v4
+      with:
+        node-version-file: .cache/console/.nvmrc
+    - shell: bash
+      run: |
+        checkout="$(mktemp -d "$RUNNER_TEMP/gpustack-ui.XXXXXXXX")"
+        mv .cache/console "$checkout/source"
+        UI_DIR="$checkout/source" UI_SOURCE=locked make ui

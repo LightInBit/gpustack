@@ -402,7 +402,9 @@ def test_static_mount_is_not_shadowed_by_the_docs_mount(config, tmp_path, monkey
     from gpustack.server.app import create_app
 
     _write_package_tree(tmp_path, with_help=False)
-    monkeypatch.setattr("gpustack.routes.ui.PACKAGE_DIR", str(tmp_path))
+    for name in ("swagger-ui.css", "swagger-ui-bundle.js", "redoc.standalone.js"):
+        (tmp_path / "ui/static" / name).touch()
+    monkeypatch.setattr(ui_routes, "PACKAGE_DIR", str(tmp_path))
     app = create_app(config)
     static_mounts = [
         route

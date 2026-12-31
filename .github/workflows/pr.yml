@@ -182,6 +182,11 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-uv-${{ env.PYTHON_VERSION }}-
 
+      - name: Prepare console outside the image build
+        uses: ./.github/actions/prepare-console
+        with:
+          token: ${{ secrets.UI_REPO_TOKEN || github.token }}
+
       - name: Build package
         run: |
           make build

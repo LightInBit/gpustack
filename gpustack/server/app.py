@@ -151,7 +151,7 @@ def create_app(cfg: Config) -> FastAPI:
     # build's precompressed .gz like the rest of the UI, instead of shadowing
     # our mount into dead code.
     ui.register(app)
-    patch_docs(app, Path(__file__).parents[1] / "ui" / "static")
+    patch_docs(app, Path(ui.PACKAGE_DIR) / "ui" / "static")
     app.add_middleware(
         ForwardedHostPortMiddleware, trusted_hosts=cfg.get_trusted_hosts()
     )

@@ -113,6 +113,7 @@ def test_missing_repository_clones_and_checks_out_pin(dist, monkeypatch):
 def test_dev_passes_database_only_to_backend(dist, monkeypatch):
     monkeypatch.setenv("GPUSTACK_DATABASE_URL", "postgresql://example")
     monkeypatch.setenv("API_PORT", "8181")
+    monkeypatch.setenv("UI_PORT", "9123")
     monkeypatch.delenv("PROXY_HOST", raising=False)
     monkeypatch.setattr(ui, "install", Mock())
     serve = Mock()
@@ -123,6 +124,7 @@ def test_dev_passes_database_only_to_backend(dist, monkeypatch):
     assert "GPUSTACK_DATABASE_URL" in server[2]
     assert "GPUSTACK_DATABASE_URL" not in frontend[2]
     assert frontend[2]["PROXY_HOST"] == "http://127.0.0.1:8181"
+    assert frontend[2]["UI_PORT"] == frontend[2]["PORT"] == "9123"
 
 
 @pytest.mark.parametrize("target", ["build", "package"])
@@ -249,3 +251,21 @@ def test_locked_initialization_rebuilds_an_existing_console(dist, monkeypatch):
     monkeypatch.setattr(ui, "build_ui", build)
     ui.main("ui-ensure")
     build.assert_called_once_with(dist.parent, "a" * 40, True)
+
+
+@pytest.mark.parametrize("workflow", ["pr.yml", "pack.yaml"])
+def test_ci_stages_console_before_packaging(workflow):
+    workflows = ui.ROOT / ".github/workflows"
+    steps = yaml.safe_load((workflows / workflow).read_text())["jobs"]["build"]["steps"]
+    prepare = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("uses") == "./.github/actions/prepare-console"
+    )
+    build = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("run", "").strip() == "make build"
+        or step.get("uses", "").startswith("docker/build-push-action@")
+    )
+    assert prepare < build
