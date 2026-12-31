@@ -90,6 +90,7 @@ from gpustack.policies.candidate_selectors.sglang_resource_fit_selector import (
     IncompatibleLocalTP,
     LocalTPStages,
     get_local_tp_stages,
+    project_sglang_command,
 )
 from gpustack.policies.omni_profiles import (
     declared_omni_arguments,
@@ -172,15 +173,13 @@ from gpustack.schemas.model_files import ModelFileStateEnum
 from gpustack.schemas.model_sets import ModelSpec
 from gpustack.utils.unit import cores_to_millicores
 from gpustack.utils.model_instance_workers import (
+    bound_sglang_pd_launch,
     bound_sglang_routing_plan,
     get_model_instance_workloads,
-    is_native_sglang_version,
     model_instance_legacy_stop,
     model_requires_managed_worker_binding,
     router_cpu_rejection,
-    sglang_parallelism,
     sglang_routing_plan,
-    sglang_runner_version,
     sglang_smg_mode,
     worker_supports_model_instance_workloads,
 )
@@ -222,7 +221,6 @@ from gpustack.utils.command import (
     find_last_parameter,
     find_parameter,
     flatten_to_argv,
-    sglang_command_parallelism,
     sglang_diffusion_width,
     sglang_run_command_args,
 )
@@ -236,8 +234,6 @@ from gpustack.utils.inference_backend import (
 )
 from gpustack.utils.model_source import get_draft_model_source
 from gpustack.utils.name import router_recovery_workload_name
-from gpustack.utils.sglang_cuda_graph import sglang_memory_parameters
-from gpustack.utils.version import version_in_range
 from gpustack.utils.vllm_topology import manual_dp_enabled, vllm_lb_mode
 from gpustack.scheduler.calculator import get_pretrained_config_with_workers
 from sqlalchemy.orm.attributes import flag_modified, set_committed_value
@@ -3623,48 +3619,6 @@ async def _sglang_placement_command(
     return model, argv, stages
 
 
-def _sglang_command_constraints(model, argv, inherited) -> List[str]:
-    """Read node and attention constraints without changing the deployment."""
-    overrides = model.backend_parameters or []
-    parameters = []
-    if any(arg.partition("=")[0] == "--enable-dp-attention" for arg in argv):
-        parameters.append("--enable-dp-attention")
-    if "--enable-prefill-cp" in argv:
-        parameters.append("--enable-prefill-cp")
-    for aliases in (
-        ("nnodes",),
-        ("attn-dp-size", "attention-data-parallel-size"),
-        ("attn-cp-size", "attention-context-parallel-size"),
-    ):
-        size = find_last_int_parameter(argv, aliases, tokenized=True)
-        if size is not None and find_last_parameter(overrides, aliases) is None:
-            parameters.append(f"--{aliases[0]}={size}")
-    # A symbolic TP can hide the outer DP count from the static weight layout.
-    # A legacy command can instead use that count for attention inside TP.
-    aliases = ("dp-size", "data-parallel-size", "dp")
-    dp = find_last_int_parameter(argv, aliases, tokenized=True)
-    if (
-        (dp or 1) > 1
-        and "dp-size" not in inherited
-        and find_last_parameter(overrides, aliases) is None
-    ):
-        attention_dp, _, attention = sglang_parallelism([*parameters, *overrides])
-        if not attention:
-            return parameters
-        version = sglang_runner_version(model, backend_family=BackendEnum.SGLANG)
-        if attention_dp > 1 or is_native_sglang_version(version):
-            parameters.append(f"--dp-size={dp}")
-        elif version and version_in_range(version, ">=0.5.22"):
-            # Do not suppress automatic TP by declaring a weight dimension.
-            parameters.append(f"--attn-dp-size={dp}")
-        elif "tp-size" in inherited or find_last_parameter(
-            overrides, ["tp", "tp-size", "tensor-parallel-size"]
-        ):
-            # With fixed TP, keep the legacy width for graph padding.
-            parameters.append(f"--dp-size={dp}")
-    return parameters
-
-
 async def _sglang_placement_model(
     session: Optional[AsyncSession],
     model: Union[Model, ModelSpec],
@@ -3698,21 +3652,8 @@ async def _sglang_placement_model(
     if stages is not None:
         model = _sglang_local_tp_pool(model, stages)
 
-    inherited = sglang_command_parallelism(argv, overrides)
-    if not inherited and not for_selection:
-        return model, stages
-    parameters = [f"--{key}={value}" for key, value in inherited.items()]
-    parameters.extend(_sglang_command_constraints(model, argv, inherited))
-    if for_selection:
-        # The PD recipe can supply the role only at launch. Explicit arguments
-        # still win in their original order: entrypoint, command, user options.
-        if role in ("prefill", "decode"):
-            parameters.append(f"--disaggregation-mode={role}")
-        parameters.extend(sglang_memory_parameters(argv))
-    if not parameters:
-        return model, stages
-    projected = model.model_copy(
-        update={"backend_parameters": [*parameters, *overrides]}
+    projected, inherited = project_sglang_command(
+        model, argv, for_selection=for_selection, role=role
     )
     if not inherited:
         return projected, stages
@@ -3762,7 +3703,7 @@ async def _placement_models(
     if role is not None:
         # Port admission needs the original argv, without selector-only options.
         launch = launch.model_copy()
-        launch._sglang_pd_launch = selector._sglang_pd_launch
+        launch._sglang_pd_launch = bound_sglang_pd_launch(selector)
         return launch, selector, stages, errors
     plan = bound_sglang_routing_plan(selector)
     if instance is not None and not is_image_or_video_model(launch):
@@ -4292,12 +4233,15 @@ async def _select_candidates_for_fleet(
     retiring_by_worker: Optional[Mapping[int, Set[int]]],
     cpu_only: bool = False,
     allow_unscoped_sample: bool = True,
+    defer_port_filter_out: Optional[List[bool]] = None,
 ) -> Optional[List[ModelInstanceScheduleCandidate]]:
     from gpustack.scheduler import port_budget
 
     async def _run_pass(
         fleet: List[Worker],
         target_messages: List[str],
+        *,
+        skip_port_filter: bool = False,
     ) -> Optional[List[ModelInstanceScheduleCandidate]]:
         candidates = await _select_candidates(
             candidates_selector,
@@ -4326,6 +4270,10 @@ async def _select_candidates_for_fleet(
             # they all tie at the tightest rung. It never empties the set, so a
             # role wider than any one machine still schedules.
             candidates = proximity.narrow_to_tightest_internal_spread(candidates)
+        if skip_port_filter and len(candidates) > 64:
+            if defer_port_filter_out is not None:
+                defer_port_filter_out.append(True)
+            return candidates
         candidates, port_messages = await port_budget.filter_candidates(
             session,
             model,
@@ -4390,7 +4338,9 @@ async def _select_candidates_for_fleet(
             if hasattr(candidates_selector, "_event_messages"):
                 candidates_selector._event_messages = []
 
-    return await _run_pass(workers, messages)
+    return await _run_pass(
+        workers, messages, skip_port_filter=defer_port_filter_out is not None
+    )
 
 
 async def _select_candidates(
@@ -4679,6 +4629,7 @@ async def find_candidate(
     # the deployment's original parameters.
     model = launch_model
     validation = EngineValidation.for_model(model, config=config)
+    port_filter_deferred: List[bool] = []
     candidates = await _select_candidates_for_fleet(
         session,
         candidates_selector,
@@ -4698,6 +4649,9 @@ async def find_candidate(
         retiring_by_worker=retiring_by_worker,
         cpu_only=cpu_only,
         allow_unscoped_sample=allow_unscoped_sample,
+        defer_port_filter_out=(
+            port_filter_deferred if (model.disaggregation or role is not None) else None
+        ),
     )
     if candidates is None:
         return None, messages
@@ -4741,11 +4695,68 @@ async def find_candidate(
     await end_read_transaction(session, enabled=release_read_tx)
     candidates = await CandidateScoreChain(candidate_scorers).score(candidates)
 
-    # Pick the highest score candidate.
-    candidate = pick_highest_score_candidate(candidates)
+    if port_filter_deferred and candidates:
+        candidate, port_messages = await _pick_port_verified_candidate(
+            session,
+            model,
+            role,
+            candidates,
+            workers,
+            model_instances,
+            exclude_instance_id,
+            backend_family=backend_family,
+            retiring_by_worker=retiring_by_worker,
+        )
+        messages.extend(port_messages)
+    else:
+        # Pick the highest score candidate.
+        candidate = pick_highest_score_candidate(candidates)
 
     messages.extend(_placement_messages(candidate, candidates_selector, cpu_only))
     return candidate, messages
+
+
+async def _pick_port_verified_candidate(
+    session: AsyncSession,
+    model: Union[Model, ModelSpec],
+    role: Optional[str],
+    scored_candidates: List[ModelInstanceScheduleCandidate],
+    workers: List[Worker],
+    model_instances: Sequence[ModelInstance],
+    exclude_instance_id: Optional[int],
+    *,
+    backend_family: Optional[str],
+    retiring_by_worker: Optional[Mapping[int, Set[int]]],
+    chunk_size: int = 32,
+) -> Tuple[Optional[ModelInstanceScheduleCandidate], List[str]]:
+    """Verify port layouts in score-descending chunks so large fleets probe only
+    the highest-scoring candidates instead of every eligible worker."""
+    from gpustack.scheduler import port_budget
+
+    ranked = sorted(
+        scored_candidates,
+        key=lambda c: float("inf") if c.score is None else -c.score,
+    )
+    all_messages: List[str] = []
+    for start in range(0, len(ranked), chunk_size):
+        chunk = ranked[start : start + chunk_size]
+        accepted, port_messages = await port_budget.filter_candidates(
+            session,
+            model,
+            role,
+            chunk,
+            workers,
+            model_instances,
+            exclude_instance_id,
+            backend_family=backend_family,
+            **(
+                {"retiring_by_worker": retiring_by_worker} if retiring_by_worker else {}
+            ),
+        )
+        all_messages.extend(port_messages)
+        if accepted:
+            return accepted[0], all_messages
+    return None, all_messages
 
 
 def _placement_messages(

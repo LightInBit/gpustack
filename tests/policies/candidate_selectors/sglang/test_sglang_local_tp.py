@@ -70,6 +70,8 @@ async def _select(
         workers = [linux_nvidia_4_4080_16gx4()]
     for worker, width in zip(workers, widths):
         worker.system_principal_id = worker.id if bound else None
+        if width > len(worker.status.gpu_devices):
+            worker.status.gpu_devices = linux_nvidia_4_4080_16gx4().status.gpu_devices
         worker.status.gpu_devices = worker.status.gpu_devices[:width]
         if gpu_gib:
             for gpu in worker.status.gpu_devices:
@@ -245,6 +247,7 @@ async def test_sglang_graph_budget_respects_explicit_fraction(
         ({"a": (4, 16), "b": (4, 48)}, None, "pool", {"b": {0, 1, 2, 3}}),
         ({"a": (3, 48), "b": (2, 48)}, 0, "auto", {"a": {1, 2}, "b": {0, 1}}),
         ({"a": (3, 48), "b": (2, 48)}, 0, "pool", {"a": {1, 2}, "b": {0, 1}}),
+        ({"a": (3, 48), "b": (3, 48)}, 0, "pool", {"a": {1, 2}, "b": {0, 1}}),
         ({"a": (4, 48), "b": (4, 48)}, 0, "pinned", None),
     ],
 )
@@ -1225,6 +1228,43 @@ def _stage_pool(widths, per_replica):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
+    "command,parameters",
+    [
+        (None, ["--tp=2", "--pp-size=2"]),
+        ("--model-path {{model_path}} --tp=2 --pp-size=2", []),
+        ("--tp=4 --pp-size=1 --nnodes=1", ["--tp=2", "--pp-size=2", "--nnodes=2"]),
+        (COMMAND, []),
+    ],
+)
+async def test_manual_pipeline_uses_two_of_three_pins_per_worker(
+    config, monkeypatch, catalog, command, parameters
+):
+    pool = _stage_pool([3, 3], 4)
+    original = pool.model_copy(deep=True)
+    candidate, messages, model = await _select(
+        config,
+        monkeypatch,
+        [3, 3],
+        gpu_gib=52,
+        gpu_selector=pool,
+        backend_version="1.0.0",
+        run_command=command,
+        backend_parameters=[*parameters, "--mem-fraction-static=0.5"],
+    )
+    assert candidate, messages
+    assert model.gpu_selector == original
+    assert candidate.parallelism == {"tp": 2, "pp": 2, "dp": 1}
+    [follower] = candidate.subordinate_workers
+    for member in (candidate, follower):
+        assert len(member.gpu_indexes) == 2
+        assert member.computed_resource_claim.vram == {
+            index: 26 << 30 for index in member.gpu_indexes
+        }
+    assert not candidate.overcommit
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
     "widths,stages,per_replica,replicas",
     [
         ([2, 2], 2, 2, 1),
@@ -1688,3 +1728,79 @@ async def test_sglang_placement_respects_instance_routing_generation(catalog):
         layout.validate_runtime_port_demand(instance, ["--dp=4"])
     with pytest.raises(ValueError, match="attention DP"):
         layout.validate_runtime_port_demand(instance, ["--attn-dp-size=2"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "widths",
+    [[3, 3], [3, 2], [3, 3, 3], [3, 3, 2]],
+    ids=["3+3", "3+2", "3+3+3", "3+3+2"],
+)
+async def test_manual_fixed_tp_in_run_command_selects_equal_subset(
+    config, monkeypatch, catalog, widths
+):
+    workers = [
+        linux_nvidia_4_4080_16gx4(),
+        linux_nvidia_4_4080_16gx4(),
+        linux_nvidia_4_4080_16gx4(),
+    ][: len(widths)]
+    for idx, (worker, width) in enumerate(zip(workers, widths), start=1):
+        worker.id = idx
+        worker.name = chr(ord("a") + idx - 1)
+        worker.system_principal_id = idx
+        worker.status.gpu_devices = worker.status.gpu_devices[:width]
+        for gpu in worker.status.gpu_devices:
+            gpu.memory.total = 52 << 30
+    ids = [
+        f"{worker.name}:cuda:{gpu.index}"
+        for worker in workers
+        for gpu in worker.status.gpu_devices
+    ]
+    monkeypatch.setattr(
+        scheduler.BackendFrameworkFilter,
+        "filter",
+        AsyncMock(side_effect=lambda candidates: (candidates, [])),
+    )
+    snapshots = {
+        worker.id: WorkerPortAvailability(
+            worker_id=worker.id, generation=uuid4(), port_range="40000-40063"
+        )
+        for worker in workers
+    }
+    monkeypatch.setattr(
+        "gpustack.scheduler.port_budget.worker_port_snapshots",
+        AsyncMock(return_value=snapshots),
+    )
+    model = Model(
+        name="fixed-tp-subset",
+        source="huggingface",
+        huggingface_repo_id="test/model",
+        categories=["llm"],
+        backend=BackendEnum.SGLANG,
+        distributed_inference_across_workers=True,
+        run_command="--model-path {{model_path}} --tp=2 --pp-size=2",
+        backend_parameters=["--mem-fraction-static=0.5"],
+        gpu_selector=GPUSelector(gpu_ids=ids, gpus_per_replica=4),
+        env={
+            "GPUSTACK_MODEL_VRAM_CLAIM": str(2 << 30),
+            "GPUSTACK_MODEL_RAM_CLAIM": str(1 << 30),
+        },
+    )
+    session = AsyncMock()
+    session.in_transaction = lambda: False
+    candidate, messages = await scheduler.find_candidate(
+        session,
+        config,
+        model,
+        workers,
+        [],
+        resource_view=ResourceView([]),
+        backend_families={},
+        families_by_owner={},
+    )
+    assert candidate, messages
+    members = [candidate, *(candidate.subordinate_workers or [])]
+    assert len(members) == 2
+    assert [len(m.gpu_indexes) for m in members] == [2, 2]
+    assert candidate.parallelism == {"tp": 2, "pp": 2, "dp": 1}
+    assert not candidate.overcommit
